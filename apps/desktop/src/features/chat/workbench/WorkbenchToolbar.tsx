@@ -54,7 +54,10 @@ export function WorkbenchToolbar({
             <Button
               size="sm"
               variant="outline"
-              onClick={() => setPane(pane === "chat" ? "workbench" : "chat")}
+              onClick={() => {
+                setMaximized(false);
+                setPane(pane === "chat" ? "workbench" : "chat");
+              }}
             >
               {t(
                 pane === "chat"

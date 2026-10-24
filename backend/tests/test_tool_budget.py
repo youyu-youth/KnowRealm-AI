@@ -99,20 +99,49 @@ async def test_atomic_admission_replay_and_claim_guard(tmp_path: Path) -> None:
 
 
 @pytest.mark.anyio
-async def test_output_new_production_and_recovery_are_separate(tmp_path: Path) -> None:
+@pytest.mark.parametrize("tool_name", ["get_current_time", "generate_learning_plan"])
+async def test_output_new_production_and_recovery_are_separate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tool_name: str
+) -> None:
     async with bare_db(tmp_path) as factory:
         seed = await modern_turn(factory)
         runtime = _runtime_for(factory, seed)
+        args: dict[str, str] = {}
+        tool = get_current_time
+        if tool_name == "generate_learning_plan":
+            from app.modules.agent.tools.generate_learning_plan import generate_learning_plan
+            from tests.test_learning_plans import (
+                GOAL_ID,
+                TEST_PROVIDER,
+                FakeDraftModel,
+                sample_draft,
+                seed_course,
+                seed_goal,
+                seed_record,
+            )
+
+            await seed_course(factory)
+            await seed_goal(factory)
+            await seed_record(factory)
+            runtime.llm_provider = TEST_PROVIDER
+            monkeypatch.setattr(
+                "app.modules.llm.service.OpenAiCompatiblePlanDraftModel.generate",
+                FakeDraftModel(sample_draft()).generate,
+            )
+            tool = generate_learning_plan
+            args = {"goal_id": GOAL_ID}
         rt = bind_agent_runtime_context(runtime)
         it = bind_tool_call_identity(ToolCallIdentity("ns", "time"))
         try:
-            first = await get_current_time.ainvoke({})
+            first = await tool.ainvoke(args)
             assert await restore(factory, seed.turn_id) == (1, len(first))
             # 输出已落库但 checkpoint 尚未提交，模拟上下文重建不会再计量。
             recovered = await restore(factory, seed.turn_id)
             assert recovered == await restore(factory, seed.turn_id)
             runtime.budget.chars_fed = 0
-            second = await get_current_time.ainvoke({})
+            second = await tool.ainvoke(args)
+            if tool_name == "generate_learning_plan":
+                assert first == second
             assert await restore(factory, seed.turn_id) == (1, len(first) + len(second))
             async with factory() as session:
                 assert await session.scalar(select(func.count()).select_from(BudgetOutput)) == 2
@@ -121,7 +150,7 @@ async def test_output_new_production_and_recovery_are_separate(tmp_path: Path) -
                 turn = await session.get(ChatTurn, seed.turn_id)
                 assert turn is not None
                 turn.cancel_requested = True
-            rejected = json.loads(await get_current_time.ainvoke({}))
+            rejected = json.loads(await tool.ainvoke(args))
             assert rejected["error"] == "CHAT_TURN_CANCELLED"
             assert await restore(factory, seed.turn_id) == (1, len(first) + len(second))
         finally:

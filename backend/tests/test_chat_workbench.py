@@ -168,6 +168,8 @@ async def test_background_generation_keeps_direct_run_and_messageless_proposal(
             assert job["status"] == "RUNNING"
         finally:
             release.set()
+        final: dict[str, Any] = {}
+        generated: dict[str, Any] = {}
         for _ in range(150):
             final = (await client.get(f"/api/chat-sessions/{session_id}/workbench")).json()
             generated = next(item for item in final["items"] if item["id"] == job["id"])

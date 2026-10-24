@@ -41,6 +41,8 @@ export function ChatWorkbench({
   const root = useRef<HTMLDivElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
+  const stopLocating = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopLocating.current?.(), []);
   const sendMessage = useRef<((text: string) => void) | null>(null);
   const [canSend, setCanSend] = useState(false);
   const registerSend = useCallback((send: ((text: string) => void) | null) => {
@@ -108,17 +110,72 @@ export function ChatWorkbench({
     (value: Partial<WorkbenchLayout>) => update(sessionId, value),
     [sessionId, update],
   );
-  const locate = useCallback((key: string) => {
-    requestAnimationFrame(() => {
+  const rememberPosition = useCallback(
+    (key: string) => {
       const target = Array.from(
         surface.current?.querySelectorAll<HTMLElement>(
           "[data-workbench-key]",
         ) ?? [],
       ).find((element) => element.dataset.workbenchKey === key);
-      target?.scrollIntoView?.({ block: "nearest" });
-      target?.focus({ preventScroll: true });
-    });
-  }, []);
+      if (!target || !surface.current) return;
+      const current =
+        useWorkbenchStore.getState().sessions[sessionId] ?? defaultLayout;
+      patch({
+        positions: {
+          ...current.positions,
+          [key]: Math.max(
+            0,
+            surface.current.getBoundingClientRect().top -
+              target.getBoundingClientRect().top,
+          ),
+        },
+      });
+    },
+    [sessionId, patch],
+  );
+  const locate = useCallback(
+    (key: string) => {
+      stopLocating.current?.();
+      requestAnimationFrame(() => {
+        const scroller = surface.current;
+        if (!scroller) return;
+        const target = Array.from(
+          scroller.querySelectorAll<HTMLElement>("[data-workbench-key]") ?? [],
+        ).find((element) => element.dataset.workbenchKey === key);
+        if (!target) return;
+        const offset =
+          useWorkbenchStore.getState().sessions[sessionId]?.positions[key] ?? 0;
+        const stop = () => {
+          observer.disconnect();
+          scroller.removeEventListener("wheel", stop);
+          scroller.removeEventListener("pointerdown", stop);
+          scroller.removeEventListener("keydown", stop);
+        };
+        const restore = () => {
+          const top =
+            scroller.scrollTop +
+            target.getBoundingClientRect().top -
+            scroller.getBoundingClientRect().top +
+            offset;
+          scroller.scrollTo?.({ top, behavior: "instant" });
+          if (
+            target.offsetHeight > offset &&
+            Math.abs(scroller.scrollTop - top) < 1
+          )
+            stop();
+        };
+        const observer = new ResizeObserver(restore);
+        observer.observe(target);
+        stopLocating.current = stop;
+        scroller.addEventListener("wheel", stop, { passive: true });
+        scroller.addEventListener("pointerdown", stop);
+        scroller.addEventListener("keydown", stop);
+        restore();
+        target.focus({ preventScroll: true });
+      });
+    },
+    [sessionId],
+  );
   const openItem = useCallback(
     (key: string) => {
       if (!available || !items.some((item) => itemKey(item) === key)) return;
@@ -338,6 +395,7 @@ export function ChatWorkbench({
                       patch={patch}
                       move={move}
                       locate={locate}
+                      rememberPosition={rememberPosition}
                       onEmptyFocus={() =>
                         root.current
                           ?.querySelector<HTMLButtonElement>("button")
@@ -351,9 +409,10 @@ export function ChatWorkbench({
           </section>
           {showTools ? (
             <>
-              {!single ? (
+              {!single && !toolsOnly ? (
                 <WorkbenchResizeHandle
                   label={t("chat.workbench.resizeTools")}
+                  edge="left"
                   value={preview.toolsWidth ?? layout.toolsWidth}
                   min={14}
                   max={26}

@@ -17,6 +17,10 @@ export function useWorkbenchScroll(
     if (!element || !body || !ready) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const save = () => update(sessionId, { scroll: position.current });
+    const flush = () => {
+      if (!restoring.current) position.current = element.scrollTop;
+      save();
+    };
     const restore = () => {
       if (!restoring.current) return;
       element.scrollTo?.({ top: position.current, behavior: "instant" });
@@ -38,7 +42,7 @@ export function useWorkbenchScroll(
     element.addEventListener("wheel", userIntent, { passive: true });
     element.addEventListener("pointerdown", userIntent);
     element.addEventListener("keydown", userIntent);
-    window.addEventListener("pagehide", save);
+    window.addEventListener("pagehide", flush);
     return () => {
       clearTimeout(timer);
       save();
@@ -47,7 +51,7 @@ export function useWorkbenchScroll(
       element.removeEventListener("wheel", userIntent);
       element.removeEventListener("pointerdown", userIntent);
       element.removeEventListener("keydown", userIntent);
-      window.removeEventListener("pagehide", save);
+      window.removeEventListener("pagehide", flush);
     };
   }, [surface, content, ready, sessionId, update]);
 }

@@ -1213,7 +1213,7 @@ describe("ChatOperationProposalCard — 学习计划确认（第三阶段工单 
     expect(await screen.findByText("四周内学会 Agent 工程")).toBeVisible();
     expect(screen.getByText("Agent 工程")).toBeVisible();
     expect(
-      screen.getByText("共 2 项 · 约 90 分钟 · 排期 2026-01-05 ~ 2026-01-06"),
+      screen.getByText("共 2 项，约 90 分钟，排期 2026-01-05 ~ 2026-01-06"),
     ).toBeVisible();
     expect(screen.getByText("第一阶段")).toBeVisible();
     expect(screen.getByText("精读第 1 讲")).toBeVisible();
@@ -1593,7 +1593,7 @@ describe("ChatOperationProposalCard — 学习计划确认（第三阶段工单 
       await screen.findByRole("button", { name: "确认学习计划" }),
     );
     expect(
-      await screen.findByText("学习计划已生效（第 1 版 · 2 项）。"),
+      await screen.findByText("学习计划已生效（第 1 版，2 项）。"),
     ).toBeVisible();
     expect(screen.getByText("打开课程")).toBeVisible();
   });

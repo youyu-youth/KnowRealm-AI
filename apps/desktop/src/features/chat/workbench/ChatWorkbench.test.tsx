@@ -105,6 +105,13 @@ it("分栏键盘调宽和复位可用，新对象到达不改变阅读焦点", a
   expect(separator).toHaveAttribute("aria-valuenow", "29");
   fireEvent.doubleClick(separator);
   expect(separator).toHaveAttribute("aria-valuenow", "28");
+  const toolsSeparator = screen.getByRole("separator", {
+    name: "调整工具架宽度",
+  });
+  fireEvent.keyDown(toolsSeparator, { key: "ArrowRight" });
+  expect(toolsSeparator).toHaveAttribute("aria-valuenow", "17");
+  fireEvent.keyDown(toolsSeparator, { key: "ArrowLeft" });
+  expect(toolsSeparator).toHaveAttribute("aria-valuenow", "18");
   const first = screen.getByRole("region", { name: "方案 1" });
   first.focus();
   queryClient.setQueryData(["chat-workbench", "chat-two"], {

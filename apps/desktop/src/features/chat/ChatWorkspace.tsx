@@ -163,7 +163,7 @@ export function ChatWorkspace({
     ) : null;
   return (
     <section className="flex h-full min-h-0 min-w-0">
-      <div className="flex min-h-0 shrink-0 max-lg:hidden">
+      <div className="flex min-h-0 shrink-0">
         <ChatSessionSidebar sessions={sessions} activeSessionId={sessionId} />
       </div>
       {sessionId !== undefined && detail.isSuccess ? (

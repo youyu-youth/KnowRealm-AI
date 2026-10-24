@@ -7,6 +7,7 @@ type Props = {
   min: number;
   max: number;
   defaultValue: number;
+  edge?: "left" | "right";
   onPreview: (value: number) => void;
   onCommit: (value: number) => void;
 };
@@ -17,9 +18,11 @@ export function WorkbenchResizeHandle({
   min,
   max,
   defaultValue,
+  edge = "right",
   onPreview,
   onCommit,
 }: Props) {
+  const direction = edge === "left" ? -1 : 1;
   const handle = useRef<HTMLButtonElement>(null);
   const drag = useRef<{
     id: number;
@@ -84,7 +87,8 @@ export function WorkbenchResizeHandle({
         const current = drag.current;
         if (!current || current.id !== event.pointerId) return;
         current.current = clamp(
-          current.width + (event.clientX - current.x) / current.rem,
+          current.width +
+            ((event.clientX - current.x) / current.rem) * direction,
         );
         onPreview(current.current);
       }}
@@ -97,8 +101,8 @@ export function WorkbenchResizeHandle({
           return;
         }
         const next = {
-          ArrowLeft: value - 1,
-          ArrowRight: value + 1,
+          ArrowLeft: value - direction,
+          ArrowRight: value + direction,
           Home: min,
           End: max,
         }[event.key];

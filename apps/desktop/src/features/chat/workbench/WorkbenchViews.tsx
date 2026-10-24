@@ -12,6 +12,7 @@ export function WorkbenchViews({
   patch,
   move,
   locate,
+  rememberPosition,
   onEmptyFocus,
 }: {
   items: WorkbenchItem[];
@@ -20,6 +21,7 @@ export function WorkbenchViews({
   patch: (patch: Partial<WorkbenchLayout>) => void;
   move: (from: string, to: string | number) => void;
   locate: (key: string) => void;
+  rememberPosition: (key: string) => void;
   onEmptyFocus: () => void;
 }) {
   const { t } = useTranslation();
@@ -52,14 +54,18 @@ export function WorkbenchViews({
               focused={layout.focused === itemKey(item)}
               collapsed={layout.collapsed.includes(itemKey(item))}
               onMove={move}
-              onCollapse={() =>
+              onCollapse={() => {
+                if (layout.collapsed.includes(itemKey(item)))
+                  locate(itemKey(item));
+                else rememberPosition(itemKey(item));
                 patch({
                   collapsed: layout.collapsed.includes(itemKey(item))
                     ? layout.collapsed.filter((key) => key !== itemKey(item))
                     : [...layout.collapsed, itemKey(item)],
-                })
-              }
+                });
+              }}
               onClose={() => {
+                rememberPosition(itemKey(item));
                 const remaining = layout.keys.filter(
                   (key) => key !== itemKey(item),
                 );

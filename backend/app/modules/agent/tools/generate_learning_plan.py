@@ -68,7 +68,9 @@ async def generate_learning_plan(goal_id: str) -> str:
     try:
         prepared = await prepare_effect(runtime, GENERATE_PLAN_TOOL_NAME, args)
         if prepared is not None and prepared.replay is not None:
-            return json.dumps(prepared.replay, ensure_ascii=False)
+            payload = json.dumps(prepared.replay, ensure_ascii=False, separators=(",", ":"))
+            mark_output(payload)
+            return payload
         async with runtime.session_factory() as session, session.begin():
             if not await runtime.turn_write_allowed(session):
                 return json.dumps({"ok": False, "error": "CHAT_TURN_CANCELLED"})
@@ -89,7 +91,9 @@ async def generate_learning_plan(goal_id: str) -> str:
             if not await runtime.turn_write_allowed(session):
                 return json.dumps({"ok": False, "error": "CHAT_TURN_CANCELLED"})
             await complete_effect(session, runtime, GENERATE_PLAN_TOOL_NAME, args, result=result)
-        return json.dumps(result, ensure_ascii=False, separators=(",", ":"))
+        payload = json.dumps(result, ensure_ascii=False, separators=(",", ":"))
+        mark_output(payload)
+        return payload
     except EffectExecutionError as exc:
         return json.dumps({"ok": False, "error": exc.code}, ensure_ascii=False)
 
