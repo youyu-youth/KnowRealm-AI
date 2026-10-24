@@ -30,7 +30,7 @@
 | 范围 lint/格式/双 TypeScript/生产构建/Ruff/Pyright | PASS：包含末次分栏、刷新保存、提示词版本及断言修复 | `.tmp/check-changed-complete.log`，`pwsh -NoProfile -File scripts/check-changed.ps1 -Base 1a64889` 退出 0 |
 | 全量测试 | FAIL：前端 874 通过/1 超时；后端 1496 通过/6 失败。两条版本旧断言修正后通过，其余四条在基点同形复现；前端超时在当前/基点单文件均未复现。不宣称全量通过 | `.pytest-tmp-runs/20261024T024822Z-12c93deb/`，统一入口 `uv run --frozen --directory backend python -m scripts.run_tests all` |
 | 契约、双语一致性 | PASS | `pnpm --filter @knowrealm/api-types check` 退出 0，包含 OpenAPI 及生成 TS 类型比对；双语检查包含在上述 60 项回归中 |
-| Code Review（原交付） | 原交付 Standards 与 Spec 两轴及分栏修复复核为 0 / 0；后续人工复核发现关闭草案编辑丢失，修复与验证见下文 | 恢复窄窗会话列表；生成结果首次/重放均计输出预算；修复放大后切面、关闭对象阅读位置丢失及工具架调宽方向 |
+| Code Review（原交付） | 原交付 Standards 与 Spec 两轴及分栏修复复核为 0 / 0；后续人工复核发现关闭草案编辑丢失及目标进度误报，修复与验证见下文 | 恢复窄窗会话列表；生成结果首次/重放均计输出预算；修复放大后切面、关闭对象阅读位置丢失及工具架调宽方向 |
 | 真实模型 | NOT_RUN | 无真实模型请求，无模型消费声明 |
 | 真实 Tauri/WebView2 | NOT_RUN | 浏览器 mock 不等同于原生桌面 |
 | Windows 125% / 150% / 200% | NOT_RUN | viewport/字号检查不等同于系统缩放 |
@@ -61,6 +61,13 @@
 - 修复仅在当前工作台内存中保留已关闭提案的组件实例；目录打开复用原实例，布局仍记为关闭，未打开的提案不会预先挂载，业务载荷和持久化白名单不变。关闭不提交，只有明确确认才发送编辑后的载荷。
 - 工作台与原提案卡相关 58 项通过，包含四类编辑保留及确认请求载荷，见 `.pytest-tmp-runs/20261024T052446Z-ee53ab19/frontend/`；范围 ESLint/Prettier、双 TypeScript 与生产构建通过，见 `.tmp/check-changed-draft-retention.log`。
 - 本次未重跑无关全量，未执行真实 Tauri/WebView2；切换会话或重启后的正文保存仍由 02 交付，原全量红灯和原生验收边界保持。
+
+## P2 补修：已有生效计划的目标误报“暂无计划”
+
+- 已确认并复现：工作台目标视图始终向共享 GoalCard 传入 `progress=null`，即使版本接口返回生效计划，也不读取明细，进度仍显示“暂无计划”。RED 见 `.pytest-tmp-runs/20261024T053503Z-33a74396/frontend/`（已有计划、详情失败两项失败，无计划场景通过）。
+- 修复仅在工作台目标视图复用 `usePlanDetail` 读取生效版本，按原学习计划页面的 `DONE` 数/全部计划项数展示；跳过不计为完成，历史版本入口保留。版本或明细加载时显示加载状态，读取失败显示错误，不误报空态；无计划时不请求明细。
+- 新增已有计划、无计划、详情失败及受控延迟加载四个公开组件回归，与工作台及原学习计划页面共 15 项通过，见 `.pytest-tmp-runs/20261024T053644Z-0239ea9b/frontend/`。范围 ESLint/Prettier、双 TypeScript 和生产构建通过，见 `.tmp/check-changed-goal-progress.log`。
+- 共享 GoalCard、原管理页、后端及契约未改动；本次未运行无关全量和真实 Tauri/WebView2，原验收边界保持。
 
 Desktop UI Mastery 检查按 Raskin 的稳定阅读焦点及 Kowalski 的直接反馈落实：新对象不抢焦点，调宽不播放过渡。slop lint 的焦点/hover 警告来自未展开共享 Button；实际组件继承 `components/ui/button.tsx` 的 focus-visible ring 与 hover 变体，不重复添加样式。
 
