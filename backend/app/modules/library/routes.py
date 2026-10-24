@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.capture.ingest import LibraryIngestService
 from app.modules.learning_plan.draft_schemas import PlanDraftOut, PlanDraftRestore, PlanDraftSave
+from app.modules.learning_plan.drafts import PlanDraftService
 from app.modules.library import organize as library_organize  # noqa: F401 —— 导入即注册应用器
 from app.modules.library.lifecycle import LibraryLifecycleService
 from app.modules.library.proposals import ProposalService
@@ -334,7 +335,7 @@ async def reject_proposal(
 async def get_plan_draft(
     proposal_id: UUID, session: Annotated[AsyncSession, Depends(get_db)]
 ) -> PlanDraftOut:
-    return await ProposalService.plan_draft(session, str(proposal_id))
+    return await PlanDraftService.read(session, str(proposal_id))
 
 
 @proposals_router.get("/{proposal_id}/plan-draft/revisions/{revision}", response_model=PlanDraftOut)
@@ -343,18 +344,18 @@ async def get_plan_draft_revision(
     revision: Annotated[int, Path(ge=1)],
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> PlanDraftOut:
-    return await ProposalService.plan_draft(session, str(proposal_id), revision)
+    return await PlanDraftService.read(session, str(proposal_id), revision)
 
 
 @proposals_router.put("/{proposal_id}/plan-draft", response_model=PlanDraftOut)
 async def save_plan_draft(
     proposal_id: UUID, body: PlanDraftSave, session: Annotated[AsyncSession, Depends(get_db)]
 ) -> PlanDraftOut:
-    return await ProposalService.save_plan_draft(session, str(proposal_id), body)
+    return await PlanDraftService.save(session, str(proposal_id), body)
 
 
 @proposals_router.post("/{proposal_id}/plan-draft/restore", response_model=PlanDraftOut)
 async def restore_plan_draft(
     proposal_id: UUID, body: PlanDraftRestore, session: Annotated[AsyncSession, Depends(get_db)]
 ) -> PlanDraftOut:
-    return await ProposalService.save_plan_draft(session, str(proposal_id), body)
+    return await PlanDraftService.save(session, str(proposal_id), body)

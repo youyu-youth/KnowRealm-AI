@@ -9,7 +9,7 @@ CodedHTTPException 表示应用失败（框架在独立小事务落 FAILED + err
 
 import json
 from collections.abc import Awaitable, Callable
-from typing import Any, cast
+from typing import Any, Protocol, cast
 from uuid import uuid4
 
 from pydantic import BaseModel, ValidationError
@@ -18,8 +18,6 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import utcnow
-from app.modules.learning_plan.draft_schemas import PlanDraftOut, PlanDraftRestore, PlanDraftSave
-from app.modules.learning_plan.drafts import PlanDraftService, draft_conflict
 from app.modules.library.models import AgentProposal
 from app.modules.library.schemas import (
     AgentProposalOut,
@@ -64,13 +62,54 @@ def register_applier(proposal_type: ProposalType, applier: ProposalApplier) -> N
 DraftEditValidator = Callable[
     [AsyncSession, AgentProposal, dict[str, Any]], Awaitable[dict[str, Any]]
 ]
+
+
+class ProposalDraftLifecycle(Protocol):
+    """已注册编辑稿在原提案事务中的接缝；公共流程不读取领域模型。"""
+
+    async def ensure_core(self, session: AsyncSession, proposal: AgentProposal) -> object: ...
+
+    async def bind_confirmation(
+        self,
+        session: AsyncSession,
+        proposal: AgentProposal,
+        draft_id: str | None,
+        revision: int | None,
+        edited_payload: dict[str, Any] | None,
+    ) -> dict[str, Any] | None: ...
+
+    async def replay_matches(
+        self,
+        session: AsyncSession,
+        proposal: AgentProposal,
+        draft_id: str | None,
+        revision: int | None,
+        edited_payload: dict[str, Any] | None,
+    ) -> bool: ...
+
+    async def reject_core(
+        self,
+        session: AsyncSession,
+        proposal: AgentProposal,
+        replaced: bool,
+    ) -> None: ...
+
+
+_DRAFT_LIFECYCLES: dict[str, ProposalDraftLifecycle] = {}
+
+
 _DRAFT_EDIT_VALIDATORS: dict[ProposalType, DraftEditValidator] = {}
 
 
 def register_draft_edit_validator(
-    proposal_type: ProposalType, validator: DraftEditValidator
+    proposal_type: ProposalType,
+    validator: DraftEditValidator,
+    *,
+    lifecycle: ProposalDraftLifecycle | None = None,
 ) -> None:
     _DRAFT_EDIT_VALIDATORS[proposal_type] = validator
+    if lifecycle is not None:
+        _DRAFT_LIFECYCLES[proposal_type.value] = lifecycle
 
 
 def clear_appliers() -> dict[ProposalType, ProposalApplier]:
@@ -145,7 +184,7 @@ class ProposalService:
         方言文档明载），两个并发确认会各自读到 PENDING、双双执行应用器产生重复
         业务事实；UPDATE 的写写串行保证同一提案只有一个请求获得执行权。FAILED
         提案可再次确认（工单 05：失败留稳定错误码可重试）——APPLIED / REJECTED
-        是终局，重复确认 409。
+        是终局；注册编辑稿的同一修订重试返回原回执，其余重复确认 409。
 
         edited_payload（工单 03，确认卡可编辑草案）：用户在确认卡上编辑后的
         载荷，仅注册了草案编辑校验器的类型受理（PROPOSAL_EDIT_NOT_SUPPORTED
@@ -175,25 +214,26 @@ class ProposalService:
                 )
                 if not isinstance(claimed, CursorResult) or claimed.rowcount != 1:
                     # 不存在 → 404；存在但已是终态或正被并发请求处理 → 409。
-                    existing = await ProposalService._get(session, proposal_id)
-                    if existing.status == ProposalStatus.APPLIED.value and draft_id is not None:
-                        draft = await PlanDraftService.find(session, proposal_id)
-                        if (
-                            draft is not None
-                            and draft.id == draft_id
-                            and draft.approved_revision == draft_revision
-                            and edited_payload is None
-                        ):
-                            return _proposal_out(existing)
+                    existing = await ProposalService.get(session, proposal_id)
+                    lifecycle = _DRAFT_LIFECYCLES.get(existing.proposal_type)
+                    if (
+                        existing.status == ProposalStatus.APPLIED.value
+                        and lifecycle is not None
+                        and await lifecycle.replay_matches(
+                            session, existing, draft_id, draft_revision, edited_payload
+                        )
+                    ):
+                        return _proposal_out(existing)
                     raise CodedHTTPException(
                         code="PROPOSAL_ALREADY_DECIDED",
                         status_code=409,
                         detail="提案已处理，不能重复确认",
                     )
-                proposal = await ProposalService._get(session, proposal_id)
-                if proposal.proposal_type == ProposalType.OP_PLAN_CONFIRM.value:
+                proposal = await ProposalService.get(session, proposal_id)
+                lifecycle = _DRAFT_LIFECYCLES.get(proposal.proposal_type)
+                if lifecycle is not None:
                     try:
-                        edited_payload = await PlanDraftService.bind_confirmation(
+                        edited_payload = await lifecycle.bind_confirmation(
                             session,
                             proposal,
                             draft_id,
@@ -204,7 +244,11 @@ class ProposalService:
                         edit_failure = exc
                         raise
                 elif draft_id is not None or draft_revision is not None:
-                    edit_failure = draft_conflict()
+                    edit_failure = CodedHTTPException(
+                        code="PROPOSAL_EDIT_NOT_SUPPORTED",
+                        status_code=422,
+                        detail="该提案类型不支持编辑稿确认",
+                    )
                     raise edit_failure
                 try:
                     proposal_type = ProposalType(proposal.proposal_type)
@@ -218,25 +262,11 @@ class ProposalService:
                         detail="该提案类型尚未注册应用器",
                     )
                 if edited_payload is not None:
-                    validator = (
-                        _DRAFT_EDIT_VALIDATORS.get(proposal_type)
-                        if proposal_type is not None
-                        else None
-                    )
-                    if validator is None:
-                        # 与编辑校验失败同口径：原样透出、不落 FAILED（提案
-                        # 本身无恙，仅本次请求的编辑载荷不被该类型受理）。
-                        edit_failure = CodedHTTPException(
-                            code="PROPOSAL_EDIT_NOT_SUPPORTED",
-                            status_code=422,
-                            detail="该提案类型不支持确认前编辑",
-                        )
-                        raise edit_failure
                     try:
-                        cleaned = await validator(session, proposal, edited_payload)
+                        cleaned = await ProposalService.validate_draft_edit(
+                            session, proposal, edited_payload
+                        )
                     except CodedHTTPException as exc:
-                        # 编辑校验失败 ≠ 应用失败：不落 FAILED（提案保持 PENDING
-                        # 可再次确认），错误原样透出供用户修正编辑。
                         edit_failure = exc
                         raise
                     proposal.payload_json = json.dumps(
@@ -268,7 +298,7 @@ class ProposalService:
                 detail="提案应用失败：INTERNAL",
                 params={"errorCode": "INTERNAL"},
             ) from exc
-        refreshed = await ProposalService._get(session, proposal_id)
+        refreshed = await ProposalService.get(session, proposal_id)
         return _proposal_out(refreshed)
 
     @staticmethod
@@ -323,8 +353,9 @@ class ProposalService:
         )
         session.add(proposal)
         await session.flush()
-        if body.proposal_type == ProposalType.OP_PLAN_CONFIRM:
-            await PlanDraftService.ensure_core(session, proposal)
+        lifecycle = _DRAFT_LIFECYCLES.get(body.proposal_type.value)
+        if lifecycle is not None:
+            await lifecycle.ensure_core(session, proposal)
         return _proposal_out(proposal)
 
     @staticmethod
@@ -349,64 +380,18 @@ class ProposalService:
                 .values(status=ProposalStatus.REJECTED.value, decided_at=utcnow())
             )
             if not isinstance(claimed, CursorResult) or claimed.rowcount != 1:
-                await ProposalService._get(session, proposal_id)
+                await ProposalService.get(session, proposal_id)
                 raise CodedHTTPException(
                     code="PROPOSAL_ALREADY_DECIDED",
                     status_code=409,
                     detail="提案已处理，不能重复拒绝",
                 )
-            proposal = await ProposalService._get(session, proposal_id)
-            if proposal.proposal_type == ProposalType.OP_PLAN_CONFIRM.value:
-                draft = await PlanDraftService.ensure_core(session, proposal)
-                draft.decision_reason = "REPLACED" if replaced else "DISCARDED"
-        refreshed = await ProposalService._get(session, proposal_id)
+            proposal = await ProposalService.get(session, proposal_id)
+            lifecycle = _DRAFT_LIFECYCLES.get(proposal.proposal_type)
+            if lifecycle is not None:
+                await lifecycle.reject_core(session, proposal, replaced)
+        refreshed = await ProposalService.get(session, proposal_id)
         return _proposal_out(refreshed)
-
-    @staticmethod
-    async def plan_draft(
-        session: AsyncSession, proposal_id: str, revision: int | None = None
-    ) -> PlanDraftOut:
-        async with session.begin():
-            proposal = await ProposalService._get(session, proposal_id)
-            draft = await PlanDraftService.ensure_core(session, proposal)
-            await session.refresh(proposal)
-            return await PlanDraftService.out(session, draft, proposal, revision)
-
-    @staticmethod
-    async def save_plan_draft(
-        session: AsyncSession, proposal_id: str, body: PlanDraftSave | PlanDraftRestore
-    ) -> PlanDraftOut:
-        async with session.begin():
-            proposal = await ProposalService._get(session, proposal_id)
-            draft = await PlanDraftService.ensure_core(session, proposal)
-            await session.refresh(proposal)
-            if proposal.status not in (ProposalStatus.PENDING.value, ProposalStatus.FAILED.value):
-                raise CodedHTTPException(
-                    code="PROPOSAL_ALREADY_DECIDED",
-                    status_code=409,
-                    detail="提案已处理，请重新生成预览",
-                )
-            if draft.revision != body.base_revision:
-                raise draft_conflict()
-            if isinstance(body, PlanDraftRestore):
-                from app.modules.learning_plan.draft_schemas import PlanDraftContent
-
-                row = await PlanDraftService.content(session, draft, body.restore_revision)
-                payload = PlanDraftContent.model_validate_json(row.payload_json)
-                current = (await PlanDraftService.out(session, draft, proposal)).payload
-                current_ids = {
-                    item.draft_item_id for phase in current.phases for item in phase.items
-                }
-                for phase in payload.phases:
-                    for item in phase.items:
-                        if item.draft_item_id not in current_ids:
-                            item.draft_item_id = None
-            else:
-                payload = body.payload
-            validator = _DRAFT_EDIT_VALIDATORS[ProposalType.OP_PLAN_CONFIRM]
-            await validator(session, proposal, payload.business_payload())
-            await PlanDraftService.save_core(session, draft, payload)
-            return await PlanDraftService.out(session, draft, proposal)
 
     @staticmethod
     async def _mark_failed(session: AsyncSession, proposal_id: str, error_code: str) -> None:
@@ -432,7 +417,26 @@ class ProposalService:
             )
 
     @staticmethod
-    async def _get(session: AsyncSession, proposal_id: str) -> AgentProposal:
+    async def validate_draft_edit(
+        session: AsyncSession,
+        proposal: AgentProposal,
+        payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        try:
+            proposal_type = ProposalType(proposal.proposal_type)
+        except ValueError:
+            proposal_type = None
+        validator = _DRAFT_EDIT_VALIDATORS.get(proposal_type) if proposal_type is not None else None
+        if validator is None:
+            raise CodedHTTPException(
+                code="PROPOSAL_EDIT_NOT_SUPPORTED",
+                status_code=422,
+                detail="该提案类型不支持确认前编辑",
+            )
+        return await validator(session, proposal, payload)
+
+    @staticmethod
+    async def get(session: AsyncSession, proposal_id: str) -> AgentProposal:
         proposal = await session.get(AgentProposal, proposal_id)
         if proposal is None:
             raise CodedHTTPException(

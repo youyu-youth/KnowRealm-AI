@@ -33,6 +33,7 @@ from app.modules.agent.schemas import (
 from app.modules.course.service import CourseService
 from app.modules.course_brain.models import Concept
 from app.modules.course_brain.schemas import ConceptStatus
+from app.modules.learning_plan.drafts import PlanDraftService
 from app.modules.learning_plan.generation import constraints_for, shared_record_ids
 from app.modules.learning_plan.models import LearningGoal
 from app.modules.learning_plan.scheduling import ScheduleInfeasible, local_today, pack_schedule
@@ -296,8 +297,6 @@ async def apply_plan_confirm(
             status_code=409,
             detail="目标已完结或归档，只有进行中的目标可以制定计划",
         )
-    from app.modules.learning_plan.drafts import PlanDraftService
-
     plan = await PlanService.confirm_core(
         session, goal, payload, item_ids=await PlanDraftService.item_ids(session, _execution_id)
     )
@@ -327,4 +326,6 @@ register_operation(
         undo_reason="计划确认暂不在撤销范围；调整或重生成用 update_plan_item / regenerate_plan",
     )
 )
-register_draft_edit_validator(ProposalType.OP_PLAN_CONFIRM, validate_plan_draft_edit)
+register_draft_edit_validator(
+    ProposalType.OP_PLAN_CONFIRM, validate_plan_draft_edit, lifecycle=PlanDraftService()
+)

@@ -33,6 +33,7 @@ from app.modules.agent.tools.complete_plan_item import complete_plan_item
 from app.modules.agent.tools.confirm_plan import confirm_plan
 from app.modules.agent.tools.regenerate_plan import regenerate_plan
 from app.modules.agent.tools.update_plan_item import update_plan_item
+from app.modules.learning_plan.drafts import PlanDraftService
 from app.modules.learning_plan.generation import (
     PlanGenerationOutcome,
     PlanGenerationService,
@@ -1347,7 +1348,7 @@ async def test_confirm_plan_with_edited_payload_applies(tmp_path: Path) -> None:
         proposal_id = result["proposals"][0]["proposal_id"]
 
         async with session_factory() as session:
-            draft = await ProposalService.plan_draft(session, proposal_id)
+            draft = await PlanDraftService.read(session, proposal_id)
             await save_plan_edit(
                 session, proposal_id, edit_payload(draft.payload.model_dump(mode="json"))
             )

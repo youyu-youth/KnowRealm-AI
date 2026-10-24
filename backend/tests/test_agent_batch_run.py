@@ -310,9 +310,7 @@ async def test_request_approval_creates_plan_card_without_business_fact(
         assert result["plan_proposal"]["plan_version"] == 1
         assert result["plan_proposal"]["item_count"] == 2
         async with session_factory() as session:
-            proposal = await ProposalService._get(  # pyright: ignore[reportPrivateUsage]
-                session, await plan_proposal_id(result)
-            )
+            proposal = await ProposalService.get(session, await plan_proposal_id(result))
             assert proposal.proposal_type == ProposalType.OP_BATCH.value
             assert proposal.status == "PENDING"
             assert (
@@ -389,9 +387,7 @@ async def test_auto_approve_split_calls_accumulate_toward_threshold(tmp_path: Pa
         over = await invoke_plan(session_factory, entries[10:], auth_mode=AuthMode.AUTO_APPROVE)
         assert "plan_proposal" in over
         async with session_factory() as session:
-            proposal = await ProposalService._get(  # pyright: ignore[reportPrivateUsage]
-                session, await plan_proposal_id(over)
-            )
+            proposal = await ProposalService.get(session, await plan_proposal_id(over))
         assert proposal.target_type == plans.PLAN_TARGET_TYPE
         assert proposal.target_id == first["run"]["run_id"]
         assert await count_rows(session_factory, "SELECT count(*) FROM agent_operations") == 10
@@ -496,9 +492,7 @@ async def test_approved_plan_run_replan_requires_confirmation(tmp_path: Path) ->
         )
         assert "plan_proposal" in replan
         async with session_factory() as session:
-            proposal = await ProposalService._get(  # pyright: ignore[reportPrivateUsage]
-                session, await plan_proposal_id(replan)
-            )
+            proposal = await ProposalService.get(session, await plan_proposal_id(replan))
         assert (proposal.target_type, proposal.target_id) == (plans.PLAN_TARGET_TYPE, run_id)
         # 确认后延展同一 Run（版本递增、计划项追加），不新建第二个任务。
         assert await confirm(session_factory, await plan_proposal_id(replan)) == run_id

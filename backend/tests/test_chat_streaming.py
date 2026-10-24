@@ -3608,12 +3608,10 @@ async def test_interrupted_stream_keeps_pending_operation_proposal(
 
 
 @pytest.mark.anyio
-async def test_new_user_message_discards_pending_plan_drafts(
+async def test_new_user_message_preserves_pending_plan_drafts(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """spec 用户故事 11「确认卡关闭即弃」：新用户消息 = 话题翻篇，本会话
-    PENDING 计划草案提案批量置 REJECTED（learning_plans 零写入不变）；其余
-    操作提案与其他会话的草案不受影响；补答（复用原 user 行）不是翻篇。"""
+    """普通消息与停止后的重试不放弃草案；其他提案/会话不变，零计划写入。"""
     async with streaming_chat_app(tmp_path, monkeypatch, replies=[list(STUB_REPLY)] * 3) as (
         _app,
         client,
@@ -3646,22 +3644,21 @@ async def test_new_user_message_discards_pending_plan_drafts(
         await seed_proposal("other-1", "OP_COURSE_ARCHIVE", session_id)
         await seed_proposal("draft-other-session", "OP_PLAN_CONFIRM", "sess-other")
 
-        # 新消息（话题翻篇）：本会话草案弃置，其余操作提案与其他会话草案保留。
+        # 普通新消息保留本会话草案，其他操作提案与其他会话的草案也不变。
         events = await send_message(client, session_id, "换个话题聊点别的")
         assert events[-1][0] == "done"
-        assert await status_of("draft-1") == "REJECTED"
+        assert await status_of("draft-1") == "PENDING"
         assert await status_of("other-1") == "PENDING"
         assert await status_of("draft-other-session") == "PENDING"
 
-        # 弃置不产生半成品计划数据：计划业务表零写入。
+        # 普通聊天不产生半成品计划数据。
         async with aiosqlite.connect(tmp_path / "knowrealm.db") as connection:
             plans = await (
                 await connection.execute("SELECT count(*) FROM learning_plans")
             ).fetchone()
         assert plans is not None and plans[0] == 0
 
-        # 补答（轮次被停止后重发同一内容，复用原 user 行）不是翻篇：停止后
-        # 落库的 USER 行之后 seed 新草案，重发不触发弃置。
+        # 停止后重发同一问题也保留其后的新草案。
         stopped_turn = await submit_turn(client, session_id, "会被中断的问题")
         cancelled = await client.post(f"/api/chat-turns/{stopped_turn}/cancel")
         assert cancelled.status_code == 200

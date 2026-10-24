@@ -11,9 +11,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import utcnow
 from app.modules.learning_plan.draft_models import LearningPlanDraft, LearningPlanDraftRevision
-from app.modules.learning_plan.draft_schemas import PlanDraftContent, PlanDraftOut
+from app.modules.learning_plan.draft_schemas import (
+    PlanDraftContent,
+    PlanDraftOut,
+    PlanDraftRestore,
+    PlanDraftSave,
+)
 from app.modules.learning_plan.models import LearningPlanItem
 from app.modules.library.models import AgentProposal
+from app.modules.library.proposals import ProposalService
+from app.modules.library.schemas import ProposalStatus
 from app.shared.errors import CodedHTTPException
 
 
@@ -207,3 +214,68 @@ class PlanDraftService:
             (await PlanDraftService.content(session, draft, draft.approved_revision)).payload_json
         )
         return [str(item.draft_item_id) for phase in content.phases for item in phase.items]
+
+    @staticmethod
+    async def read(
+        session: AsyncSession, proposal_id: str, revision: int | None = None
+    ) -> PlanDraftOut:
+        async with session.begin():
+            proposal = await ProposalService.get(session, proposal_id)
+            draft = await PlanDraftService.ensure_core(session, proposal)
+            await session.refresh(proposal)
+            return await PlanDraftService.out(session, draft, proposal, revision)
+
+    @staticmethod
+    async def save(
+        session: AsyncSession, proposal_id: str, body: PlanDraftSave | PlanDraftRestore
+    ) -> PlanDraftOut:
+        async with session.begin():
+            proposal = await ProposalService.get(session, proposal_id)
+            draft = await PlanDraftService.ensure_core(session, proposal)
+            await session.refresh(proposal)
+            if proposal.status not in (ProposalStatus.PENDING.value, ProposalStatus.FAILED.value):
+                raise CodedHTTPException(
+                    code="PROPOSAL_ALREADY_DECIDED",
+                    status_code=409,
+                    detail="提案已处理，请重新生成预览",
+                )
+            if draft.revision != body.base_revision:
+                raise draft_conflict()
+            if isinstance(body, PlanDraftRestore):
+                row = await PlanDraftService.content(session, draft, body.restore_revision)
+                payload = PlanDraftContent.model_validate_json(row.payload_json)
+                current = (await PlanDraftService.out(session, draft, proposal)).payload
+                current_ids = {
+                    item.draft_item_id for phase in current.phases for item in phase.items
+                }
+                for phase in payload.phases:
+                    for item in phase.items:
+                        if item.draft_item_id not in current_ids:
+                            item.draft_item_id = None
+            else:
+                payload = body.payload
+            await ProposalService.validate_draft_edit(session, proposal, payload.business_payload())
+            await PlanDraftService.save_core(session, draft, payload)
+            return await PlanDraftService.out(session, draft, proposal)
+
+    @staticmethod
+    async def replay_matches(
+        session: AsyncSession,
+        proposal: AgentProposal,
+        draft_id: str | None,
+        revision: int | None,
+        edited_payload: dict[str, object] | None,
+    ) -> bool:
+        draft = await PlanDraftService.find(session, proposal.id)
+        return (
+            draft is not None
+            and draft.id == draft_id
+            and draft.approved_revision is not None
+            and draft.approved_revision == revision
+            and edited_payload is None
+        )
+
+    @staticmethod
+    async def reject_core(session: AsyncSession, proposal: AgentProposal, replaced: bool) -> None:
+        draft = await PlanDraftService.ensure_core(session, proposal)
+        draft.decision_reason = "REPLACED" if replaced else "DISCARDED"
