@@ -2147,6 +2147,24 @@
     "error": "课程暂时无法读取，请关闭后重试。"
   },
   "chat": {
+    "planDraft": {
+      "loading": "正在读取编辑稿…",
+      "saving": "保存中…",
+      "saved": "已保存，修订 {{revision}}",
+      "failed": "保存失败，编辑已保留",
+      "retry": "重试保存",
+      "reload": "使用已保存版本",
+      "history": "修订历史",
+      "legacyApproved": "历史批准快照，原始建议不可用",
+      "unsavedAfterDecision": "此提案已处理，本窗口未保存的编辑仍保留",
+      "previous": "上一修订",
+      "next": "下一修订",
+      "original": "原始建议，修订 {{revision}}",
+      "approved": "已批准，修订 {{revision}}",
+      "revision": "修订 {{revision}}",
+      "restore": "恢复为新修订",
+      "replaced": "已另做方案，此稿保留为历史"
+    },
     "delegation": {
       "retry": "重试知识任务",
       "retryBranch": "重试任务 {{id}}",
@@ -2613,7 +2631,7 @@
       "planConfirm": {
         "accepted": "学习计划已生效（第 {{version}} 版，{{count}} 项）。",
         "acceptedFallback": "学习计划已生效。",
-        "rejected": "已放弃，学习计划未保存。",
+        "rejected": "已放弃，编辑稿已保留。",
         "failed": "学习计划确认未完成。",
         "failedDetail": "学习计划确认未完成（{{reason}}），可重试。",
         "accept": "确认学习计划",
@@ -2625,7 +2643,6 @@
         "unnamedPhase": "未命名阶段"
       },
       "planEdit": {
-        "hint": "确认前可调整：修改日期或时长、删除计划项、上下移动调整顺序；确认后按编辑结果保存。",
         "dateAria": "排期日期",
         "minutesAria": "预估时长（分钟）",
         "moveUp": "上移",
@@ -3996,6 +4013,7 @@
     "PLAN_SCHEDULE_INFEASIBLE": "计划总量超出目标期限内的可投入容量，请精简草案或调整目标",
     "PLAN_SCHEDULE_INVALID": "草案排期与目标约束不符，请按期望日期修正后重新提交",
     "PLAN_DRAFT_INVALID": "草案引用了无效的学习对象，请修正后重新提交",
+    "PLAN_DRAFT_REVISION_CONFLICT": "草稿修订已变化，请查看已保存版本后重试",
     "PLAN_NOT_FOUND": "学习计划不存在或所属课程已删除",
     "PLAN_ITEM_NOT_FOUND": "计划项不存在或所属课程已删除",
     "PLAN_VERSION_NOT_ACTIVE": "只有当前生效版本的计划项可以修改，历史版本只读",

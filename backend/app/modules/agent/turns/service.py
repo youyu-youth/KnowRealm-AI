@@ -52,7 +52,6 @@ from app.modules.agent.turns.schemas import (
 from app.modules.jobs.models import ProcessingJob
 from app.modules.jobs.runner import recover_running_to_failed
 from app.modules.jobs.schemas import ProcessingJobStatus, ProcessingJobType
-from app.modules.library.proposals import ProposalService
 from app.modules.settings.config import (
     LlmProviderConfig,
     agent_default_auth_mode,
@@ -297,8 +296,6 @@ async def _submit_in_transaction(
                 created_at=now,
             )
         )
-        # 新消息 = 话题翻篇：本会话待确认计划草案提案批量弃置（补答复用不弃置）。
-        await ProposalService.discard_session_plan_drafts(session, session_id)
     if chat.title is None:
         chat.title = content[:CHAT_TITLE_MAX_CHARS]
     chat.updated_at = now

@@ -1855,6 +1855,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/proposals/{proposal_id}/plan-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Plan Draft */
+        get: operations["get_plan_draft_api_proposals__proposal_id__plan_draft_get"];
+        /** Save Plan Draft */
+        put: operations["save_plan_draft_api_proposals__proposal_id__plan_draft_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/proposals/{proposal_id}/plan-draft/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Plan Draft */
+        post: operations["restore_plan_draft_api_proposals__proposal_id__plan_draft_restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/proposals/{proposal_id}/plan-draft/revisions/{revision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Plan Draft Revision */
+        get: operations["get_plan_draft_revision_api_proposals__proposal_id__plan_draft_revisions__revision__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/proposals/{proposal_id}/reject": {
         parameters: {
             query?: never;
@@ -6006,6 +6058,101 @@ export interface components {
             /** Unclassified */
             unclassified: components["schemas"]["LibraryItemOut"][];
         };
+        /** PlanDraftContent */
+        PlanDraftContent: {
+            /**
+             * Goal Id
+             * Format: uuid
+             */
+            goal_id: string;
+            /** Phases */
+            phases: components["schemas"]["PlanDraftEditPhase"][];
+        };
+        /** PlanDraftEditItem */
+        PlanDraftEditItem: {
+            /** @description 动作类型 */
+            action_type: components["schemas"]["PlanItemType"];
+            /**
+             * Concept Id
+             * @description 复习概念 id（仅 REVIEW_CONCEPT）
+             */
+            concept_id?: string | null;
+            /**
+             * Content
+             * @description 具体要做什么
+             */
+            content: string;
+            /** Draft Item Id */
+            draft_item_id?: string | null;
+            /**
+             * Estimated Minutes
+             * @description 预估投入分钟数（1~600）
+             */
+            estimated_minutes: number;
+            /**
+             * Reason
+             * @description 逐项生成理由
+             */
+            reason: string;
+            /**
+             * Record Id
+             * @description 学习对象记录 id（仅 STUDY_RECORD）
+             */
+            record_id?: string | null;
+            /**
+             * Scheduled Date
+             * Format: date
+             * @description 排期日期（YYYY-MM-DD，由排期器分配）
+             */
+            scheduled_date: string;
+        };
+        /** PlanDraftEditPhase */
+        PlanDraftEditPhase: {
+            /** Items */
+            items: components["schemas"]["PlanDraftEditItem"][];
+            /** Title */
+            title: string;
+        };
+        /** PlanDraftOut */
+        PlanDraftOut: {
+            /** Approved Revision */
+            approved_revision: number | null;
+            /** Base Plan Id */
+            base_plan_id: string | null;
+            /** Decision Reason */
+            decision_reason: ("DISCARDED" | "REPLACED") | null;
+            /** Goal Id */
+            goal_id: string;
+            /** Id */
+            id: string;
+            /**
+             * Original Available
+             * @default true
+             */
+            original_available: boolean;
+            payload: components["schemas"]["PlanDraftContent"];
+            /** Proposal Id */
+            proposal_id: string;
+            /** Proposal Status */
+            proposal_status: string;
+            /** Revision */
+            revision: number;
+            /** Saved At */
+            saved_at: string;
+        };
+        /** PlanDraftRestore */
+        PlanDraftRestore: {
+            /** Base Revision */
+            base_revision: number;
+            /** Restore Revision */
+            restore_revision: number;
+        };
+        /** PlanDraftSave */
+        PlanDraftSave: {
+            /** Base Revision */
+            base_revision: number;
+            payload: components["schemas"]["PlanDraftContent"];
+        };
         /**
          * PlanItemOut
          * @description 计划项投影（get_plan 工具与计划 Tab 路由共用）。
@@ -6611,13 +6758,17 @@ export interface components {
          *     省略 body = 原载荷确认（既有行为不变）。
          */
         ProposalConfirmBody: {
+            /** Draft Id */
+            draft_id?: string | null;
+            /** Draft Revision */
+            draft_revision?: number | null;
             /**
              * Payload
              * @description 编辑后的提案载荷全文
              */
-            payload: {
+            payload?: {
                 [key: string]: unknown;
-            };
+            } | null;
         };
         /**
          * ProposalCreateRequest
@@ -6637,6 +6788,14 @@ export interface components {
             target_id?: string | null;
             /** Target Type */
             target_type?: string | null;
+        };
+        /** ProposalRejectBody */
+        ProposalRejectBody: {
+            /**
+             * Replaced
+             * @default false
+             */
+            replaced: boolean;
         };
         /**
          * ProposalStatus
@@ -15725,7 +15884,7 @@ export interface operations {
             };
         };
     };
-    reject_proposal_api_proposals__proposal_id__reject_post: {
+    get_plan_draft_api_proposals__proposal_id__plan_draft_get: {
         parameters: {
             query?: never;
             header?: {
@@ -15737,6 +15896,295 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDraftOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    save_plan_draft_api_proposals__proposal_id__plan_draft_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanDraftSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDraftOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    restore_plan_draft_api_proposals__proposal_id__plan_draft_restore_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanDraftRestore"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDraftOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_plan_draft_revision_api_proposals__proposal_id__plan_draft_revisions__revision__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                proposal_id: string;
+                revision: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDraftOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reject_proposal_api_proposals__proposal_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ProposalRejectBody"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

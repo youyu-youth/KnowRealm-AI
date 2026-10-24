@@ -1,7 +1,8 @@
 import type { TFunction } from "i18next";
-import { ArrowDown, ArrowUp, PencilLine, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import type { PlanDraftContent } from "@/features/workbench/planDraftApi";
 import {
   flatten,
   type DraftItem,
@@ -20,10 +21,10 @@ import {
  * 经 onChange 上抛完整新载荷；排序按全列表相邻交换实现，跨阶段边界时项
  * 自动流转到相邻阶段（重建时按连续同名阶段分组，空阶段自然消失）。 */
 
-export type DraftEditorProps = {
-  payload: Record<string, unknown>;
+type DraftEditorProps = {
+  payload: PlanDraftContent;
   snapshot?: Record<string, unknown> | null;
-  onChange: (next: Record<string, unknown>) => void;
+  onChange: (next: PlanDraftContent) => void;
   t: TFunction;
 };
 
@@ -33,7 +34,7 @@ type DraftPhase = { title: string; items: DraftItem[] };
 function patchItem(
   entries: FlatEntry[],
   index: number,
-  patch: Record<string, unknown>,
+  patch: Partial<DraftItem>,
 ): FlatEntry[] {
   return entries.map((entry, i) =>
     i === index ? { ...entry, item: { ...entry.item, ...patch } } : entry,
@@ -111,10 +112,6 @@ export function PlanDraftEditor({
             })
           : t("chat.operationProposal.planConfirm.scheduleEmpty")}
       </p>
-      <p className="text-label text-muted-foreground flex items-center gap-1.5">
-        <PencilLine className="text-ink-faint size-3.5" aria-hidden="true" />
-        {t("chat.operationProposal.planEdit.hint")}
-      </p>
       <ul className="flex flex-col gap-1">
         {entries.map(({ phaseTitle, item }, index) => {
           const scheduledDate =
@@ -127,7 +124,7 @@ export function PlanDraftEditor({
             typeof item.action_type === "string" ? item.action_type : "";
           return (
             <li
-              key={`${phaseTitle}-${index}`}
+              key={item.draft_item_id}
               className="text-label text-ink-muted flex flex-col gap-0.5"
             >
               {entries[index - 1]?.phaseTitle !== phaseTitle ? (

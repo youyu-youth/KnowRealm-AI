@@ -296,7 +296,11 @@ async def apply_plan_confirm(
             status_code=409,
             detail="目标已完结或归档，只有进行中的目标可以制定计划",
         )
-    plan = await PlanService.confirm_core(session, goal, payload)
+    from app.modules.learning_plan.drafts import PlanDraftService
+
+    plan = await PlanService.confirm_core(
+        session, goal, payload, item_ids=await PlanDraftService.item_ids(session, _execution_id)
+    )
     dates = sorted(item.scheduled_date for phase in payload.phases for item in phase.items)
     return PlanConfirmResult(
         plan_id=plan.id,

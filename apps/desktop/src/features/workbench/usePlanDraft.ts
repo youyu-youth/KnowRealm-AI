@@ -1,0 +1,101 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import {
+  planDraftApi,
+  planDraftKey,
+  type PlanDraft,
+  type PlanDraftContent,
+} from "@/features/workbench/planDraftApi";
+
+type PendingEdit = {
+  payload: PlanDraftContent;
+  base: PlanDraft;
+  error: string | null;
+};
+
+export function usePlanDraft(proposalId: string) {
+  const client = useQueryClient();
+  const key = planDraftKey(proposalId);
+  const editingKey = [...key, "unsaved"] as const;
+  const [input, setInput] = useState<PlanDraftContent | null>(null);
+  const saved = useQuery({
+    queryKey: key,
+    queryFn: () => planDraftApi.get(proposalId),
+    staleTime: 0,
+  });
+  // 只保留当前进程的未保存输入，跨视图失败重试；不落本地业务副本、不表示已保存。
+  const editing = useQuery<PendingEdit | null>({
+    queryKey: editingKey,
+    initialData: null,
+    enabled: false,
+    gcTime: Infinity,
+  });
+  const save = useMutation({
+    mutationKey: key,
+    scope: { id: `plan-draft:${proposalId}` },
+    mutationFn: async (payload: PlanDraftContent) => {
+      const pending = client.getQueryData<PendingEdit | null>(editingKey);
+      if (!pending || pending.error) return;
+      try {
+        await client.cancelQueries({ queryKey: key, exact: true });
+        const result = await planDraftApi.save(proposalId, {
+          base_revision: pending.base.revision,
+          payload,
+        });
+        client.setQueryData(key, result);
+        client.setQueryData<PendingEdit | null>(editingKey, (latest) => {
+          if (!latest) return null;
+          return JSON.stringify(latest.payload) === JSON.stringify(payload)
+            ? null
+            : { ...latest, base: result };
+        });
+        setInput((latest) =>
+          JSON.stringify(latest) === JSON.stringify(payload) ? null : latest,
+        );
+      } catch (error) {
+        client.setQueryData<PendingEdit | null>(editingKey, (latest) =>
+          latest
+            ? {
+                ...latest,
+                error: error instanceof Error ? error.message : String(error),
+              }
+            : null,
+        );
+      }
+    },
+  });
+  const change = (payload: PlanDraftContent) => {
+    const pending = client.getQueryData<PendingEdit | null>(editingKey);
+    const base = pending?.base ?? saved.data;
+    if (!base) return;
+    setInput(payload);
+    client.setQueryData<PendingEdit>(editingKey, {
+      payload,
+      base,
+      error: pending?.error ?? null,
+    });
+    save.mutate(payload);
+  };
+  const retry = () => {
+    const pending = client.getQueryData<PendingEdit | null>(editingKey);
+    if (!pending) return;
+    client.setQueryData(editingKey, { ...pending, error: null });
+    save.mutate(pending.payload);
+  };
+  const reload = async () => {
+    const before = client.getQueryData<PendingEdit | null>(editingKey);
+    const result = await saved.refetch();
+    if (result.isSuccess && client.getQueryData(editingKey) === before) {
+      client.setQueryData(editingKey, null);
+      setInput(null);
+    }
+  };
+  return {
+    saved,
+    pending: client.getQueryData<PendingEdit | null>(editingKey),
+    payload: input ?? editing.data?.payload ?? saved.data?.payload,
+    change,
+    retry,
+    reload,
+  };
+}

@@ -54,10 +54,10 @@ from app.modules.learning_plan.schemas import (
     PlanSuggestions,
 )
 from app.modules.learning_plan.service import GoalService, PlanService
-from app.modules.library.proposals import ProposalService
 from app.modules.llm.service import StructuredModelResult
 from app.modules.settings.config import LlmProviderConfig
 from app.shared.errors import CodedHTTPException
+from tests.plan_draft_helpers import confirm_saved_plan
 
 TOKEN = "test-launch-token"
 # 时间锚与产品排期重算同源（local_today，提交日锚）：UTC 日期在本地凌晨
@@ -917,7 +917,7 @@ async def test_confirm_plan_proposal_confirm_applies(tmp_path: Path) -> None:
         assert await plan_row_count(session_factory) == 0
 
         async with session_factory() as session:
-            confirmed = await ProposalService.confirm(session, proposal["proposal_id"])
+            confirmed = await confirm_saved_plan(session, proposal["proposal_id"])
         assert confirmed.status.value == "APPLIED"
         assert confirmed.result is not None
         assert set(confirmed.result.keys()) == {
@@ -955,7 +955,7 @@ async def test_confirm_plan_snapshot_stale_when_goal_edited(tmp_path: Path) -> N
         )
         async with session_factory() as session:
             with pytest.raises(CodedHTTPException) as excinfo:
-                await ProposalService.confirm(session, proposal_id)
+                await confirm_saved_plan(session, proposal_id)
         assert excinfo.value.code == "PROPOSAL_APPLY_FAILED"
         assert excinfo.value.params == {"errorCode": "OPERATION_SNAPSHOT_STALE"}
         assert await plan_row_count(session_factory) == 0
@@ -1035,9 +1035,7 @@ async def test_confirm_plan_submit_rejections(tmp_path: Path) -> None:
         result = await invoke_plan_tool(confirm_plan, session_factory, payload)
         assert result["ok"] is True
         async with session_factory() as session:
-            confirmed = await ProposalService.confirm(
-                session, result["proposals"][0]["proposal_id"]
-            )
+            confirmed = await confirm_saved_plan(session, result["proposals"][0]["proposal_id"])
         assert confirmed.status.value == "APPLIED"
         await run_sql("DELETE FROM learning_plans", {}, session_factory)
 
@@ -1089,7 +1087,6 @@ async def test_confirm_plan_auth_modes_l2_semantics(tmp_path: Path) -> None:
         assert result["ok"] is True
         assert result["proposals"][0]["status"] == "PENDING"
         assert await plan_row_count(session_factory) == 0
-        await run_sql("DELETE FROM agent_proposals", {}, session_factory)
 
         result = await invoke_plan_tool(
             confirm_plan,
@@ -1258,7 +1255,11 @@ async def test_proposal_routes_confirm_and_reject_plan(tmp_path: Path) -> None:
         result = await invoke_plan_tool(confirm_plan, session_factory, packed_payload())
         proposal_id = result["proposals"][0]["proposal_id"]
 
-        confirmed = await client.post(f"/api/proposals/{proposal_id}/confirm")
+        draft = (await client.get(f"/api/proposals/{proposal_id}/plan-draft")).json()
+        confirmed = await client.post(
+            f"/api/proposals/{proposal_id}/confirm",
+            json={"draft_id": draft["id"], "draft_revision": draft["revision"]},
+        )
         assert confirmed.status_code == 200
         body = confirmed.json()
         assert body["status"] == "APPLIED"

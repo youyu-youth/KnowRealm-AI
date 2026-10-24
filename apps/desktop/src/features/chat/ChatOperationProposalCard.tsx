@@ -1,11 +1,12 @@
 import { Button, buttonVariants } from "@/components/ui/button";
 import { agentKeys } from "@/features/agent/api/authMode";
 import { chatKeys } from "@/features/chat/api/keys";
+import { DurablePlanDraft } from "@/features/workbench/DurablePlanDraft";
 import {
-  PlanDraftEditor,
-  type DraftEditorProps,
-} from "@/features/chat/PlanDraftEditor";
-import { planDraftItemCount } from "@/features/chat/planDraftItems";
+  planDraftApi,
+  planDraftKey,
+  type DraftApproval,
+} from "@/features/workbench/planDraftApi";
 import { PLAN_PROPOSAL_TYPES } from "@/features/workbench/planTypes";
 import { courseApi } from "@/features/courses/api/courses";
 import { courseKeys } from "@/features/courses/api/keys";
@@ -1189,9 +1190,6 @@ type OperationCardSpec = {
   SettledRow: ComponentType<SettledRowProps>;
   /** 第三动作「重新生成」（可选）：按载荷构造代发指令消息，null = 不渲染按钮。 */
   regenerateMessage?: (payload: Record<string, unknown>) => string | null;
-  /** 可编辑草案（可选，工单 03）：待确认行渲染编辑器替代只读预览，确认时
-   * 携带编辑后载荷（服务端校验边界）。 */
-  DraftEditor?: ComponentType<DraftEditorProps>;
 };
 
 function PracticePreviewFields({
@@ -1594,8 +1592,6 @@ const CARD_BY_TYPE: Record<string, OperationCardSpec> = {
         ? `请基于课程资料为目标 ${goalId} 重新生成一份学习计划草案`
         : null;
     },
-    // 确认卡可编辑（工单 03，spec 用户故事 9）：改日期 / 时长 / 删项 / 排序。
-    DraftEditor: PlanDraftEditor,
   },
   OP_PLAN_ITEM_UPDATE: {
     label: (key) => `chat.operationProposal.planItemUpdate.${key}`,
@@ -1757,7 +1753,7 @@ function ActionableProposalRow({
   onDecide: (
     proposalId: string,
     accept: boolean,
-    editedPayload?: Record<string, unknown>,
+    approval?: DraftApproval,
   ) => void;
   /** 重新生成（可选，类型配置声明第三动作时传入）：放弃本草案 + 代发指令。 */
   onRegenerate?: (proposalId: string, message: string) => void;
@@ -1777,15 +1773,24 @@ function ActionableProposalRow({
         )));
   const spec = CARD_BY_TYPE[proposal.proposal_type];
   const PreviewFields = spec.PreviewFields;
-  const DraftEditor = spec.DraftEditor;
-  // 编辑态（null = 未编辑，确认时发原载荷）：行按 proposal.id key 隔离。
-  const [draft, setDraft] = useState<Record<string, unknown> | null>(null);
-  const draftEmpty =
-    draft !== null && planDraftItemCount(draft) === 0 && !snapshotStale;
   const regenerateMessage =
     onRegenerate !== undefined && spec.regenerateMessage !== undefined
       ? spec.regenerateMessage(proposal.payload ?? {})
       : null;
+  if (proposal.proposal_type === "OP_PLAN_CONFIRM")
+    return (
+      <DurablePlanDraft
+        proposal={proposal}
+        busy={busy}
+        onConfirm={(approval) => onDecide(proposal.id, true, approval)}
+        onReject={() => onDecide(proposal.id, false)}
+        onReplace={
+          regenerateMessage === null
+            ? undefined
+            : () => onRegenerate?.(proposal.id, regenerateMessage)
+        }
+      />
+    );
   return (
     <li className="bg-surface-subtle flex flex-wrap items-center gap-2 rounded-md px-2.5 py-1.5">
       {status === "FAILED" ? (
@@ -1797,31 +1802,20 @@ function ActionableProposalRow({
               : t(labelKey(proposal, "failed"))}
         </p>
       ) : null}
-      {DraftEditor !== undefined && !snapshotStale ? (
-        <div className="w-full min-w-0">
-          <DraftEditor
-            payload={draft ?? proposal.payload ?? {}}
-            snapshot={proposal.snapshot ?? null}
-            onChange={setDraft}
-            t={t}
-          />
-        </div>
-      ) : (
-        <dl className="min-w-0 flex-1">
-          <PreviewFields
-            payload={proposal.payload ?? {}}
-            snapshot={proposal.snapshot ?? null}
-            t={t}
-          />
-        </dl>
-      )}
+      <dl className="min-w-0 flex-1">
+        <PreviewFields
+          payload={proposal.payload ?? {}}
+          snapshot={proposal.snapshot ?? null}
+          t={t}
+        />
+      </dl>
       {!snapshotStale ? (
         <Button
           variant="ghost"
           size="icon-xs"
           aria-label={t(labelKey(proposal, "accept"))}
-          disabled={busy || draftEmpty}
-          onClick={() => onDecide(proposal.id, true, draft ?? undefined)}
+          disabled={busy}
+          onClick={() => onDecide(proposal.id, true)}
         >
           <Check className="size-3.5" aria-hidden="true" />
         </Button>
@@ -1945,12 +1939,14 @@ export function ChatOperationProposalCard({
   const decide = (
     proposalId: string,
     accept: boolean,
-    editedPayload?: Record<string, unknown>,
+    approval?: DraftApproval,
   ) => {
     setBusyId(proposalId);
     setError(null);
     const request: Promise<AgentProposalOut> = accept
-      ? libraryApi.confirmProposal(proposalId, editedPayload)
+      ? approval
+        ? planDraftApi.confirm(proposalId, approval)
+        : libraryApi.confirmProposal(proposalId, undefined)
       : libraryApi.rejectProposal(proposalId);
     request
       .then((result) => {
@@ -1965,6 +1961,9 @@ export function ChatOperationProposalCard({
           queryKey: [...libraryKeys.all, "proposals"],
         });
         void queryClient.invalidateQueries({ queryKey: learningPlanKeys.all });
+        void queryClient.invalidateQueries({
+          queryKey: planDraftKey(proposalId),
+        });
         // 共享引用提案确认 / 拒绝：失效引用缓存（清单与候选，desktop-state.md
         // 「相关列表/聚合 key」——staleTime 60s 内不会自愈）。
         const proposal = proposals.find((item) => item.id === proposalId);
@@ -2008,7 +2007,7 @@ export function ChatOperationProposalCard({
     setBusyId(proposalId);
     setError(null);
     libraryApi
-      .rejectProposal(proposalId)
+      .rejectProposal(proposalId, true)
       .then(() => {
         setOverrides((current) => ({
           ...current,
@@ -2016,6 +2015,9 @@ export function ChatOperationProposalCard({
         }));
         void queryClient.invalidateQueries({
           queryKey: [...libraryKeys.all, "proposals"],
+        });
+        void queryClient.invalidateQueries({
+          queryKey: planDraftKey(proposalId),
         });
         onSendMessage?.(message);
       })
@@ -2054,7 +2056,16 @@ export function ChatOperationProposalCard({
         return (
           <div key={proposal.id} className="flex flex-wrap items-center gap-2">
             <div className="min-w-0 flex-1">
-              {proposalId !== undefined ? (
+              {proposal.proposal_type === "OP_PLAN_CONFIRM" ? (
+                <ul>
+                  <DurablePlanDraft
+                    proposal={{ ...proposal, status: statusOf(proposal) }}
+                    busy={false}
+                    onConfirm={() => {}}
+                    onReject={() => {}}
+                  />
+                </ul>
+              ) : proposalId !== undefined ? (
                 <dl className="mb-3 grid gap-2">
                   <PreviewFields
                     payload={proposal.payload}

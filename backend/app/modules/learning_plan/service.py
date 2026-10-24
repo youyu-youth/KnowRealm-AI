@@ -9,6 +9,7 @@ import json
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime
 from typing import cast
+from uuid import uuid4
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -200,6 +201,7 @@ def _add_plan_item(
     item: PlanConfirmItem,
     user_locked: bool,
     now: datetime,
+    item_id: str | None = None,
 ) -> None:
     """计划项写入共用（确认与重生成，调用方事务内）：状态恒 PENDING 起新。
 
@@ -208,6 +210,7 @@ def _add_plan_item(
     SUPERSEDED 版本只读保留）。"""
     session.add(
         LearningPlanItem(
+            id=item_id or str(uuid4()),
             plan_id=plan_id,
             action_type=item.action_type.value,
             content=item.content,
@@ -270,7 +273,11 @@ class PlanService:
 
     @staticmethod
     async def confirm_core(
-        session: AsyncSession, goal: LearningGoal, payload: PlanConfirmCore
+        session: AsyncSession,
+        goal: LearningGoal,
+        payload: PlanConfirmCore,
+        *,
+        item_ids: list[str] | None = None,
     ) -> LearningPlan:
         """确认落库事务内核心：新版本号 + 计划头 + 逐项写入（调用方事务内）。
 
@@ -293,6 +300,7 @@ class PlanService:
                     item=item,
                     user_locked=False,
                     now=now,
+                    item_id=item_ids[priority] if item_ids is not None else None,
                 )
                 priority += 1
         await session.flush()

@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from app.modules.learning_plan.scheduling import local_today
 from app.modules.llm.service import OpenAiCompatiblePlanDraftModel, StructuredModelResult
 from tests.test_chat_turns import ToolCallReply, create_session, submit, wait_terminal
 from tests.test_chat_turns_recovery import recovery_app
@@ -13,6 +14,7 @@ from tests.test_learning_plans import (
     COURSE_ID,
     GOAL_ID,
     RECORD_ID,
+    packed_payload,
     plan_app,
     sample_draft,
     seed_course,
@@ -24,6 +26,71 @@ from tests.test_learning_plans import (
 @pytest.fixture(scope="module")
 def anyio_backend() -> str:
     return "asyncio"
+
+
+@pytest.mark.anyio
+async def test_saved_plan_draft_survives_new_messages_and_rejection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    payload = {
+        "goal_id": GOAL_ID,
+        "phases": [
+            {
+                "title": "基础",
+                "items": [
+                    {
+                        "action_type": "CUSTOM",
+                        "content": "A",
+                        "estimated_minutes": 30,
+                        "reason": "学习",
+                        "scheduled_date": local_today().isoformat(),
+                    }
+                ],
+            }
+        ],
+    }
+    async with recovery_app(
+        tmp_path,
+        monkeypatch,
+        replies=[ToolCallReply("confirm_plan", payload), ["等待确认"], ["普通回答"]],
+    ) as (app, client, _captured):
+        await seed_course(app.state.session_factory)
+        await seed_goal(app.state.session_factory)
+        chat_id = await create_session(client)
+        first = await submit(client, chat_id, "制定计划", request_id="durable-first")
+        assert first.status_code == 202
+        assert (await wait_terminal(client, first.json()["id"]))["status"] == "COMPLETED"
+        proposals = (await client.get("/api/proposals", params={"session_id": chat_id})).json()
+        proposal = next(p for p in proposals if p["proposal_type"] == "OP_PLAN_CONFIRM")
+        url = f"/api/proposals/{proposal['id']}/plan-draft"
+        draft = (await client.get(url)).json()
+        draft["payload"]["phases"][0]["items"][0]["estimated_minutes"] = 45
+        saved = await client.put(url, json={"base_revision": 1, "payload": draft["payload"]})
+        assert saved.status_code == 200
+        second = await submit(client, chat_id, "聊一点其他内容", request_id="durable-ordinary")
+        assert second.status_code == 202
+        assert (await wait_terminal(client, second.json()["id"]))["status"] == "COMPLETED"
+        after = (await client.get(url)).json()
+        assert after["proposal_status"] == "PENDING"
+        assert after["payload"] == saved.json()["payload"]
+        assert after["revision"] == 2
+        rejected = await client.post(
+            f"/api/proposals/{proposal['id']}/reject", json={"replaced": True}
+        )
+        assert rejected.status_code == 200
+        historical = (await client.get(url)).json()
+        assert historical["decision_reason"] == "REPLACED"
+        assert historical["payload"] == after["payload"]
+        approval = {"draft_id": draft["id"], "draft_revision": 2}
+        assert (
+            await client.post(f"/api/proposals/{proposal['id']}/confirm", json=approval)
+        ).status_code == 409
+        assert (
+            await client.post(url + "/restore", json={"base_revision": 2, "restore_revision": 1})
+        ).status_code == 409
+        assert (
+            await client.get(f"/api/courses/{COURSE_ID}/plans", params={"goal_id": GOAL_ID})
+        ).json() == []
 
 
 @pytest.mark.anyio
@@ -156,6 +223,17 @@ async def test_background_generation_keeps_direct_run_and_messageless_proposal(
         changed = await client.put("/api/agent/auth-mode", json={"to_mode": "FULL_ACCESS"})
         assert changed.status_code == 200
         session_id = await create_session(client)
+        old_proposal = await client.post(
+            "/api/proposals",
+            json={
+                "proposal_type": "OP_PLAN_CONFIRM",
+                "session_id": session_id,
+                "payload": packed_payload(),
+                "target_type": "goal",
+                "target_id": GOAL_ID,
+            },
+        )
+        assert old_proposal.status_code == 201
         submitted = await submit(client, session_id, "生成计划草案", request_id="background-1")
         assert submitted.status_code == 202
         try:
@@ -166,6 +244,17 @@ async def test_background_generation_keeps_direct_run_and_messageless_proposal(
             assert run["proposal_id"] is None
             assert job["run_id"] == run["id"]
             assert job["status"] == "RUNNING"
+            rejected = await client.post(f"/api/proposals/{old_proposal.json()['id']}/reject")
+            assert rejected.status_code == 200
+            remaining = (await client.get(f"/api/chat-sessions/{session_id}/workbench")).json()[
+                "items"
+            ]
+            assert (
+                next(item for item in remaining if item["id"] == run["id"])["status"] != "CANCELLED"
+            )
+            assert (
+                next(item for item in remaining if item["id"] == job["id"])["status"] == "RUNNING"
+            )
         finally:
             release.set()
         final: dict[str, Any] = {}
@@ -182,7 +271,11 @@ async def test_background_generation_keeps_direct_run_and_messageless_proposal(
         assert proposal["message_id"] is None
         assert proposal["status"] == "PENDING"
         assert not any(item["kind"] == "plan" for item in final["items"])
-        confirmed = await client.post(f"/api/proposals/{proposal['id']}/confirm")
+        draft = (await client.get(f"/api/proposals/{proposal['id']}/plan-draft")).json()
+        confirmed = await client.post(
+            f"/api/proposals/{proposal['id']}/confirm",
+            json={"draft_id": draft["id"], "draft_revision": draft["revision"]},
+        )
         assert confirmed.status_code == 200
         plan_id = confirmed.json()["result"]["plan_id"]
         applied = (await client.get(f"/api/chat-sessions/{session_id}/workbench")).json()

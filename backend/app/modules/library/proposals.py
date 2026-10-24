@@ -18,6 +18,8 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import utcnow
+from app.modules.learning_plan.draft_schemas import PlanDraftOut, PlanDraftRestore, PlanDraftSave
+from app.modules.learning_plan.drafts import PlanDraftService, draft_conflict
 from app.modules.library.models import AgentProposal
 from app.modules.library.schemas import (
     AgentProposalOut,
@@ -131,6 +133,9 @@ class ProposalService:
         session: AsyncSession,
         proposal_id: str,
         edited_payload: dict[str, Any] | None = None,
+        *,
+        draft_id: str | None = None,
+        draft_revision: int | None = None,
     ) -> AgentProposalOut:
         """确认并应用：原子抢占执行权后，应用器写入与 APPLIED 同事务；失败独立落 FAILED 后 422。
 
@@ -170,13 +175,37 @@ class ProposalService:
                 )
                 if not isinstance(claimed, CursorResult) or claimed.rowcount != 1:
                     # 不存在 → 404；存在但已是终态或正被并发请求处理 → 409。
-                    await ProposalService._get(session, proposal_id)
+                    existing = await ProposalService._get(session, proposal_id)
+                    if existing.status == ProposalStatus.APPLIED.value and draft_id is not None:
+                        draft = await PlanDraftService.find(session, proposal_id)
+                        if (
+                            draft is not None
+                            and draft.id == draft_id
+                            and draft.approved_revision == draft_revision
+                            and edited_payload is None
+                        ):
+                            return _proposal_out(existing)
                     raise CodedHTTPException(
                         code="PROPOSAL_ALREADY_DECIDED",
                         status_code=409,
                         detail="提案已处理，不能重复确认",
                     )
                 proposal = await ProposalService._get(session, proposal_id)
+                if proposal.proposal_type == ProposalType.OP_PLAN_CONFIRM.value:
+                    try:
+                        edited_payload = await PlanDraftService.bind_confirmation(
+                            session,
+                            proposal,
+                            draft_id,
+                            draft_revision,
+                            edited_payload,
+                        )
+                    except CodedHTTPException as exc:
+                        edit_failure = exc
+                        raise
+                elif draft_id is not None or draft_revision is not None:
+                    edit_failure = draft_conflict()
+                    raise edit_failure
                 try:
                     proposal_type = ProposalType(proposal.proposal_type)
                 except ValueError:
@@ -294,10 +323,14 @@ class ProposalService:
         )
         session.add(proposal)
         await session.flush()
+        if body.proposal_type == ProposalType.OP_PLAN_CONFIRM:
+            await PlanDraftService.ensure_core(session, proposal)
         return _proposal_out(proposal)
 
     @staticmethod
-    async def reject(session: AsyncSession, proposal_id: str) -> AgentProposalOut:
+    async def reject(
+        session: AsyncSession, proposal_id: str, *, replaced: bool = False
+    ) -> AgentProposalOut:
         """拒绝：只改提案状态，不改任何业务事实。
 
         执行权由带终态守卫的条件 UPDATE 抢占（confirm 先例）：先读后写在并发
@@ -322,30 +355,58 @@ class ProposalService:
                     status_code=409,
                     detail="提案已处理，不能重复拒绝",
                 )
+            proposal = await ProposalService._get(session, proposal_id)
+            if proposal.proposal_type == ProposalType.OP_PLAN_CONFIRM.value:
+                draft = await PlanDraftService.ensure_core(session, proposal)
+                draft.decision_reason = "REPLACED" if replaced else "DISCARDED"
         refreshed = await ProposalService._get(session, proposal_id)
         return _proposal_out(refreshed)
 
     @staticmethod
-    async def discard_session_plan_drafts(session: AsyncSession, chat_session_id: str) -> None:
-        """弃置会话内待确认的计划草案提案（spec「确认卡关闭即弃」，用户故事 11）。
+    async def plan_draft(
+        session: AsyncSession, proposal_id: str, revision: int | None = None
+    ) -> PlanDraftOut:
+        async with session.begin():
+            proposal = await ProposalService._get(session, proposal_id)
+            draft = await PlanDraftService.ensure_core(session, proposal)
+            await session.refresh(proposal)
+            return await PlanDraftService.out(session, draft, proposal, revision)
 
-        新用户消息 = 话题翻篇：本会话 PENDING / FAILED 的 OP_PLAN_CONFIRM 提案
-        批量置 REJECTED 终态（计划业务表零写入不变，草案经重新生成即可恢复）。
-        仅草案类提案随话题弃置；其余操作提案（课程创建等用户发起的动作）跨
-        消息保留待确认。调用方事务内执行（_mark_failed 先例）；与确认并发的
-        竞态由 PENDING / FAILED 条件守卫消除（已 APPLIED 的行不受影响）。
-        """
-        await session.execute(
-            update(AgentProposal)
-            .where(
-                AgentProposal.session_id == chat_session_id,
-                AgentProposal.proposal_type == ProposalType.OP_PLAN_CONFIRM.value,
-                AgentProposal.status.in_(
-                    [ProposalStatus.PENDING.value, ProposalStatus.FAILED.value]
-                ),
-            )
-            .values(status=ProposalStatus.REJECTED.value, decided_at=utcnow())
-        )
+    @staticmethod
+    async def save_plan_draft(
+        session: AsyncSession, proposal_id: str, body: PlanDraftSave | PlanDraftRestore
+    ) -> PlanDraftOut:
+        async with session.begin():
+            proposal = await ProposalService._get(session, proposal_id)
+            draft = await PlanDraftService.ensure_core(session, proposal)
+            await session.refresh(proposal)
+            if proposal.status not in (ProposalStatus.PENDING.value, ProposalStatus.FAILED.value):
+                raise CodedHTTPException(
+                    code="PROPOSAL_ALREADY_DECIDED",
+                    status_code=409,
+                    detail="提案已处理，请重新生成预览",
+                )
+            if draft.revision != body.base_revision:
+                raise draft_conflict()
+            if isinstance(body, PlanDraftRestore):
+                from app.modules.learning_plan.draft_schemas import PlanDraftContent
+
+                row = await PlanDraftService.content(session, draft, body.restore_revision)
+                payload = PlanDraftContent.model_validate_json(row.payload_json)
+                current = (await PlanDraftService.out(session, draft, proposal)).payload
+                current_ids = {
+                    item.draft_item_id for phase in current.phases for item in phase.items
+                }
+                for phase in payload.phases:
+                    for item in phase.items:
+                        if item.draft_item_id not in current_ids:
+                            item.draft_item_id = None
+            else:
+                payload = body.payload
+            validator = _DRAFT_EDIT_VALIDATORS[ProposalType.OP_PLAN_CONFIRM]
+            await validator(session, proposal, payload.business_payload())
+            await PlanDraftService.save_core(session, draft, payload)
+            return await PlanDraftService.out(session, draft, proposal)
 
     @staticmethod
     async def _mark_failed(session: AsyncSession, proposal_id: str, error_code: str) -> None:

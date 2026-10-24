@@ -4,10 +4,11 @@ AI 整理与 agent_proposals 提案端点。"""
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Path, Query, Request, Response, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.capture.ingest import LibraryIngestService
+from app.modules.learning_plan.draft_schemas import PlanDraftOut, PlanDraftRestore, PlanDraftSave
 from app.modules.library import organize as library_organize  # noqa: F401 —— 导入即注册应用器
 from app.modules.library.lifecycle import LibraryLifecycleService
 from app.modules.library.proposals import ProposalService
@@ -31,6 +32,7 @@ from app.modules.library.schemas import (
     ProposalConfirmBody,
     ProposalCreateRequest,
     ProposalListQuery,
+    ProposalRejectBody,
 )
 from app.modules.library.service import LibraryService
 from app.shared.deps import get_db, require_launch_token
@@ -309,12 +311,50 @@ async def confirm_proposal(
     """确认提案；body.payload 可携带确认卡上编辑后的草案载荷（工单 03，
     仅计划草案受理——确认卡所见即落库所写）。"""
     return await ProposalService.confirm(
-        session, str(proposal_id), body.payload if body is not None else None
+        session,
+        str(proposal_id),
+        body.payload if body is not None else None,
+        draft_id=str(body.draft_id) if body is not None and body.draft_id is not None else None,
+        draft_revision=body.draft_revision if body is not None else None,
     )
 
 
 @proposals_router.post("/{proposal_id}/reject", response_model=AgentProposalOut)
 async def reject_proposal(
-    proposal_id: UUID, session: Annotated[AsyncSession, Depends(get_db)]
+    proposal_id: UUID,
+    session: Annotated[AsyncSession, Depends(get_db)],
+    body: ProposalRejectBody | None = None,
 ) -> AgentProposalOut:
-    return await ProposalService.reject(session, str(proposal_id))
+    return await ProposalService.reject(
+        session, str(proposal_id), replaced=body.replaced if body else False
+    )
+
+
+@proposals_router.get("/{proposal_id}/plan-draft", response_model=PlanDraftOut)
+async def get_plan_draft(
+    proposal_id: UUID, session: Annotated[AsyncSession, Depends(get_db)]
+) -> PlanDraftOut:
+    return await ProposalService.plan_draft(session, str(proposal_id))
+
+
+@proposals_router.get("/{proposal_id}/plan-draft/revisions/{revision}", response_model=PlanDraftOut)
+async def get_plan_draft_revision(
+    proposal_id: UUID,
+    revision: Annotated[int, Path(ge=1)],
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> PlanDraftOut:
+    return await ProposalService.plan_draft(session, str(proposal_id), revision)
+
+
+@proposals_router.put("/{proposal_id}/plan-draft", response_model=PlanDraftOut)
+async def save_plan_draft(
+    proposal_id: UUID, body: PlanDraftSave, session: Annotated[AsyncSession, Depends(get_db)]
+) -> PlanDraftOut:
+    return await ProposalService.save_plan_draft(session, str(proposal_id), body)
+
+
+@proposals_router.post("/{proposal_id}/plan-draft/restore", response_model=PlanDraftOut)
+async def restore_plan_draft(
+    proposal_id: UUID, body: PlanDraftRestore, session: Annotated[AsyncSession, Depends(get_db)]
+) -> PlanDraftOut:
+    return await ProposalService.save_plan_draft(session, str(proposal_id), body)

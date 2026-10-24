@@ -2161,6 +2161,24 @@
     "error": "Courses could not be loaded; close this and try again."
   },
   "chat": {
+    "planDraft": {
+      "loading": "Loading draft…",
+      "saving": "Saving…",
+      "saved": "Saved, revision {{revision}}",
+      "failed": "Save failed. Your edits are retained",
+      "retry": "Retry save",
+      "reload": "Use saved version",
+      "history": "Revision history",
+      "legacyApproved": "Historical approval snapshot. Original suggestion unavailable",
+      "unsavedAfterDecision": "This proposal has been decided. Unsaved edits in this window are retained",
+      "previous": "Previous revision",
+      "next": "Next revision",
+      "original": "Original suggestion, revision {{revision}}",
+      "approved": "Approved, revision {{revision}}",
+      "revision": "Revision {{revision}}",
+      "restore": "Restore as new revision",
+      "replaced": "Another plan was requested. This draft is kept in history"
+    },
     "delegation": {
       "retry": "Retry knowledge task",
       "retryBranch": "Retry task {{id}}",
@@ -2635,7 +2653,7 @@
       "planConfirm": {
         "accepted": "Learning plan is now active (v{{version}}, {{count}} items).",
         "acceptedFallback": "Learning plan is now active.",
-        "rejected": "Discarded; the learning plan was not saved.",
+        "rejected": "Discarded. Your draft is retained.",
         "failed": "Learning plan confirmation did not complete.",
         "failedDetail": "Learning plan confirmation did not complete ({{reason}}); you can retry.",
         "accept": "Confirm learning plan",
@@ -2647,7 +2665,6 @@
         "unnamedPhase": "Untitled phase"
       },
       "planEdit": {
-        "hint": "Adjust before confirming: change dates or durations, remove items, or reorder; confirming saves your edits.",
         "dateAria": "Scheduled date",
         "minutesAria": "Estimated minutes",
         "moveUp": "Move up",
@@ -4018,6 +4035,7 @@
     "PLAN_SCHEDULE_INFEASIBLE": "Total plan time exceeds the capacity before the goal deadline; trim the draft or adjust the goal",
     "PLAN_SCHEDULE_INVALID": "Draft schedule does not match the goal constraints; fix it per the expected dates and resubmit",
     "PLAN_DRAFT_INVALID": "The draft references an invalid study target; fix it and resubmit",
+    "PLAN_DRAFT_REVISION_CONFLICT": "The draft revision has changed. Review the saved version and try again",
     "PLAN_NOT_FOUND": "Learning plan not found or its course has been deleted",
     "PLAN_ITEM_NOT_FOUND": "Plan item not found or its course has been deleted",
     "PLAN_VERSION_NOT_ACTIVE": "Only items in the currently active plan version can be modified; past versions are read-only",

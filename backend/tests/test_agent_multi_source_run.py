@@ -58,6 +58,7 @@ from app.modules.transcript import document_worker
 from app.modules.transcript.document_parser import extract_document
 from app.shared.errors import CodedHTTPException
 from app.shared.events import RecordInvalidationNotifier
+from tests.plan_draft_helpers import confirm_saved_plan
 
 NOW = "2026-10-04T08:00:00.000000Z"
 LATER = "2026-10-04T09:00:00.000000Z"
@@ -465,7 +466,7 @@ async def test_full_orchestration_chain(tmp_path: Path, draft_llm: None) -> None
 
         # 草案确认（Run 外人工闸门）→ 计划落库 ACTIVE。
         async with session_factory() as session:
-            await ProposalService.confirm(session, cast(str, proposal_row[0]))
+            await confirm_saved_plan(session, cast(str, proposal_row[0]))
         assert (
             await scalar(
                 session_factory,

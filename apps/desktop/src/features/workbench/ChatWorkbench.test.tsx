@@ -128,12 +128,15 @@ it("分栏键盘调宽和复位可用，新对象到达不改变阅读焦点", a
 });
 
 it("关闭待确认草案后重开保留人工编辑，确认时提交修改后的内容", async () => {
-  const originalItems = ["阅读资料", "整理笔记", "完成自测"].map((content) => ({
-    action_type: "CUSTOM",
-    content,
-    estimated_minutes: 30,
-    scheduled_date: "2026-10-24",
-  }));
+  const originalItems = ["阅读资料", "整理笔记", "完成自测"].map(
+    (content, index) => ({
+      draft_item_id: `draft-item-${index}`,
+      action_type: "CUSTOM",
+      content,
+      estimated_minutes: 30,
+      scheduled_date: "2026-10-24",
+    }),
+  );
   const proposal = {
     id: "draft-one",
     session_id: "chat-draft",
@@ -147,8 +150,36 @@ it("关闭待确认草案后重开保留人工编辑，确认时提交修改后�
     result: null,
     error_code: null,
   };
+  let draftPayload = proposal.payload;
+  let draftRevision = 1;
+  const draftResponse = () => ({
+    id: "saved-draft-one",
+    proposal_id: proposal.id,
+    goal_id: proposal.payload.goal_id,
+    revision: draftRevision,
+    payload: draftPayload,
+    proposal_status: "PENDING",
+    approved_revision: null,
+    original_available: true,
+    decision_reason: null,
+    base_plan_id: null,
+    saved_at: "2026-10-24T00:00:00Z",
+  });
   const decisions: unknown[] = [];
   server.use(
+    http.get(
+      `${TEST_SIDECAR_URL}/api/proposals/${proposal.id}/plan-draft`,
+      () => HttpResponse.json(draftResponse()),
+    ),
+    http.put(
+      `${TEST_SIDECAR_URL}/api/proposals/${proposal.id}/plan-draft`,
+      async ({ request }) => {
+        const body = (await request.json()) as { payload: typeof draftPayload };
+        draftPayload = body.payload;
+        draftRevision += 1;
+        return HttpResponse.json(draftResponse());
+      },
+    ),
     http.get(`${TEST_SIDECAR_URL}/api/chat-sessions/:id/workbench`, () =>
       HttpResponse.json({
         items: [
@@ -214,28 +245,27 @@ it("关闭待确认草案后重开保留人工编辑，确认时提交修改后�
     })[1],
   ).toHaveValue(45);
   expect(within(restored).queryByText("完成自测")).toBeNull();
+  await waitFor(() =>
+    expect(
+      within(restored).getByRole("button", { name: "确认学习计划" }),
+    ).toBeEnabled(),
+  );
   fireEvent.click(
     within(restored).getByRole("button", { name: "确认学习计划" }),
   );
   await waitFor(() => {
     expect(decisions).toEqual([
       {
-        payload: {
-          goal_id: "goal-one",
-          phases: [
-            {
-              title: "基础学习",
-              items: [
-                originalItems[1],
-                {
-                  ...originalItems[0],
-                  scheduled_date: "2026-10-27",
-                  estimated_minutes: 45,
-                },
-              ],
-            },
-          ],
-        },
+        draft_id: "saved-draft-one",
+        draft_revision: draftRevision,
+      },
+    ]);
+    expect(draftPayload.phases[0].items).toEqual([
+      originalItems[1],
+      {
+        ...originalItems[0],
+        scheduled_date: "2026-10-27",
+        estimated_minutes: 45,
       },
     ]);
     expect(

@@ -6,6 +6,22 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithQuery } from "@/test/test-utils";
 import { ChatOperationProposalCard } from "./ChatOperationProposalCard";
+import { http, HttpResponse } from "msw";
+import { server } from "@/mocks/server";
+import { TEST_SIDECAR_URL } from "@/mocks/handlers";
+import type {
+  PlanDraft,
+  PlanDraftContent,
+} from "@/features/workbench/planDraftApi";
+
+const savedDrafts = new Map<string, PlanDraft>();
+
+vi.mock("@/services/tauri/sidecar", () => ({
+  getSidecarConfig: vi.fn().mockResolvedValue({
+    baseUrl: "http://127.0.0.1:43127",
+    token: "test-launch-token",
+  }),
+}));
 
 const {
   confirmProposal,
@@ -179,6 +195,73 @@ function operationFixture(
 }
 
 beforeEach(() => {
+  savedDrafts.clear();
+  server.use(
+    http.get(
+      `${TEST_SIDECAR_URL}/api/proposals/:id/plan-draft`,
+      async ({ params }) => {
+        const id = String(params.id);
+        let draft = savedDrafts.get(id);
+        if (!draft) {
+          const proposals = await listProposals();
+          const proposal = proposals.find(
+            (item: { id: string }) => item.id === id,
+          );
+          const payload = structuredClone(proposal.payload) as PlanDraftContent;
+          payload.phases.forEach((phase) =>
+            phase.items.forEach((item, index) => {
+              item.draft_item_id = `${id}-item-${index}`;
+            }),
+          );
+          draft = {
+            id: `draft-${id}`,
+            proposal_id: id,
+            goal_id: payload.goal_id,
+            base_plan_id: null,
+            revision: 1,
+            approved_revision: null,
+            original_available: true,
+            decision_reason: null,
+            proposal_status: "PENDING",
+            payload,
+            saved_at: "2026-10-24T00:00:00Z",
+          };
+          savedDrafts.set(id, draft);
+        }
+        return HttpResponse.json(draft);
+      },
+    ),
+    http.put(
+      `${TEST_SIDECAR_URL}/api/proposals/:id/plan-draft`,
+      async ({ params, request }) => {
+        const id = String(params.id);
+        const body = (await request.json()) as { payload: PlanDraftContent };
+        const previous = savedDrafts.get(id)!;
+        const draft = {
+          ...previous,
+          payload: body.payload,
+          revision: previous.revision + 1,
+        };
+        savedDrafts.set(id, draft);
+        return HttpResponse.json(draft);
+      },
+    ),
+    http.post(
+      `${TEST_SIDECAR_URL}/api/proposals/:id/confirm`,
+      async ({ params, request }) => {
+        const id = String(params.id);
+        const result = await confirmProposal(id, await request.json());
+        const draft = savedDrafts.get(id);
+        if (draft && result.status === "APPLIED")
+          savedDrafts.set(id, {
+            ...draft,
+            proposal_status: "APPLIED",
+            approved_revision: draft.revision,
+          });
+        return HttpResponse.json(result);
+      },
+    ),
+  );
   vi.clearAllMocks();
   listProposals.mockResolvedValue([]);
   listOperations.mockResolvedValue([]);
@@ -1263,37 +1346,21 @@ describe("ChatOperationProposalCard — 学习计划确认（第三阶段工单 
     fireEvent.change(screen.getAllByLabelText("预估时长（分钟）")[1], {
       target: { value: "45" },
     });
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "确认学习计划" }),
+      ).toBeEnabled(),
+    );
     fireEvent.click(screen.getByRole("button", { name: "确认学习计划" }));
     await waitFor(() => {
       expect(confirmProposal).toHaveBeenCalledWith("p-p1", {
-        goal_id: "goal-1",
-        phases: [
-          {
-            title: "第一阶段",
-            items: [
-              {
-                action_type: "STUDY_RECORD",
-                content: "精读第 1 讲",
-                estimated_minutes: 60,
-                reason: "建立基础",
-                record_id: "record-1",
-                concept_id: null,
-                scheduled_date: "2026-01-07",
-              },
-              {
-                action_type: "CUSTOM",
-                content: "整理笔记",
-                estimated_minutes: 45,
-                reason: "巩固记忆",
-                record_id: null,
-                concept_id: null,
-                scheduled_date: "2026-01-06",
-              },
-            ],
-          },
-        ],
+        draft_id: "draft-p-p1",
+        draft_revision: 3,
       });
     });
+    const saved = savedDrafts.get("p-p1")!;
+    expect(saved.payload.phases[0].items[0].scheduled_date).toBe("2026-01-07");
+    expect(saved.payload.phases[0].items[1].estimated_minutes).toBe(45);
   });
 
   it("草案编辑：删项与排序进入编辑载荷；未编辑确认发原载荷", async () => {
@@ -1320,14 +1387,17 @@ describe("ChatOperationProposalCard — 学习计划确认（第三阶段工单 
       (await screen.findAllByRole("button", { name: "下移" }))[0],
     );
     fireEvent.click(screen.getAllByRole("button", { name: "删除此项" })[1]);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "确认学习计划" }),
+      ).toBeEnabled(),
+    );
     fireEvent.click(screen.getByRole("button", { name: "确认学习计划" }));
     await waitFor(() => {
       const call = confirmProposal.mock.calls[0];
       expect(call?.[0]).toBe("p-p1");
-      const payload = call?.[1] as Record<string, unknown>;
-      const items = (
-        payload.phases as { items: Record<string, unknown>[] }[]
-      )[0].items;
+      expect(call?.[1]).toEqual({ draft_id: "draft-p-p1", draft_revision: 3 });
+      const items = savedDrafts.get("p-p1")!.payload.phases[0].items;
       expect(items).toHaveLength(1);
       expect(items[0]?.content).toBe("整理笔记");
     });
@@ -1497,13 +1567,13 @@ describe("ChatOperationProposalCard — 学习计划确认（第三阶段工单 
       await screen.findByRole("button", { name: "重新生成草案" }),
     );
     await waitFor(() => {
-      expect(rejectProposal).toHaveBeenCalledWith("p-p1");
+      expect(rejectProposal).toHaveBeenCalledWith("p-p1", true);
       expect(onSendMessage).toHaveBeenCalledWith(
         "请基于课程资料为目标 goal-1 重新生成一份学习计划草案",
       );
     });
     // 旧草案以 REJECTED 终态失效，回执如实呈现「已放弃」。
-    expect(await screen.findByText("已放弃，学习计划未保存。")).toBeVisible();
+    expect(await screen.findByText("已放弃，编辑稿已保留。")).toBeVisible();
     expect(confirmProposal).not.toHaveBeenCalled();
   });
 
@@ -1620,6 +1690,6 @@ describe("ChatOperationProposalCard — 学习计划确认（第三阶段工单 
     fireEvent.click(
       await screen.findByRole("button", { name: "放弃学习计划" }),
     );
-    expect(await screen.findByText("已放弃，学习计划未保存。")).toBeVisible();
+    expect(await screen.findByText("已放弃，编辑稿已保留。")).toBeVisible();
   });
 });

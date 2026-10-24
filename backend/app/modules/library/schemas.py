@@ -482,7 +482,15 @@ class ProposalConfirmBody(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    payload: dict[str, Any] = Field(description="编辑后的提案载荷全文")
+    payload: dict[str, Any] | None = Field(default=None, description="编辑后的提案载荷全文")
+    draft_id: UUID | None = None
+    draft_revision: int | None = Field(default=None, ge=1)
+
+
+class ProposalRejectBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    replaced: bool = False
 
 
 class SharedRefOut(BaseModel):
