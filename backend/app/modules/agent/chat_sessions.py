@@ -14,6 +14,7 @@ from app.modules.agent.schemas import (
     ChatSessionRename,
 )
 from app.modules.agent.session_service import ChatSessionService
+from app.modules.agent.workbench import WorkbenchOut, workbench_catalog
 from app.modules.knowledge_point.schemas import KnowledgePointOut
 from app.modules.knowledge_point.service import KnowledgePointService
 from app.shared.deps import get_db, require_launch_token
@@ -82,6 +83,14 @@ async def get_chat_session(
             code="CHAT_SESSION_NOT_FOUND", status_code=404, detail="对话不存在或已删除"
         )
     return chat
+
+
+@router.get("/{session_id}/workbench", response_model=WorkbenchOut)
+async def get_chat_workbench(
+    session_id: UUID,
+    session: AsyncSession = Depends(get_db),
+) -> WorkbenchOut:
+    return await workbench_catalog(session, str(session_id))
 
 
 @router.patch("/{session_id}", response_model=ChatSessionOut)

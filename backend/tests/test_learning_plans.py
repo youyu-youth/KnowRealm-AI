@@ -1206,6 +1206,48 @@ async def test_get_plan_none_then_after_confirm(tmp_path: Path) -> None:
 
 
 @pytest.mark.anyio
+async def test_workbench_catalog_keeps_scope_and_plan_identity(tmp_path: Path) -> None:
+    async with plan_app(tmp_path) as (client, session_factory):
+        await seed_course(session_factory)
+        await seed_goal(session_factory)
+        await seed_record(session_factory)
+        result = await invoke_plan_tool(
+            confirm_plan, session_factory, packed_payload(), auth_mode=AuthMode.FULL_ACCESS
+        )
+        plan_id = result["executed"]["result"]["plan_id"]
+        course_chat = await client.post(
+            "/api/chat-sessions", json={"scope": "COURSE", "course_id": COURSE_ID}
+        )
+        session_id = course_chat.json()["id"]
+        response = await client.get(f"/api/chat-sessions/{session_id}/workbench")
+        assert response.status_code == 200
+        items = response.json()["items"]
+        assert any(item["kind"] == "goal" and item["id"] == GOAL_ID for item in items)
+        assert any(
+            item["kind"] == "plan" and item["id"] == plan_id and item["version"] == 1
+            for item in items
+        )
+        await run_sql(
+            "UPDATE learning_plans SET status = 'SUPERSEDED' WHERE id = :id",
+            {"id": plan_id},
+            session_factory,
+        )
+        await seed_active_plan(session_factory, plan_version=2)
+        history = (await client.get(f"/api/chat-sessions/{session_id}/workbench")).json()["items"]
+        assert any(
+            item["id"] == plan_id and item["version"] == 1 and item["status"] == "SUPERSEDED"
+            for item in history
+        )
+        assert any(item["kind"] == "plan" and item["version"] == 2 for item in history)
+        free = await client.post("/api/chat-sessions", json={"scope": "FREE"})
+        free_catalog = await client.get(f"/api/chat-sessions/{free.json()['id']}/workbench")
+        assert free_catalog.status_code == 200
+        assert free_catalog.json()["items"] == []
+        await client.delete(f"/api/chat-sessions/{session_id}")
+        assert (await client.get(f"/api/chat-sessions/{session_id}/workbench")).status_code == 404
+
+
+@pytest.mark.anyio
 async def test_proposal_routes_confirm_and_reject_plan(tmp_path: Path) -> None:
     async with plan_app(tmp_path) as (client, session_factory):
         await seed_course(session_factory)

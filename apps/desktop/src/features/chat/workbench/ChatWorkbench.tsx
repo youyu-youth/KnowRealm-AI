@@ -1,0 +1,390 @@
+import { useWorkbenchScroll } from "@/features/chat/workbench/useWorkbenchScroll";
+import { WorkbenchToolbar } from "@/features/chat/workbench/WorkbenchToolbar";
+import { WorkbenchViews } from "@/features/chat/workbench/WorkbenchViews";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { cn } from "@/lib/utils";
+import { itemKey, useWorkbenchItems } from "@/features/chat/workbench/api";
+import { itemTitle, itemStatus } from "@/features/chat/workbench/itemLabels";
+import { WorkbenchContext } from "@/features/chat/workbench/WorkbenchContext";
+import { WorkbenchResizeHandle } from "@/features/chat/workbench/WorkbenchResizeHandle";
+import {
+  defaultLayout,
+  useWorkbenchStore,
+  type WorkbenchLayout,
+} from "@/features/chat/workbench/workbenchStore";
+
+export function ChatWorkbench({
+  sessionId,
+  children,
+  tools,
+}: {
+  sessionId: string;
+  children: ReactNode;
+  tools: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const query = useWorkbenchItems(sessionId);
+  const layout = useWorkbenchStore(
+    (state) => state.sessions[sessionId] ?? defaultLayout,
+  );
+  const update = useWorkbenchStore((state) => state.update);
+  const root = useRef<HTMLDivElement>(null);
+  const surface = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const sendMessage = useRef<((text: string) => void) | null>(null);
+  const [canSend, setCanSend] = useState(false);
+  const registerSend = useCallback((send: ((text: string) => void) | null) => {
+    sendMessage.current = send;
+    setCanSend(send !== null);
+    return () => {
+      sendMessage.current = null;
+      setCanSend(false);
+    };
+  }, []);
+  const dispatchMessage = useCallback(
+    (text: string) => sendMessage.current?.(text),
+    [],
+  );
+  const [maximized, setMaximized] = useState(false);
+  const [pane, setPane] = useState<"chat" | "workbench" | "tools">(
+    layout.open ? "workbench" : "chat",
+  );
+  const [width, setWidth] = useState<number | null>(null);
+  const [preview, setPreview] = useState<Partial<WorkbenchLayout>>({});
+  const [announcement, setAnnouncement] = useState("");
+  const items = useMemo(() => query.data?.items ?? [], [query.data?.items]);
+  const available = !query.data?.unavailable;
+  const single = width !== null && width < 46;
+  const directoryVisible =
+    layout.open &&
+    layout.directory &&
+    (width === null || width >= (maximized ? 38 : 62));
+  const toolsVisible =
+    layout.tools && (width === null || width >= (layout.open ? 90 : 52));
+  const toolsOnly = layout.tools && pane === "tools" && !toolsVisible;
+  const showWorkbench =
+    !toolsOnly && layout.open && (maximized || !single || pane === "workbench");
+  const showChat =
+    !maximized && (!single || !layout.open || pane === "chat") && !toolsOnly;
+  const showTools = layout.tools && (toolsVisible || toolsOnly);
+  useEffect(() => {
+    const element = root.current;
+    if (!element) return;
+    const measure = () => {
+      const pixels = element.getBoundingClientRect().width;
+      if (pixels > 0)
+        setWidth(
+          pixels /
+            parseFloat(getComputedStyle(document.documentElement).fontSize),
+        );
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    measure();
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, []);
+  useWorkbenchScroll(
+    surface,
+    content,
+    sessionId,
+    layout.scroll,
+    query.isSuccess && showWorkbench,
+  );
+  const patch = useCallback(
+    (value: Partial<WorkbenchLayout>) => update(sessionId, value),
+    [sessionId, update],
+  );
+  const locate = useCallback((key: string) => {
+    requestAnimationFrame(() => {
+      const target = Array.from(
+        surface.current?.querySelectorAll<HTMLElement>(
+          "[data-workbench-key]",
+        ) ?? [],
+      ).find((element) => element.dataset.workbenchKey === key);
+      target?.scrollIntoView?.({ block: "nearest" });
+      target?.focus({ preventScroll: true });
+    });
+  }, []);
+  const openItem = useCallback(
+    (key: string) => {
+      if (!available || !items.some((item) => itemKey(item) === key)) return;
+      const current =
+        useWorkbenchStore.getState().sessions[sessionId] ?? defaultLayout;
+      patch({
+        open: true,
+        keys: current.keys.includes(key)
+          ? current.keys
+          : [...current.keys, key],
+        focused: key,
+        collapsed: current.collapsed.filter((value) => value !== key),
+      });
+      setPane("workbench");
+      locate(key);
+    },
+    [available, items, sessionId, patch, locate],
+  );
+  const move = useCallback(
+    (from: string, to: string | number) => {
+      const current =
+        useWorkbenchStore.getState().sessions[sessionId] ?? defaultLayout;
+      const keys = [...current.keys];
+      const fromIndex = keys.indexOf(from);
+      const toIndex = typeof to === "number" ? to : keys.indexOf(to);
+      if (fromIndex < 0 || toIndex < 0 || toIndex >= keys.length) return;
+      keys.splice(fromIndex, 1);
+      keys.splice(toIndex, 0, from);
+      patch({ keys, focused: from });
+      setAnnouncement(t("chat.workbench.moved", { position: toIndex + 1 }));
+      locate(from);
+    },
+    [sessionId, patch, t, locate],
+  );
+  const context = useMemo(
+    () => ({
+      items,
+      openItem,
+      sendMessage: dispatchMessage,
+      registerSend,
+      canSend,
+    }),
+    [items, openItem, dispatchMessage, registerSend, canSend],
+  );
+  const chatMax =
+    width === null
+      ? 48
+      : Math.max(
+          18,
+          Math.min(
+            48,
+            width -
+              25 -
+              (directoryVisible ? layout.directoryWidth : 0) -
+              (showTools ? layout.toolsWidth : 0),
+          ),
+        );
+  const chatWidth = Math.min(preview.chatWidth ?? layout.chatWidth, chatMax);
+  return (
+    <WorkbenchContext.Provider value={context}>
+      <div
+        ref={root}
+        className="flex min-h-0 min-w-0 flex-1 flex-col"
+        onKeyDown={(event) => {
+          if (
+            event.key === "Escape" &&
+            maximized &&
+            !event.defaultPrevented &&
+            !Array.from(
+              document.querySelectorAll<HTMLElement>(
+                '[role="dialog"], [role="menu"], [role="listbox"]',
+              ),
+            ).some((element) => element.getClientRects().length > 0)
+          ) {
+            setMaximized(false);
+            event.stopPropagation();
+          }
+        }}
+      >
+        <WorkbenchToolbar
+          layout={layout}
+          patch={patch}
+          maximized={maximized}
+          setMaximized={setMaximized}
+          pane={pane}
+          setPane={setPane}
+          single={single}
+          toolsVisible={toolsVisible}
+          showTools={showTools}
+        />
+        <div className="flex min-h-0 min-w-0 flex-1">
+          <div
+            hidden={!showChat}
+            className={cn(
+              "min-h-0 min-w-0 flex-col",
+              showChat && "flex",
+              (!layout.open || single) && "flex-1",
+            )}
+            style={
+              layout.open && !single
+                ? { width: `${chatWidth}rem`, flexShrink: 0 }
+                : undefined
+            }
+          >
+            {children}
+          </div>
+          {layout.open && showChat && !single ? (
+            <WorkbenchResizeHandle
+              label={t("chat.workbench.resizeChat")}
+              value={chatWidth}
+              min={18}
+              max={chatMax}
+              defaultValue={28}
+              onPreview={(chatWidth) => setPreview({ chatWidth })}
+              onCommit={(chatWidth) => {
+                patch({ chatWidth });
+                setPreview({});
+              }}
+            />
+          ) : null}
+          <section
+            role="region"
+            tabIndex={-1}
+            aria-label={t("chat.workbench.title")}
+            hidden={!showWorkbench}
+            className={cn("min-h-0 min-w-0 flex-1", showWorkbench && "flex")}
+          >
+            {available && layout.directory ? (
+              <>
+                <nav
+                  aria-label={t("chat.workbench.directory")}
+                  className={cn(
+                    "bg-surface-subtle min-h-0 shrink-0 overflow-y-auto p-2",
+                    !directoryVisible && "hidden",
+                  )}
+                  style={{
+                    width: `${preview.directoryWidth ?? layout.directoryWidth}rem`,
+                  }}
+                >
+                  {items.map((item) => (
+                    <Button
+                      key={itemKey(item)}
+                      variant={
+                        layout.focused === itemKey(item) ? "secondary" : "ghost"
+                      }
+                      size="sm"
+                      className="mb-1 h-auto w-full flex-col items-start py-2 text-left"
+                      onClick={() => openItem(itemKey(item))}
+                    >
+                      <span className="w-full truncate">
+                        {itemTitle(item, t)}
+                      </span>
+                      <span className="text-label text-muted-foreground">
+                        {itemStatus(item, t)}
+                      </span>
+                    </Button>
+                  ))}
+                </nav>
+                {directoryVisible ? (
+                  <WorkbenchResizeHandle
+                    label={t("chat.workbench.resizeDirectory")}
+                    value={preview.directoryWidth ?? layout.directoryWidth}
+                    min={10}
+                    max={20}
+                    defaultValue={12}
+                    onPreview={(directoryWidth) =>
+                      setPreview({ directoryWidth })
+                    }
+                    onCommit={(directoryWidth) => {
+                      patch({ directoryWidth });
+                      setPreview({});
+                    }}
+                  />
+                ) : null}
+              </>
+            ) : null}
+            <div
+              ref={surface}
+              className="bg-paper min-h-0 min-w-0 flex-1 overflow-y-auto p-4"
+            >
+              <div ref={content}>
+                {query.isPending ? (
+                  <Spinner aria-label={t("chat.loading")} />
+                ) : query.isError ? (
+                  <div role="alert">
+                    {query.error.message}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void query.refetch()}
+                    >
+                      {t("chat.retry")}
+                    </Button>
+                  </div>
+                ) : !available ? (
+                  <p role="status">{t("chat.workbench.unavailable")}</p>
+                ) : (
+                  <>
+                    {!directoryVisible ? (
+                      <div className="mb-4 flex flex-wrap gap-2">
+                        {items.map((item) => (
+                          <Button
+                            key={itemKey(item)}
+                            size="sm"
+                            variant="outline"
+                            onClick={() => openItem(itemKey(item))}
+                          >
+                            {itemTitle(item, t)}
+                          </Button>
+                        ))}
+                      </div>
+                    ) : null}
+                    <WorkbenchViews
+                      items={items}
+                      layout={layout}
+                      sessionId={sessionId}
+                      patch={patch}
+                      move={move}
+                      locate={locate}
+                      onEmptyFocus={() =>
+                        root.current
+                          ?.querySelector<HTMLButtonElement>("button")
+                          ?.focus()
+                      }
+                    />
+                  </>
+                )}
+              </div>
+            </div>
+          </section>
+          {showTools ? (
+            <>
+              {!single ? (
+                <WorkbenchResizeHandle
+                  label={t("chat.workbench.resizeTools")}
+                  value={preview.toolsWidth ?? layout.toolsWidth}
+                  min={14}
+                  max={26}
+                  defaultValue={18}
+                  onPreview={(toolsWidth) => setPreview({ toolsWidth })}
+                  onCommit={(toolsWidth) => {
+                    patch({ toolsWidth });
+                    setPreview({});
+                  }}
+                />
+              ) : null}
+              <div
+                className={cn(
+                  "min-h-0 min-w-0",
+                  toolsOnly ? "flex-1" : "shrink-0",
+                )}
+                style={
+                  !toolsOnly
+                    ? { width: `${preview.toolsWidth ?? layout.toolsWidth}rem` }
+                    : undefined
+                }
+              >
+                {tools}
+              </div>
+            </>
+          ) : null}
+        </div>
+        <span role="status" aria-live="polite" className="sr-only">
+          {announcement}
+        </span>
+      </div>
+    </WorkbenchContext.Provider>
+  );
+}

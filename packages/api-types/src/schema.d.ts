@@ -554,6 +554,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/chat-sessions/{session_id}/workbench": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Chat Workbench */
+        get: operations["get_chat_workbench_api_chat_sessions__session_id__workbench_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/chat-turns/{turn_id}": {
         parameters: {
             query?: never;
@@ -7975,6 +7992,54 @@ export interface components {
             /** Provider */
             provider: string;
         };
+        /** WorkbenchItemOut */
+        WorkbenchItemOut: {
+            /** Course Id */
+            course_id?: string | null;
+            /** Error Code */
+            error_code?: string | null;
+            /** Goal Id */
+            goal_id?: string | null;
+            /** Id */
+            id: string;
+            /** Job Id */
+            job_id?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "goal" | "plan" | "proposal" | "run" | "generation";
+            /** Message Id */
+            message_id?: string | null;
+            /** Preview */
+            preview?: {
+                [key: string]: unknown;
+            } | null;
+            /** Proposal Id */
+            proposal_id?: string | null;
+            /** Proposal Type */
+            proposal_type?: string | null;
+            /** Run Id */
+            run_id?: string | null;
+            /** Status */
+            status: string;
+            /** Title */
+            title: string;
+            /** Turn Id */
+            turn_id?: string | null;
+            /** Version */
+            version?: number | null;
+        };
+        /** WorkbenchOut */
+        WorkbenchOut: {
+            /** Items */
+            items: components["schemas"]["WorkbenchItemOut"][];
+            /**
+             * Unavailable
+             * @default false
+             */
+            unavailable: boolean;
+        };
     };
     responses: never;
     parameters: never;
@@ -10284,6 +10349,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatTurnOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_chat_workbench_api_chat_sessions__session_id__workbench_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkbenchOut"];
                 };
             };
             /** @description Forbidden */

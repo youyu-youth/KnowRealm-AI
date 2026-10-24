@@ -2611,7 +2611,7 @@
         }
       },
       "planConfirm": {
-        "accepted": "学习计划已生效（第 {{version}} 版 · {{count}} 项）。",
+        "accepted": "学习计划已生效（第 {{version}} 版，{{count}} 项）。",
         "acceptedFallback": "学习计划已生效。",
         "rejected": "已放弃，学习计划未保存。",
         "failed": "学习计划确认未完成。",
@@ -2620,7 +2620,7 @@
         "reject": "放弃学习计划",
         "regenerate": "重新生成草案",
         "hint": "确认后按当前内容保存生效；不满意可直接编辑上面的草案，或点「重新生成」重排一份。",
-        "scheduleSummary": "共 {{count}} 项 · 约 {{minutes}} 分钟 · 排期 {{from}} ~ {{to}}",
+        "scheduleSummary": "共 {{count}} 项，约 {{minutes}} 分钟，排期 {{from}} ~ {{to}}",
         "scheduleEmpty": "草案没有计划项。",
         "unnamedPhase": "未命名阶段"
       },
@@ -2679,7 +2679,7 @@
         "hint": "移除只解除该课程的引用，原资料内容、归属与资产不受影响。"
       },
       "planRegenerate": {
-        "accepted": "学习计划已重排为新版本（第 {{version}} 版 · {{count}} 项）。",
+        "accepted": "学习计划已重排为新版本（第 {{version}} 版，{{count}} 项）。",
         "acceptedFallback": "学习计划已重排为新版本。",
         "rejected": "已取消，沿用当前版本。",
         "failed": "学习计划重排未完成。",
@@ -3093,6 +3093,65 @@
       "loadError": "助手目录加载失败，点击重试",
       "free": "仅当前文字",
       "freeDescription": "分析你在对话中提供的文字，不检索本地资料或网络"
+    },
+    "workbench": {
+      "open": "打开工作台",
+      "close": "收起工作台",
+      "title": "计划工作台",
+      "directory": "对象目录",
+      "hideDirectory": "收起对象目录",
+      "showDirectory": "展开对象目录",
+      "compare": "并排对照",
+      "maximize": "放大工作台",
+      "restore": "还原工作台",
+      "reset": "恢复默认布局",
+      "tools": "工具架",
+      "showChat": "显示对话",
+      "showWorkbench": "显示工作台",
+      "resizeChat": "调整对话宽度",
+      "resizeDirectory": "调整目录宽度",
+      "resizeTools": "调整工具架宽度",
+      "empty": "从目录打开目标、计划或任务",
+      "unavailable": "对象已不可用或不在当前范围内",
+      "closeUnavailable": "关闭失效视图",
+      "openItem": "在工作台打开",
+      "results": "计划与任务",
+      "versionTitle": "{{title}} v{{version}}",
+      "openRun": "查看关联任务",
+      "openProposal": "查看计划提案",
+      "closeItem": "关闭视图 {{title}}",
+      "reorder": "排列视图 {{title}}",
+      "moveUp": "上移视图 {{title}}",
+      "moveDown": "下移视图 {{title}}",
+      "moved": "视图已移至第 {{position}} 位",
+      "kind": {
+        "goal": "学习目标",
+        "plan": "学习计划",
+        "proposal": "计划提案",
+        "run": "执行任务",
+        "generation": "计划生成"
+      },
+      "status": {
+        "PENDING": "待处理",
+        "QUEUED": "已受理",
+        "RUNNING": "执行中",
+        "SUCCEEDED": "已完成",
+        "FAILED": "失败",
+        "REJECTED": "已放弃",
+        "APPLIED": "已应用",
+        "ACTIVE": "生效中",
+        "ARCHIVED": "已归档",
+        "COMPLETED": "已完成",
+        "CANCELLED": "已取消",
+        "WAITING_JOB": "等待任务",
+        "WAITING_USER": "等待处理",
+        "WAITING_CONFIRMATION": "待确认",
+        "PARTIAL": "部分完成",
+        "INTERRUPTED": "已中断",
+        "SUPERSEDED": "历史版本",
+        "PAUSED": "已暂停",
+        "PARTIAL_COMPLETED": "部分完成"
+      }
     }
   },
   "settings": {

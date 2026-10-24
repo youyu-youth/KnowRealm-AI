@@ -20,7 +20,7 @@ from typing import cast
 from uuid import uuid4
 
 from loguru import logger
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.base import utcnow
@@ -57,6 +57,7 @@ from app.modules.jobs.schemas import ProcessingJobStatus, ProcessingJobType
 from app.modules.learning_plan.generation import PlanGenerationOutcome, PlanGenerationService
 from app.modules.learning_plan.scheduling import ScheduleInfeasible, local_today
 from app.modules.learning_plan.service import GoalService, PlanService
+from app.modules.library.models import AgentProposal
 from app.modules.library.proposals import ProposalService
 from app.modules.library.schemas import ProposalCreateRequest, ProposalType
 from app.modules.llm.service import StructuredGenerationError
@@ -74,6 +75,16 @@ PLAN_DRAFT_GOAL_UNAVAILABLE = "PLAN_DRAFT_GOAL_UNAVAILABLE"
 PLAN_DRAFT_NO_MATERIALS = "PLAN_DRAFT_NO_MATERIALS"
 
 
+async def plan_draft_operation(session: AsyncSession, job_id: str) -> AgentOperation | None:
+    # 应用器的 execution_id 并非账本主键；实际任务结果是所有执行路径的稳定关联。
+    return await session.scalar(
+        select(AgentOperation).where(
+            AgentOperation.action == "generate_plan_draft",
+            func.json_extract(AgentOperation.result_json, "$.awaited_job_id") == job_id,
+        )
+    )
+
+
 async def apply_plan_draft_generate(
     session: AsyncSession, payload: PlanDraftGeneratePayload, execution_id: str
 ) -> PlanDraftGenerateResult:
@@ -84,7 +95,7 @@ async def apply_plan_draft_generate(
     已有进行中计划零提交）；goal_id 经引用注入时目标在同批前序步骤创建，
     快照跳过、由推进 worker 现固化，状态依赖兜底在学习侧（ACTIVE 校验与
     部分唯一索引）。execution_id 原样写入 job 的 operation_id：确认入口是
-    Proposal ID，其他入口是逐次 UUID；与真实 Operation 的关联问题另票处理。
+    Proposal ID，其他入口是逐次 UUID；写回经账本 awaited_job_id 找回实际操作。
     """
     job_id = str(uuid4())
     now = utcnow()
@@ -287,8 +298,24 @@ async def writeback(
         if isinstance(outcome, PlanGenerationOutcome):
             plan = outcome.plan
             assert plan is not None
-            operation = await session.get(AgentOperation, ctx.operation_id)
+            operation = await plan_draft_operation(session, ctx.job_id)
+            if operation is None:
+                operation = await session.get(AgentOperation, ctx.operation_id)
             run = await session.get(AgentRun, operation.run_id) if operation is not None else None
+            source_proposal = (
+                await session.get(AgentProposal, operation.proposal_id)
+                if operation is not None and operation.proposal_id is not None
+                else None
+            )
+            source_session_id = (
+                run.session_id
+                if run is not None
+                else source_proposal.session_id
+                if source_proposal is not None
+                else json.loads(operation.authorization_json or "{}").get("session_id")
+                if operation is not None
+                else None
+            )
             payload = PlanConfirmPayload(goal_id=ctx.goal_id, phases=plan.phases)
             # 写回事务内终验（07 review 九轮 P2）：execute 尾部校验与写回之间存在
             # 窗口，期间约束再变会被写回时点的新快照洗白——与 capture 同事务
@@ -300,7 +327,7 @@ async def writeback(
                 ProposalCreateRequest(
                     proposal_type=ProposalType.OP_PLAN_CONFIRM,
                     payload=payload.model_dump(mode="json"),
-                    session_id=run.session_id if run is not None else None,
+                    session_id=source_session_id,
                     message_id=None,
                 ),
                 snapshot_json=snapshot.model_dump_json(),

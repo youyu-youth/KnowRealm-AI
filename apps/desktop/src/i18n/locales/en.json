@@ -2633,7 +2633,7 @@
         }
       },
       "planConfirm": {
-        "accepted": "Learning plan is now active (v{{version}} · {{count}} items).",
+        "accepted": "Learning plan is now active (v{{version}}, {{count}} items).",
         "acceptedFallback": "Learning plan is now active.",
         "rejected": "Discarded; the learning plan was not saved.",
         "failed": "Learning plan confirmation did not complete.",
@@ -2642,7 +2642,7 @@
         "reject": "Discard learning plan",
         "regenerate": "Regenerate draft",
         "hint": "Confirming saves the plan as shown; edit the draft above directly, or hit regenerate for a fresh one.",
-        "scheduleSummary": "{{count}} items · ~{{minutes}} min · scheduled {{from}} ~ {{to}}",
+        "scheduleSummary": "{{count}} items, ~{{minutes}} min, scheduled {{from}} ~ {{to}}",
         "scheduleEmpty": "The draft has no plan items.",
         "unnamedPhase": "Untitled phase"
       },
@@ -2701,7 +2701,7 @@
         "hint": "Removing only unreferences it for that course; the original material, its ownership and assets are untouched."
       },
       "planRegenerate": {
-        "accepted": "Learning plan regenerated as a new version (v{{version}} · {{count}} items).",
+        "accepted": "Learning plan regenerated as a new version (v{{version}}, {{count}} items).",
         "acceptedFallback": "Learning plan regenerated as a new version.",
         "rejected": "Cancelled; the current version stays active.",
         "failed": "Learning plan regeneration did not complete.",
@@ -3115,6 +3115,65 @@
       "loadError": "Could not load assistants. Click to retry.",
       "free": "Provided text only",
       "freeDescription": "Analyze text you provide without local retrieval or web search"
+    },
+    "workbench": {
+      "open": "Open workspace",
+      "close": "Collapse workspace",
+      "title": "Plan workspace",
+      "directory": "Object directory",
+      "hideDirectory": "Hide object directory",
+      "showDirectory": "Show object directory",
+      "compare": "Compare side by side",
+      "maximize": "Expand workspace",
+      "restore": "Restore workspace",
+      "reset": "Reset layout",
+      "tools": "Tools",
+      "showChat": "Show conversation",
+      "showWorkbench": "Show workspace",
+      "resizeChat": "Resize conversation",
+      "resizeDirectory": "Resize directory",
+      "resizeTools": "Resize tools",
+      "empty": "Open a goal, plan or task from the directory",
+      "unavailable": "This object is unavailable or outside the current scope",
+      "closeUnavailable": "Close unavailable view",
+      "openItem": "Open in workspace",
+      "results": "Plans and tasks",
+      "versionTitle": "{{title}} v{{version}}",
+      "openRun": "View related task",
+      "openProposal": "View plan proposal",
+      "closeItem": "Close view {{title}}",
+      "reorder": "Arrange view {{title}}",
+      "moveUp": "Move view up {{title}}",
+      "moveDown": "Move view down {{title}}",
+      "moved": "View moved to position {{position}}",
+      "kind": {
+        "goal": "Learning goal",
+        "plan": "Learning plan",
+        "proposal": "Plan proposal",
+        "run": "Execution task",
+        "generation": "Plan generation"
+      },
+      "status": {
+        "PENDING": "Pending",
+        "QUEUED": "Accepted",
+        "RUNNING": "Running",
+        "SUCCEEDED": "Completed",
+        "FAILED": "Failed",
+        "REJECTED": "Discarded",
+        "APPLIED": "Applied",
+        "ACTIVE": "Active",
+        "ARCHIVED": "Archived",
+        "COMPLETED": "Completed",
+        "CANCELLED": "Cancelled",
+        "WAITING_JOB": "Waiting for task",
+        "WAITING_USER": "Needs attention",
+        "WAITING_CONFIRMATION": "Awaiting approval",
+        "PARTIAL": "Partially completed",
+        "INTERRUPTED": "Interrupted",
+        "SUPERSEDED": "Historical version",
+        "PAUSED": "Paused",
+        "PARTIAL_COMPLETED": "Partially completed"
+      }
     }
   },
   "settings": {

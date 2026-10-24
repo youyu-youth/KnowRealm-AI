@@ -19,6 +19,9 @@ export const preferencesPayload = {
 };
 
 export const handlers = [
+  http.get(`${TEST_SIDECAR_URL}/api/chat-sessions/:id/workbench`, () =>
+    HttpResponse.json({ items: [], unavailable: false }),
+  ),
   http.get(`${TEST_SIDECAR_URL}/api/library/items`, () =>
     HttpResponse.json({ items: [], total: 0, backfill: null }),
   ),

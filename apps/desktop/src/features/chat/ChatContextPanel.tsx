@@ -45,6 +45,7 @@ const TOOL_ICONS: Record<ChatToolId, typeof Globe> = {
 const CITATION_PREVIEW_COUNT = 4;
 
 type ChatContextPanelProps = {
+  embedded?: boolean;
   agentId: ChatSession["agent_id"];
   sessionId: string;
   scope: ChatSession["scope"];
@@ -63,6 +64,7 @@ type ChatContextPanelProps = {
  * 与工具状态。联网搜索开关已接真（按会话记忆、发消息携带标志），其余三个为图 1 示意开关。
  */
 export function ChatContextPanel({
+  embedded = false,
   agentId,
   sessionId,
   scope,
@@ -108,7 +110,11 @@ export function ChatContextPanel({
 
   return (
     <aside
-      className="border-border-subtle max-data:hidden flex w-80 shrink-0 flex-col overflow-y-auto border-l"
+      className={
+        embedded
+          ? "flex h-full min-w-0 flex-col overflow-y-auto"
+          : "border-border-subtle max-data:hidden flex w-80 shrink-0 flex-col overflow-y-auto border-l"
+      }
       aria-label={t("chat.context.label")}
     >
       <section className="px-5 pt-6">

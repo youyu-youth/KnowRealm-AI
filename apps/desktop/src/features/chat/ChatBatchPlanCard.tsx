@@ -107,7 +107,15 @@ function planItemTitle(
  * 任务进度（逐项结果 + 继续 / 重试 / 取消按钮，数据源与操作历史同一个 Run 查询）。
  * 计划修改后版本递增、需要重新确认（卡片显示版本提示）。提案本体唯一事实源在
  * 服务端：重启 / 断线后经本会话提案查询恢复视图。 */
-export function ChatBatchPlanCard({ sessionId }: { sessionId: string }) {
+export function ChatBatchPlanCard({
+  sessionId,
+  proposalId,
+  showRunProgress = true,
+}: {
+  sessionId: string;
+  proposalId?: string;
+  showRunProgress?: boolean;
+}) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const courseNames = useCourseNames();
@@ -128,9 +136,10 @@ export function ChatBatchPlanCard({ sessionId }: { sessionId: string }) {
       (data ?? []).filter(
         (proposal) =>
           proposal.proposal_type === BATCH_PROPOSAL_TYPE &&
-          proposal.session_id === sessionId,
+          proposal.session_id === sessionId &&
+          (proposalId === undefined || proposal.id === proposalId),
       ),
-    [data, sessionId],
+    [data, sessionId, proposalId],
   );
 
   if (plans.length === 0) {
@@ -185,7 +194,24 @@ export function ChatBatchPlanCard({ sessionId }: { sessionId: string }) {
                   t={t}
                 />
               ) : (
-                <SettledPlan proposal={proposal} status={status} t={t} />
+                <>
+                  {proposalId !== undefined ? (
+                    <ActionablePlan
+                      proposal={proposal}
+                      busy={false}
+                      courseNames={courseNames}
+                      onDecide={decide}
+                      t={t}
+                      readOnly
+                    />
+                  ) : null}
+                  <SettledPlan
+                    proposal={proposal}
+                    status={status}
+                    t={t}
+                    showRunProgress={showRunProgress}
+                  />
+                </>
               )}
             </li>
           );
@@ -207,12 +233,14 @@ function ActionablePlan({
   courseNames,
   onDecide,
   t,
+  readOnly = false,
 }: {
   proposal: AgentProposalOut;
   busy: boolean;
   courseNames: Map<string, string>;
   onDecide: (proposalId: string, accept: boolean) => void;
   t: TFunction;
+  readOnly?: boolean;
 }) {
   const payload = (proposal.payload ?? {}) as PlanPayload;
   const items = payload.items ?? [];
@@ -242,7 +270,7 @@ function ActionablePlan({
           </span>
         ) : null}
         <span className="min-w-0 flex-1" />
-        {!snapshotStale ? (
+        {!snapshotStale && !readOnly ? (
           <Button
             size="xs"
             variant="outline"
@@ -253,15 +281,17 @@ function ActionablePlan({
             {t("chat.batchPlan.accept")}
           </Button>
         ) : null}
-        <Button
-          size="xs"
-          variant="ghost"
-          disabled={busy}
-          onClick={() => onDecide(proposal.id, false)}
-        >
-          <X data-icon="inline-start" aria-hidden="true" />
-          {t("chat.batchPlan.reject")}
-        </Button>
+        {!readOnly ? (
+          <Button
+            size="xs"
+            variant="ghost"
+            disabled={busy}
+            onClick={() => onDecide(proposal.id, false)}
+          >
+            <X data-icon="inline-start" aria-hidden="true" />
+            {t("chat.batchPlan.reject")}
+          </Button>
+        ) : null}
       </div>
       <ol className="flex flex-col gap-1">
         {items.map((item, index) => (
@@ -402,10 +432,12 @@ function SettledPlan({
   proposal,
   status,
   t,
+  showRunProgress,
 }: {
   proposal: AgentProposalOut;
   status: AgentProposalOut["status"];
   t: TFunction;
+  showRunProgress: boolean;
 }) {
   if (status === "REJECTED") {
     return (
@@ -422,5 +454,9 @@ function SettledPlan({
       </p>
     );
   }
-  return <AgentRunProgress runId={runId} />;
+  return showRunProgress ? (
+    <AgentRunProgress runId={runId} />
+  ) : (
+    <p>{t("chat.batchPlan.accepted")}</p>
+  );
 }

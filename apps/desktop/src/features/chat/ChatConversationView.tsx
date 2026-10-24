@@ -58,8 +58,11 @@ import { useCourseNames } from "@/features/chat/useCourseNames";
 import { useCreateChatSession } from "@/features/chat/useCreateChatSession";
 import { useWebSearchAvailability } from "@/features/chat/useWebSearchAvailability";
 import { cn } from "@/lib/utils";
+import { ProviderSetupGuide } from "@/components/common/ProviderSetupGuide";
+import { useWorkbench } from "@/features/chat/workbench/WorkbenchContext";
 
 type ChatConversationViewProps = {
+  aiAvailable?: boolean;
   agentId: ChatSession["agent_id"];
   sessionId: string;
   mode: ChatSession["mode"];
@@ -78,6 +81,7 @@ type ChatConversationViewProps = {
 
 /** 中栏对话区：标题栏 + 范围 chips + 建议卡 + 消息流 + 输入区。 */
 export function ChatConversationView({
+  aiAvailable = true,
   agentId,
   sessionId,
   mode,
@@ -165,6 +169,26 @@ export function ChatConversationView({
     (state) => state.authModeBySession[sessionId],
   );
   const scopeUnavailable = recordDeleted || courseDeleted || libraryItemDeleted;
+  const workbench = useWorkbench();
+  const registerWorkbenchSend = workbench?.registerSend;
+  useEffect(() => {
+    if (!registerWorkbenchSend) return;
+    return registerWorkbenchSend(
+      aiAvailable && !scopeUnavailable && !isStreaming
+        ? (text) => {
+            void send(text, webSearchEnabled, sessionAuthMode);
+          }
+        : null,
+    );
+  }, [
+    registerWorkbenchSend,
+    aiAvailable,
+    scopeUnavailable,
+    isStreaming,
+    send,
+    webSearchEnabled,
+    sessionAuthMode,
+  ]);
 
   // 当轮展示态：本客户端 live done 载荷优先；切换 / 刷新 / 离开期间完成的轮次
   // 从历史轮次载荷恢复（规格 §5/§15 成果恢复入口）。
@@ -178,6 +202,7 @@ export function ChatConversationView({
     (message) => message.role !== "SYSTEM",
   ).length;
   const showSuggestions =
+    aiAvailable &&
     !messages.isPending &&
     !messages.isError &&
     visibleCount === 0 &&
@@ -389,6 +414,7 @@ export function ChatConversationView({
             「重新生成」经父级发送代发指令（放弃旧草案 + Agent 重排一份）。 */}
         <ChatOperationProposalCard
           sessionId={sessionId}
+          excludePlans={workbench !== null}
           onSendMessage={(text) =>
             void send(text, webSearchEnabled, sessionAuthMode)
           }
@@ -404,13 +430,20 @@ export function ChatConversationView({
         />
         {/* 批量整理计划卡（通用 Agent 第二阶段工单 05）：OP_BATCH 整卡确认即
             批次授权，确认后就地转任务进度（逐项结果 + 继续 / 重试 / 取消）。 */}
-        <ChatBatchPlanCard sessionId={sessionId} />
+        {workbench === null ? (
+          <ChatBatchPlanCard sessionId={sessionId} />
+        ) : null}
         {/* 会话任务面板（工单 05）：档位直执行路径（无计划卡）的批量任务进度，
             未结束的自动执行任务在此呈现，完成后归入设置页操作历史。 */}
-        <ChatBatchRunCard sessionId={sessionId} />
+        {workbench === null ? <ChatBatchRunCard sessionId={sessionId} /> : null}
+        {!aiAvailable ? (
+          <div className="max-h-48 overflow-y-auto">
+            <ProviderSetupGuide />
+          </div>
+        ) : null}
         <ChatComposer
           value={composerValue}
-          disabled={messages.isPending || scopeUnavailable}
+          disabled={messages.isPending || scopeUnavailable || !aiAvailable}
           disabledHint={
             recordDeleted
               ? t("chat.composer.recordDeletedHint")

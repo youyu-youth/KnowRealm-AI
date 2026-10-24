@@ -1,3 +1,4 @@
+import { ChatPlanSummaries } from "@/features/chat/workbench/ChatPlanSummaries";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowDown, BookmarkPlus, RotateCcw } from "lucide-react";
@@ -187,6 +188,7 @@ export function ChatMessageList({
         }}
       >
         <div ref={contentRef}>
+          <ChatPlanSummaries />
           {visible.length === 0 && streamingText === null ? (
             showEmptyHint ? (
               <p className="text-body text-muted-foreground py-8 text-center">
@@ -262,6 +264,7 @@ export function ChatMessageList({
                         />
                       );
                     })()}
+                    <ChatPlanSummaries messageId={message.id} />
                     {/* 对话转知识点（对话转学习资产 V1）：messages 里的回答均已落库，可直接保存。 */}
                     <Button
                       variant="ghost"

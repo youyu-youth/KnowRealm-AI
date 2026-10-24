@@ -1,0 +1,187 @@
+"""工作台公开 API：真实 ChatTurn/Worker/SQLite，模型只替换供应商边界。"""
+
+import asyncio
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from app.modules.llm.service import OpenAiCompatiblePlanDraftModel, StructuredModelResult
+from tests.test_chat_turns import ToolCallReply, create_session, submit, wait_terminal
+from tests.test_chat_turns_recovery import recovery_app
+from tests.test_learning_plans import (
+    COURSE_ID,
+    GOAL_ID,
+    RECORD_ID,
+    plan_app,
+    sample_draft,
+    seed_course,
+    seed_goal,
+    seed_record,
+)
+
+
+@pytest.fixture(scope="module")
+def anyio_backend() -> str:
+    return "asyncio"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("scope", ["FREE", "RECORD", "LIBRARY_ITEM", "COURSE", "ALL"])
+async def test_catalog_scope_and_unavailable_mount(tmp_path: Path, scope: str) -> None:
+    from app.modules.transcript.models import Transcript
+
+    async with plan_app(tmp_path) as (client, factory):
+        await seed_course(factory)
+        await seed_goal(factory)
+        await seed_record(factory)
+        async with factory() as session, session.begin():
+            session.add(Transcript(record_id=RECORD_ID, language="zh-CN", content="只读局部材料"))
+        body = {"scope": scope}
+        if scope == "COURSE":
+            body["course_id"] = COURSE_ID
+        elif scope == "RECORD":
+            body["record_id"] = RECORD_ID
+        elif scope == "LIBRARY_ITEM":
+            ingested = await client.post(
+                "/api/library/ingest",
+                json={
+                    "source": "text",
+                    "content": "独立资料的内容",
+                    "course_id": COURSE_ID,
+                },
+            )
+            assert ingested.status_code == 202
+            body["library_item_id"] = ingested.json()["item"]["id"]
+        created = await client.post("/api/chat-sessions", json=body)
+        assert created.status_code == 201
+        session_id = created.json()["id"]
+        response = await client.get(f"/api/chat-sessions/{session_id}/workbench")
+        assert response.status_code == 200
+        catalog = response.json()
+        assert catalog["unavailable"] is False
+        assert any(item["id"] == GOAL_ID for item in catalog["items"]) is (scope == "COURSE")
+        if scope == "RECORD":
+            deleted = await client.delete(f"/api/records/{RECORD_ID}")
+            assert deleted.status_code == 204
+            unavailable = (await client.get(f"/api/chat-sessions/{session_id}/workbench")).json()
+            assert unavailable == {"items": [], "unavailable": True}
+        elif scope == "COURSE":
+            deleted = await client.delete(f"/api/courses/{COURSE_ID}")
+            assert deleted.status_code == 204
+            unavailable = (await client.get(f"/api/chat-sessions/{session_id}/workbench")).json()
+            assert unavailable == {"items": [], "unavailable": True}
+
+
+@pytest.mark.anyio
+async def test_direct_generation_visible_before_completion_and_after_restart(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def model_output(_self: object, **_kwargs: Any) -> StructuredModelResult:
+        started.set()
+        await release.wait()
+        return StructuredModelResult(output=sample_draft().model_dump(mode="json"), token_usage={})
+
+    monkeypatch.setattr(OpenAiCompatiblePlanDraftModel, "generate", model_output)
+    async with recovery_app(
+        tmp_path,
+        monkeypatch,
+        replies=[
+            ToolCallReply("generate_learning_plan", {"goal_id": GOAL_ID}),
+            ["草案已生成"],
+        ],
+    ) as (app, client, _captured):
+        await seed_course(app.state.session_factory)
+        await seed_goal(app.state.session_factory)
+        await seed_record(app.state.session_factory)
+        session_id = await create_session(client)
+        submitted = await submit(
+            client, session_id, "生成这个目标的学习计划", request_id="workbench-request-1"
+        )
+        assert submitted.status_code == 202
+        turn_id = submitted.json()["id"]
+        try:
+            await asyncio.wait_for(started.wait(), timeout=15)
+            running = (await client.get(f"/api/chat-sessions/{session_id}/workbench")).json()
+            generation = next(item for item in running["items"] if item["kind"] == "generation")
+            assert generation["status"] == "RUNNING"
+            assert generation["goal_id"] == GOAL_ID
+            assert generation["turn_id"] == turn_id
+        finally:
+            release.set()
+        completed = await wait_terminal(client, turn_id)
+        assert completed["status"] == "COMPLETED"
+        final = (await client.get(f"/api/chat-sessions/{session_id}/workbench")).json()
+        saved = next(item for item in final["items"] if item["kind"] == "generation")
+        assert saved["id"] == generation["id"]
+        assert saved["status"] == "SUCCEEDED"
+        assert saved["preview"]["phases"][0]["items"][0]["content"] == "任务 1"
+        assert saved["message_id"] is not None
+        assert not any(item["kind"] == "plan" for item in final["items"])
+    async with recovery_app(tmp_path, monkeypatch) as (_app, client, _captured):
+        restored = (await client.get(f"/api/chat-sessions/{session_id}/workbench")).json()
+        assert next(item for item in restored["items"] if item["kind"] == "generation") == saved
+
+
+@pytest.mark.anyio
+async def test_background_generation_keeps_direct_run_and_messageless_proposal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def model_output(_self: object, **_kwargs: Any) -> StructuredModelResult:
+        started.set()
+        await release.wait()
+        return StructuredModelResult(output=sample_draft().model_dump(mode="json"), token_usage={})
+
+    monkeypatch.setattr(OpenAiCompatiblePlanDraftModel, "generate", model_output)
+    async with recovery_app(
+        tmp_path,
+        monkeypatch,
+        replies=[
+            ToolCallReply(
+                "plan_batch_operations",
+                {"items": [{"action": "generate_plan_draft", "goal_id": GOAL_ID}]},
+            ),
+            ["任务已受理"],
+        ],
+    ) as (app, client, _captured):
+        await seed_course(app.state.session_factory)
+        await seed_goal(app.state.session_factory)
+        await seed_record(app.state.session_factory)
+        changed = await client.put("/api/agent/auth-mode", json={"to_mode": "FULL_ACCESS"})
+        assert changed.status_code == 200
+        session_id = await create_session(client)
+        submitted = await submit(client, session_id, "生成计划草案", request_id="background-1")
+        assert submitted.status_code == 202
+        try:
+            await asyncio.wait_for(started.wait(), timeout=15)
+            running = (await client.get(f"/api/chat-sessions/{session_id}/workbench")).json()
+            run = next(item for item in running["items"] if item["kind"] == "run")
+            job = next(item for item in running["items"] if item["kind"] == "generation")
+            assert run["proposal_id"] is None
+            assert job["run_id"] == run["id"]
+            assert job["status"] == "RUNNING"
+        finally:
+            release.set()
+        for _ in range(150):
+            final = (await client.get(f"/api/chat-sessions/{session_id}/workbench")).json()
+            generated = next(item for item in final["items"] if item["id"] == job["id"])
+            if generated["status"] == "SUCCEEDED":
+                break
+            await asyncio.sleep(0.1)
+        assert generated["status"] == "SUCCEEDED"
+        proposal = next(item for item in final["items"] if item["id"] == generated["proposal_id"])
+        assert proposal["kind"] == "proposal"
+        assert proposal["message_id"] is None
+        assert proposal["status"] == "PENDING"
+        assert not any(item["kind"] == "plan" for item in final["items"])
+        confirmed = await client.post(f"/api/proposals/{proposal['id']}/confirm")
+        assert confirmed.status_code == 200
+        plan_id = confirmed.json()["result"]["plan_id"]
+        applied = (await client.get(f"/api/chat-sessions/{session_id}/workbench")).json()
+        assert any(item["kind"] == "plan" and item["id"] == plan_id for item in applied["items"])

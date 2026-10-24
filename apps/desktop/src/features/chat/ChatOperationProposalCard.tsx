@@ -1,37 +1,38 @@
-import { learningPlanKeys } from "@/features/learningPlan/api/keys";
-import { type ComponentType, useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { ArrowRight, Check, RefreshCw, Undo2, X } from "lucide-react";
-import type { TFunction } from "i18next";
-import { useTranslation } from "react-i18next";
-import {
-  libraryApi,
-  type AgentProposalOut,
-} from "@/features/library/api/library";
-import { libraryKeys } from "@/features/library/api/keys";
-import { sharedRefsKeys } from "@/features/sharedRefs/api/keys";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { agentKeys } from "@/features/agent/api/authMode";
-import {
-  operationHistoryApi,
-  type AgentOperationOut,
-} from "@/features/settings/api/operationHistory";
-import { courseApi } from "@/features/courses/api/courses";
-import { courseKeys } from "@/features/courses/api/keys";
+import { chatKeys } from "@/features/chat/api/keys";
 import {
   PlanDraftEditor,
   type DraftEditorProps,
 } from "@/features/chat/PlanDraftEditor";
 import { planDraftItemCount } from "@/features/chat/planDraftItems";
+import { PLAN_PROPOSAL_TYPES } from "@/features/chat/workbench/planTypes";
+import { courseApi } from "@/features/courses/api/courses";
+import { courseKeys } from "@/features/courses/api/keys";
+import { learningPlanKeys } from "@/features/learningPlan/api/keys";
+import { libraryKeys } from "@/features/library/api/keys";
 import {
-  PLAN_ITEM_TYPE_KEYS,
-  isPlanItemType,
-} from "@/features/learningPlan/planItemTypes";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { chatKeys } from "@/features/chat/api/keys";
+  libraryApi,
+  type AgentProposalOut,
+} from "@/features/library/api/library";
+import {
+  operationHistoryApi,
+  type AgentOperationOut,
+} from "@/features/settings/api/operationHistory";
+import { sharedRefsKeys } from "@/features/sharedRefs/api/keys";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import type { TFunction } from "i18next";
+import { ArrowRight, Check, RefreshCw, Undo2, X } from "lucide-react";
+import { useMemo, useState, type ComponentType } from "react";
+import { useTranslation } from "react-i18next";
+import { PlanPhasesPreview } from "./PlanPhasesPreview";
+import { excerpt, fieldNumber, fieldString } from "./proposalFields";
 
 type ChatOperationProposalCardProps = {
   sessionId: string;
+  proposalId?: string;
+  excludePlans?: boolean;
   /** 父级聊天发送（重新生成入口代发指令消息）：传入时 plan 草案卡渲染第三按钮
    * （放弃旧草案 + 让 Agent 重排一份；旧草案以 REJECTED 终态失效）。 */
   onSendMessage?: (text: string) => void;
@@ -97,14 +98,6 @@ function contentExcerpt(content: unknown): string | null {
 }
 
 /** 提案 payload / result 投影的字符串窄化（形状漂移时返回 null 兜底）。 */
-function fieldString(
-  source: Record<string, unknown> | null | undefined,
-  key: string,
-): string | null {
-  const value = source?.[key];
-  return typeof value === "string" ? value : null;
-}
-
 /** 回执总结任务三态（spec 决策 15：已保存 ≠ 总结已生成 ≠ 可检索）：
  * 提交成功 → 已提交生成中；提交失败 → 失败原因 + 记录页重试指引；均无 → 未触发
  * （AI 未配置或未同意外发，读取 result 投影的窄化字段）。 */
@@ -152,11 +145,6 @@ function TextRecordCourseName({ courseId }: { courseId: string }) {
 // ---------------------------------------------------------------------------
 
 /** 修改类 before/after 预览的展示值截断（长说明等单行可读）。 */
-function excerpt(value: string, max = 40): string {
-  const flat = value.replace(/\s+/g, " ").trim();
-  return flat.length > max ? `${flat.slice(0, max)}…` : flat;
-}
-
 /** 课程修改字段的展示顺序与枚举翻译（键集 = OP_COURSE_UPDATE 可修改字段）。 */
 const COURSE_FIELD_LABEL_KEYS: Record<string, string> = {
   name: "spaces.form.name",
@@ -424,14 +412,6 @@ function LibraryItemRestorePreviewFields({ snapshot }: PreviewFieldsProps) {
 }
 
 /** 提案快照的数值窄化（记录删除影响计数等，形状漂移返回 null）。 */
-function fieldNumber(
-  source: Record<string, unknown> | null | undefined,
-  key: string,
-): number | null {
-  const value = source?.[key];
-  return typeof value === "number" ? value : null;
-}
-
 /** OP_RECORD_SOFT_DELETE 确认卡预览：目标记录 + 记录级资产计数 + 删除
  * 不可逆警告（L3 高风险动作，确认卡完整呈现级联影响）。 */
 function RecordSoftDeletePreviewFields({ snapshot, t }: PreviewFieldsProps) {
@@ -970,117 +950,9 @@ function SettledGoalUpdateRow(props: SettledRowProps) {
 }
 
 /** 提案 payload / 快照的对象数组窄化（形状漂移时返回空数组兜底）。 */
-function arrayField(
-  source: Record<string, unknown> | null | undefined,
-  key: string,
-): Record<string, unknown>[] {
-  const value = source?.[key];
-  return Array.isArray(value)
-    ? value.filter(
-        (item): item is Record<string, unknown> =>
-          typeof item === "object" && item !== null,
-      )
-    : [];
-}
-
 /** OP_PLAN_CONFIRM / OP_PLAN_REGENERATE 共用的阶段计划项渲染：排期概览 +
  * 分阶段计划项（日期 · 内容全文 · 时长 · 类型徽标 · 逐项理由——spec 用户故事
  * 10 要求理由可见；锁定项带保留标记）。 */
-function PlanPhasesPreview({
-  payload,
-  snapshot,
-  t,
-  lockedBadge = false,
-}: PreviewFieldsProps & { lockedBadge?: boolean }) {
-  const phases = arrayField(payload, "phases");
-  const items = phases.flatMap((phase) => arrayField(phase, "items"));
-  const dates = items
-    .map((item) => fieldString(item, "scheduled_date"))
-    .filter((value): value is string => value !== null)
-    .sort();
-  const totalMinutes = items.reduce(
-    (total, item) => total + (fieldNumber(item, "estimated_minutes") ?? 0),
-    0,
-  );
-  return (
-    <div className="flex w-full flex-col gap-1.5">
-      <div className="flex flex-wrap gap-x-3 gap-y-1">
-        <span className="text-label text-ink min-w-0 font-medium break-words">
-          {excerpt(fieldString(snapshot, "title") ?? "", 60) ||
-            fieldString(payload, "goal_id")}
-        </span>
-        <span className="text-label text-muted-foreground">
-          {fieldString(snapshot, "course_name") ?? ""}
-        </span>
-      </div>
-      <p className="text-label text-muted-foreground">
-        {dates.length > 0
-          ? t("chat.operationProposal.planConfirm.scheduleSummary", {
-              count: items.length,
-              minutes: totalMinutes,
-              from: dates[0],
-              to: dates[dates.length - 1],
-            })
-          : t("chat.operationProposal.planConfirm.scheduleEmpty")}
-      </p>
-      {phases.map((phase, phaseIndex) => (
-        <div key={phaseIndex} className="flex flex-col gap-1">
-          <p className="text-label text-ink-muted font-medium">
-            {excerpt(fieldString(phase, "title") ?? "", 40) ||
-              t("chat.operationProposal.planConfirm.unnamedPhase")}
-          </p>
-          <ul className="flex flex-col gap-1">
-            {arrayField(phase, "items").map((item, itemIndex) => {
-              const itemType = fieldString(item, "action_type");
-              const minutes = fieldNumber(item, "estimated_minutes");
-              const reason = fieldString(item, "reason");
-              const locked = item.user_locked === true;
-              return (
-                <li
-                  key={itemIndex}
-                  className="text-label text-ink-muted flex flex-col gap-0.5"
-                >
-                  <span className="flex flex-wrap items-baseline gap-x-1.5">
-                    <span className="text-ink-faint tabular-nums">
-                      {fieldString(item, "scheduled_date")?.slice(5) ?? ""}
-                    </span>
-                    <span className="min-w-0 break-words">
-                      {fieldString(item, "content") ?? ""}
-                    </span>
-                    {minutes !== null ? (
-                      <span className="text-ink-faint shrink-0">
-                        {t("chat.operationProposal.planFields.minutesValue", {
-                          count: minutes,
-                        })}
-                      </span>
-                    ) : null}
-                    {itemType !== null && isPlanItemType(itemType) ? (
-                      <span className="text-ink-faint shrink-0">
-                        {t(PLAN_ITEM_TYPE_KEYS[itemType])}
-                      </span>
-                    ) : null}
-                    {lockedBadge && locked ? (
-                      <span className="text-ink-faint shrink-0">
-                        {t("chat.operationProposal.planRegenerate.lockedBadge")}
-                      </span>
-                    ) : null}
-                  </span>
-                  {reason !== null ? (
-                    <span className="text-ink-faint break-words">
-                      {t("chat.operationProposal.planFields.reasonLabel") +
-                        reason}
-                    </span>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 /** OP_PLAN_CONFIRM 确认卡预览（只读态：快照失效行回退渲染；可编辑态由
  * PlanDraftEditor 承载，工单 03）。 */
 function PlanConfirmPreviewFields(props: PreviewFieldsProps) {
@@ -1926,7 +1798,7 @@ function ActionableProposalRow({
         </p>
       ) : null}
       {DraftEditor !== undefined && !snapshotStale ? (
-        <div className="min-w-0 flex-1">
+        <div className="w-full min-w-0">
           <DraftEditor
             payload={draft ?? proposal.payload ?? {}}
             snapshot={proposal.snapshot ?? null}
@@ -1988,6 +1860,8 @@ function ActionableProposalRow({
 export function ChatOperationProposalCard({
   sessionId,
   onSendMessage,
+  proposalId,
+  excludePlans = false,
 }: ChatOperationProposalCardProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -2042,9 +1916,11 @@ export function ChatOperationProposalCard({
       (sessionProposals ?? []).filter(
         (proposal: AgentProposalOut) =>
           OPERATION_PROPOSAL_TYPES.has(proposal.proposal_type) &&
-          proposal.session_id === sessionId,
+          proposal.session_id === sessionId &&
+          (proposalId === undefined || proposal.id === proposalId) &&
+          (!excludePlans || !PLAN_PROPOSAL_TYPES.has(proposal.proposal_type)),
       ),
-    [sessionProposals, sessionId],
+    [sessionProposals, sessionId, proposalId, excludePlans],
   );
 
   if (proposals.length === 0) {
@@ -2155,35 +2031,58 @@ export function ChatOperationProposalCard({
   return (
     <section
       aria-label={t("chat.operationProposal.panelTitle")}
-      className="border-border/60 mt-2 flex flex-col gap-2 rounded-md border px-3 py-2"
+      className={
+        proposalId
+          ? "flex min-w-0 flex-col gap-3"
+          : "border-border/60 mt-2 flex flex-col gap-2 rounded-md border px-3 py-2"
+      }
     >
-      <p className="text-label text-muted-foreground">
-        {t("chat.operationProposal.panelTitle")}
-      </p>
+      {!proposalId ? (
+        <p className="text-label text-muted-foreground">
+          {t("chat.operationProposal.panelTitle")}
+        </p>
+      ) : null}
       {settled.map((proposal) => {
         const SettledRow = CARD_BY_TYPE[proposal.proposal_type].SettledRow;
+        const PreviewFields = [
+          "OP_PLAN_CONFIRM",
+          "OP_PLAN_REGENERATE",
+        ].includes(proposal.proposal_type)
+          ? PlanPhasesPreview
+          : CARD_BY_TYPE[proposal.proposal_type].PreviewFields;
         const operation = operationByProposal.get(proposal.id) ?? null;
         return (
           <div key={proposal.id} className="flex flex-wrap items-center gap-2">
             <div className="min-w-0 flex-1">
+              {proposalId !== undefined ? (
+                <dl className="mb-3 grid gap-2">
+                  <PreviewFields
+                    payload={proposal.payload}
+                    snapshot={proposal.snapshot ?? null}
+                    t={t}
+                  />
+                </dl>
+              ) : null}
               <SettledRow
                 status={statusOf(proposal)}
                 result={resultOf(proposal)}
                 t={t}
               />
             </div>
-            <ProposalUndoEntry
-              operation={operation}
-              pending={undo.isPending}
-              error={
-                undo.isError &&
-                operation !== null &&
-                undo.variables === operation.id
-                  ? undo.error.message
-                  : null
-              }
-              onUndo={(operationId) => undo.mutate(operationId)}
-            />
+            {!proposalId || operation?.undoable ? (
+              <ProposalUndoEntry
+                operation={operation}
+                pending={undo.isPending}
+                error={
+                  undo.isError &&
+                  operation !== null &&
+                  undo.variables === operation.id
+                    ? undo.error.message
+                    : null
+                }
+                onUndo={(operationId) => undo.mutate(operationId)}
+              />
+            ) : null}
           </div>
         );
       })}

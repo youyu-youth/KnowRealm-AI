@@ -1486,10 +1486,8 @@ describe("自由聊天流式", () => {
     expect(
       await screen.findByRole("heading", { name: "未配置 AI 服务" }),
     ).toBeVisible();
-    // 未配置时没有发送入口，也没有就地配置表单。
-    expect(
-      screen.queryByRole("textbox", { name: "提问输入框" }),
-    ).not.toBeInTheDocument();
+    // 本地历史与工作台仍可阅读，AI 输入禁用，也没有就地配置表单。
+    expect(screen.getByRole("textbox", { name: "提问输入框" })).toBeDisabled();
     expect(screen.queryByLabelText("服务地址")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("API 密钥")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "前往设置" })).toBeVisible();

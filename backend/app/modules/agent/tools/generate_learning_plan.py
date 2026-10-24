@@ -1,4 +1,4 @@
-"""学习计划草案生成工具（通用 Agent 第三阶段工单 02，只读零落库）。
+"""学习计划草案生成工具：生成结果按轮次效果身份保存，不采纳正式计划。
 
 「基于这门课的资料生成四周学习计划」→ 本工具聚合课程资料（标题 + 已确认
 总结 + 复用既有检索的逐字引文）交给 LLM 产出结构化草案，再由确定性排期器
@@ -12,9 +12,17 @@ import json
 
 from langchain_core.tools import tool
 from loguru import logger
+from sqlalchemy import select
 
 from app.modules.agent.budget.service import budgeted, mark_output
 from app.modules.agent.runtime import current_agent_runtime
+from app.modules.agent.turns.effects import (
+    EffectExecutionError,
+    complete_effect,
+    current_tool_call_identity,
+    prepare_effect,
+)
+from app.modules.agent.turns.models import ChatTurnToolEffect
 from app.modules.learning_plan.generation import (
     PlanGenerationService,
     draft_summary,
@@ -41,17 +49,52 @@ def _budget_rejection() -> str:
 @tool
 @budgeted(_budget_rejection)
 async def generate_learning_plan(goal_id: str) -> str:
-    """为目标生成学习计划草案（不落库）：用户说「帮我生成学习计划 / 制定四周计划」时使用。
+    """为目标生成学习计划草案（尚未采纳）：用户说「帮我生成学习计划 / 制定四周计划」时使用。
 
     必须传 goal_id（先用 list_goals 确认，目标要先存在）。基于课程已有资料
     生成阶段划分、逐项内容、时长与理由，日期由系统按顺序与每日预算铺排；
     课程还没有资料时返回建议学习内容与资料缺口清单。草案未保存——拿到草案
-    后先用简洁的中文列表向用户复述（每行：日期、内容、时长、理由，按阶段
-    分组），用户认可后把草案原样（逐字段不加改动）传给 confirm_plan 的参数
+    后只向用户摘要阶段、项数和日期范围，完整内容在工作台查看；用户认可后
+    把草案原样（逐字段不加改动）传给 confirm_plan 的参数
     提交确认卡。**草案 JSON 只进 confirm_plan 的工具参数，严禁把 JSON 或
     代码块原文输出到回复正文**——正文里用户只需要可读的中文复述；用户想
     调整就按新要求重新生成。
     """
+    runtime = current_agent_runtime()
+    identity = current_tool_call_identity()
+    if runtime is None or runtime.turn_id is None or identity is None:
+        return await _generate_learning_plan(goal_id)
+    args = {"goal_id": goal_id}
+    try:
+        prepared = await prepare_effect(runtime, GENERATE_PLAN_TOOL_NAME, args)
+        if prepared is not None and prepared.replay is not None:
+            return json.dumps(prepared.replay, ensure_ascii=False)
+        async with runtime.session_factory() as session, session.begin():
+            if not await runtime.turn_write_allowed(session):
+                return json.dumps({"ok": False, "error": "CHAT_TURN_CANCELLED"})
+            effect = await session.scalar(
+                select(ChatTurnToolEffect).where(
+                    ChatTurnToolEffect.turn_id == runtime.turn_id,
+                    ChatTurnToolEffect.namespace == identity.namespace,
+                    ChatTurnToolEffect.logical_call_id == identity.logical_call_id,
+                    ChatTurnToolEffect.effect_index == 0,
+                )
+            )
+            assert effect is not None
+            effect.result_json = json.dumps(args)
+        payload = await _generate_learning_plan(goal_id)
+        result: dict[str, object] = json.loads(payload)
+        result["goal_id"] = goal_id
+        async with runtime.session_factory() as session, session.begin():
+            if not await runtime.turn_write_allowed(session):
+                return json.dumps({"ok": False, "error": "CHAT_TURN_CANCELLED"})
+            await complete_effect(session, runtime, GENERATE_PLAN_TOOL_NAME, args, result=result)
+        return json.dumps(result, ensure_ascii=False, separators=(",", ":"))
+    except EffectExecutionError as exc:
+        return json.dumps({"ok": False, "error": exc.code}, ensure_ascii=False)
+
+
+async def _generate_learning_plan(goal_id: str) -> str:
     runtime = current_agent_runtime()
     if runtime is None:
         return json.dumps({"ok": False, "error": "AGENT_CONTEXT_UNBOUND"}, ensure_ascii=False)
@@ -126,10 +169,10 @@ async def generate_learning_plan(goal_id: str) -> str:
         "total_estimated_minutes": outcome.total_minutes,
         "materials_used": outcome.materials_used,
         "message": (
-            f"{draft_summary(outcome.plan)}。请用简洁的中文列表向用户复述草案"
-            "（每行：日期、内容、时长、理由，按阶段分组），用户认可后把草案"
+            f"{draft_summary(outcome.plan)}。只向用户摘要阶段、项数和日期范围，"
+            "完整预览在工作台查看。用户认可后把草案"
             "原样传给 confirm_plan 的参数提交确认——草案 JSON 只进工具参数，"
-            "不要在回复正文输出 JSON 或代码块；草案关闭即弃、不会自动保存。"
+            "不要在回复正文输出 JSON 或代码块；生成结果可从工作台查看，尚未采纳为正式计划。"
         ),
     }
     payload = json.dumps(body, ensure_ascii=False, separators=(",", ":"))
