@@ -16,35 +16,70 @@
 
 ## 自动化及生产入口证据
 
-统一入口：`uv run --frozen --directory backend python -m scripts.run_tests ...`。以下目录相对仓库根，均不提交临时文件。
+统一入口：`uv run --frozen --directory backend python -m scripts.run_tests ...`。`.pytest-tmp-runs/...` 相对仓库根，`.tmp/...` 相对本记录所在目录；均不提交临时文件。
 
 | 范围 | 状态 | 证据 |
 | --- | --- | --- |
 | A/B/C 重排、删 B、API 新增 D、不复用身份、保存幂等、旧修订写拒绝、重启恢复、并发批准与正式条目关联 | PASS | `backend/tests/test_plan_editing.py`，首次 RED `.pytest-tmp-runs/20261024T061158Z-6d1146eb/backend`；首次 GREEN `.pytest-tmp-runs/20261024T061449Z-4d4d40eb/backend` |
 | 计划编辑、学习计划、工作台、批量执行及错误码相关 72 项 | PASS | `.pytest-tmp-runs/20261024T064414Z-a0564786/backend`，含真实 API/生产迁移 SQLite、实际 ChatTurn Worker、历史恢复、旧提案、备份导出导入与非空库保护；模型仅在供应商边界替换 |
 | 保存失败保留及重挂载重试、迟到旧读取、重载期间新输入、外部窗口批准四项 | PASS | `.pytest-tmp-runs/20261024T064955Z-6e5c4e39/frontend`；jsdom + MSW，不代表原生桌面 |
+| 工作台、确认卡、保存/并发输入与双语一致性 65 项 | PASS | `.pytest-tmp-runs/20261024T065819Z-98e82edf/frontend` |
 | 范围 ESLint、Prettier、双 TypeScript、构建、Ruff 与 Pyright | PASS | `.tmp/02/check-changed-final.log`；最终源码再次检查见 `.tmp/02/check-changed-stable.log` |
 | 契约一致性 | PASS | `pnpm --filter @knowrealm/api-types check` |
-| 最终前后端全量 | NOT_RUN | 评审修复后按统一 `all` 入口执行，结果在收尾时补齐 |
+| 前端全量 | PASS | `.pytest-tmp-runs/20261024T065938Z-c9a8fbc8/frontend`，884/884；之后未修改前端源码 |
+| 领域边界修复后相关后端 | PASS | `.pytest-tmp-runs/20261024T074044Z-dcd75fae/backend`，176/176，含计划编辑、学习计划、工作台、公共导入守卫、批量执行、共享引用与普通消息保留；Ruff/格式/Pyright 见 `.tmp/02/check-changed-lifecycle.log` |
+| 后端全量 | FAIL | `.pytest-tmp-runs/20261024T074620Z-495d4f70/backend`，1503 passed / 3 failed / 7 warnings，2718.33 秒；runner 状态 FAILED、退出码 1、总耗时 2727.78 秒，源码 `e3a1331`，dirty 仅验收文档 |
 
 原先确认时编辑载荷的回归已适配为真实保存后绑定修订确认，未移除其日期、目标和引用校验断言。批量执行夹具只适配学习计划确认接缝，不改变其他提案的确认方式。
 
+最终全量命令：先执行 `uv run --frozen --directory backend python -m scripts.run_tests all`，前端完成、后端进程消失后保留原 RUNNING 记录，不伪造结束状态；领域边界修复、相关回归及复核后，在稳定源码执行 `uv run --frozen --directory backend python -m scripts.run_tests backend` 完整补跑后端。两套完成结果对应相同前端源码；后端结果对应 `e3a1331`，此后仅更新验收文档。没有筛选或放宽时限。完整后端三项失败是下表两项及 `test_knowledge_keeps_local_url_quotes[COURSE-record]` 的 `sqlite3.OperationalError: database is locked`。全量保留红灯，不能用相关回归通过替代。
+
+### 基点比较
+
+独立 detached worktree：`E:/workspace/project/my/KnowRealm-AI-baseline-workbench02-45c3292`，提交 `45c3292c754a5d6de922c35026d1787348b2b6b8`；后端通过 `uv sync --frozen --directory backend` 安装独立 `.venv`，无依赖目录链接。与当前测试顺序执行，未放宽超时或过滤全量。
+
+原命令：`uv run --frozen --directory backend python -m scripts.run_tests backend tests/test_agent_time.py::test_time_tools_share_call_budget tests/test_context_retrieval.py::test_source_scope_shared_ref_version_archive_and_material_budget`。基点结果 FAILED（2 failed，60.27 秒），原证据位于该 worktree 的 `.pytest-tmp-runs/20261024T074454Z-66f34bee/backend`，已复制到本票 `.tmp/02/baseline-20261024T074454Z-66f34bee` 供清理后追踪。
+
+| 用例 | 基点失败形态 | 本票处理 |
+| --- | --- | --- |
+| `test_time_tools_share_call_budget` | `payload["ok"]` 为 false，期望 true | 保留失败，不修改无关预算行为 |
+| `test_source_scope_shared_ref_version_archive_and_material_budget` | 轮次 FAILED，期望 COMPLETED，日志为 `chat_compaction_failed` | 保留失败，不扩大上下文或等待时限 |
+
+SQLite 锁失败另行比较，不能与上面两项混为“同一用例稳定历史失败”：
+
+- 当前完整后端在 `test_knowledge_keeps_local_url_quotes[COURSE-record]` 的测试准备 `UPDATE transcripts` 处报锁，尚未提交对话，也未进入本票草稿逻辑。
+- 对同一 node ID 单独复测，基点 PASS（16.39 秒，原目录 `20261024T083233Z-2543c12e/backend`，已复制至 `.tmp/02/baseline-20261024T083233Z-2543c12e`），当前 PASS（12.86 秒，`.pytest-tmp-runs/20261024T083327Z-8c56024d/backend`）。
+- 为比较同文件运行条件，在基点执行 `uv run --frozen --directory backend python -m scripts.run_tests backend tests/test_independent_agents.py`，26 passed / 1 failed（57.72 秒）。原用例通过，另一条 `test_knowledge_uses_real_scoped_retrieval_and_citations[RECORD]` 在测试准备 `UPDATE library_items` 处报同类锁错误；证据已复制至 `.tmp/02/baseline-20261024T083410Z-be0c38c8`。
+- 两条失败测试、共用 `turns_app` 夹具及回填代码相对开工基点均未改动。证据表明基点同文件也有同步夹具写入锁冲突，但不能据此宣称当前精确失败已在基点稳定复现或已修复；全量第三项保持 FAIL。未修改无关测试、等待时限、SQLite 参数或生产回填逻辑。
+
 ## 代码评审
 
-按 `code-review` 技能，以开工基点分别进行 Standards 与 Spec 评审。Standards 最初发现重载新输入被清除、迟到 GET 覆盖保存、惰性创建伪称原稿三项；Spec 发现未打开的新提案可绕过修订确认一项。均已修复并补对应回归。额外复核的外部窗口批准展示已补重取、匹配状态后展示及组件回归。两轴复核均已闭合，无已知未修复阻塞项。
+按 `code-review` 技能，以开工基点分别进行两轴只读评审。首轮修复提交为 `61332574ce00929e87575020c5f81861264b58fd`。首次 `all` 在该源码启动，运行期间仅修改验收文档，结果中的 dirty 标记保留；后端进程消失后结果仍为 RUNNING，不能当作完整全量结果。已暴露的公共层领域导入和过期消息断言在 `e3a1331` 修复，并通过 176 项相关回归；后端全量在稳定源码重新执行。
+
+### Standards
+
+最初发现重载新输入被清除、迟到 GET 覆盖保存、惰性创建伪称原稿三项。均已修复并补回归。额外复核的外部窗口批准展示已补重取、匹配状态后展示及组件回归。公共提案框架通过现有注册机制接入编辑稿生命周期，保存/恢复归学习计划 Service；最后只读复核确认事务、失败回滚和重复确认语义保持。最终复核闭合，无已知未修复阻塞项。
+
+### Spec
+
+发现未打开的新提案可绕过修订确认一项。新提案现在创建即建立原始修订，无绑定或夹带未保存载荷的确认被拒绝；历史批准快照不冒充原始建议。最终复核闭合，无已知未修复阻塞项。
 
 ## 隔离浏览器及原生验收
 
 - 使用本票独立数据目录 `.tmp/02/review/data`、API `43138` 和前端 `1438`。Browser Use doctor 显示 daemon/连接不可用，使用本机已安装的 Playwright 独立无头 Chromium；官方 Tauri mock 只替换 IPC/窗口外壳，不替换业务 API。
 - 服务端测试数据经生产课程/目标 API、`confirm_plan` Tool 与领域提案入口创建，浏览器操作真实保存 API/SQLite，未配置或调用真实模型。原目录和设置不改动。
 - 浏览器预检 PASS：`.tmp/02/review/preflight/result.json`。编辑 C/A/B 后删 B、改日期与时长、切换对话及刷新恢复 PASS：`.tmp/02/review/edit-result.json`；固定身份与修订见同目录 `seed.json` / `expected.json`。
-- API 进程重启、四主题各三组中英/字号/窄窗组合、所有对象操作按钮几何、末项操作到确认的实际 Tab/Shift+Tab、键盘批准及重复确认全部 PASS，15 项结果见 `.tmp/02/review/resume-result.json`，截图同目录。已人工复核亮色宽窗和暗墨英文窄窗截图，控件与焦点可达；其余矩阵以几何和截图留证，不能代替全部组合的人工视觉复核。末次移除了旧“确认后才保存”提示，保存/批准状态保持明确。
+- API 进程重启、四主题各三组中英/字号/窄窗组合、所有对象操作按钮几何、末项操作到确认的实际 Tab/Shift+Tab、键盘批准及重复确认全部 PASS，15 项结果见 `.tmp/02/review/resume-result.json`，截图同目录。四主题共 12 张矩阵截图已逐张人工复核；亮/暗状态可读，900px 大字号下删除按钮自然换行，保存、确认与历史操作均在容器内可达。实际焦点路径由独立键盘步骤验证。截图保留的是移除旧“确认后才保存”提示前的画面；最后仅删除该误导提示，保存/批准状态保持明确。
 - 与构建并行时曾出现页面 load 30 秒超时，失败证据保留于 `.tmp/02/review/resource-contention-resume.json` / `.png`；隔离重跑前显式恢复夹具语言，另一轮定位器失败保留于 `language-fixture-resume.json` / `.png`。最终独立复跑沿用原超时并通过，未放宽时限或把失败记录改为通过。
 - 真实 Worker 的 RUNNING 阶段明确拒绝另一份旧草稿，独立 Run 未取消且生成 Job 继续执行并生成可确认的新草稿：`.pytest-tmp-runs/20261024T065441Z-9965f4dd/backend`，模型仅替换供应商输出。
 - 真实模型：NOT_RUN。真实 Tauri/WebView2：NOT_RUN。Windows 125%、150%、200% 系统缩放：分别 NOT_RUN；浏览器视口/字号不替代系统缩放。
 
 人工原生步骤：在独立数据目录生成 A/B/C，记录 API 条目身份；界面重排为 C/A/B、删 B、改日期和时长，确认保存状态后发送无关消息、切换、关闭、重启；确认 A/C 身份及关联不变，批准并重试取得同一计划。在第二窗口保存新修订，旧窗口保存/批准应拒绝覆盖；分别验证明确放弃、另做方案和历史恢复。各主题、中英、字号、窄窗及实际 Tab 路径独立观察，125%/150%/200% 分开留证。新增 D 的本票验收通过公开 API 完成，界面新增不作为本票前置。
 
+## 交付判定
+
+本票代码及契约已实现，Standards/Spec 评审闭合，相关回归、真实 API/迁移 SQLite/Worker 和隔离浏览器闭环通过，工单转 `ready-for-human`。完整后端仍有三项失败，保留红灯；真实模型、原生 Tauri/WebView2 与 Windows 系统缩放尚待验收，不作全绿或原生验收通过结论。
+
 ## 环境清理
 
-本票 API `43138` 和前端 `1438` 已关闭，端口无监听；保留失败和成功证据，不提交临时脚本、日志、数据库或截图。未更改日常数据目录、供应商预算或系统缩放。
+本票 API `43138` 和前端 `1438` 已关闭，端口无监听；本票专用基点 worktree 在核对绝对路径、无源码改动且无活动进程后已移除，原比较记录先复制留存。保留失败和成功证据，不提交临时脚本、日志、数据库或截图。未更改日常数据目录、供应商预算或系统缩放。
