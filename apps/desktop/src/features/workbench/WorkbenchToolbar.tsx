@@ -9,7 +9,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { WorkbenchLayout } from "@/features/chat/workbench/workbenchStore";
+import type { WorkbenchLayout } from "@/features/workbench/workbenchStore";
 
 export function WorkbenchToolbar({
   layout,

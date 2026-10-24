@@ -8,10 +8,10 @@ import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
 import { ChevronDown, GripVertical, X, ArrowUp, ArrowDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { WorkbenchItem } from "@/features/chat/workbench/api";
-import { itemKey } from "@/features/chat/workbench/api";
-import { itemTitle, itemStatus } from "@/features/chat/workbench/itemLabels";
-import { WorkbenchItemView } from "@/features/chat/workbench/WorkbenchItemView";
+import type { WorkbenchItem } from "@/features/workbench/api";
+import { itemKey } from "@/features/workbench/api";
+import { itemTitle, itemStatus } from "@/features/workbench/itemLabels";
+import { WorkbenchItemView } from "@/features/workbench/WorkbenchItemView";
 
 export function WorkbenchObject({
   item,

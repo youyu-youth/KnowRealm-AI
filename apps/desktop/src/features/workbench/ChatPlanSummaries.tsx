@@ -1,8 +1,8 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { itemKey } from "@/features/chat/workbench/api";
-import { useWorkbench } from "@/features/chat/workbench/WorkbenchContext";
-import { itemTitle, itemStatus } from "@/features/chat/workbench/itemLabels";
+import { itemKey } from "@/features/workbench/api";
+import { useWorkbench } from "@/features/workbench/WorkbenchContext";
+import { itemTitle, itemStatus } from "@/features/workbench/itemLabels";
 
 export function ChatPlanSummaries({ messageId }: { messageId?: string }) {
   const { t } = useTranslation();

@@ -8,7 +8,7 @@ import type {
   PlanDetail,
   PlanVersion,
 } from "@/features/learningPlan/api/learningPlan";
-import { WorkbenchGoalView } from "@/features/chat/workbench/WorkbenchGoalView";
+import { WorkbenchGoalView } from "@/features/workbench/WorkbenchGoalView";
 import { renderWithQuery } from "@/test/test-utils";
 import { server } from "@/mocks/server";
 import { TEST_SIDECAR_URL } from "@/mocks/handlers";

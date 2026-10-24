@@ -1,6 +1,6 @@
-import { useWorkbenchScroll } from "@/features/chat/workbench/useWorkbenchScroll";
-import { WorkbenchToolbar } from "@/features/chat/workbench/WorkbenchToolbar";
-import { WorkbenchViews } from "@/features/chat/workbench/WorkbenchViews";
+import { useWorkbenchScroll } from "@/features/workbench/useWorkbenchScroll";
+import { WorkbenchToolbar } from "@/features/workbench/WorkbenchToolbar";
+import { WorkbenchViews } from "@/features/workbench/WorkbenchViews";
 import {
   useCallback,
   useEffect,
@@ -13,15 +13,15 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
-import { itemKey, useWorkbenchItems } from "@/features/chat/workbench/api";
-import { itemTitle, itemStatus } from "@/features/chat/workbench/itemLabels";
-import { WorkbenchContext } from "@/features/chat/workbench/WorkbenchContext";
-import { WorkbenchResizeHandle } from "@/features/chat/workbench/WorkbenchResizeHandle";
+import { itemKey, useWorkbenchItems } from "@/features/workbench/api";
+import { itemTitle, itemStatus } from "@/features/workbench/itemLabels";
+import { WorkbenchContext } from "@/features/workbench/WorkbenchContext";
+import { WorkbenchResizeHandle } from "@/features/workbench/WorkbenchResizeHandle";
 import {
   defaultLayout,
   useWorkbenchStore,
   type WorkbenchLayout,
-} from "@/features/chat/workbench/workbenchStore";
+} from "@/features/workbench/workbenchStore";
 
 export function ChatWorkbench({
   sessionId,

@@ -2,9 +2,9 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { itemKey, type WorkbenchItem } from "@/features/chat/workbench/api";
-import { WorkbenchObject } from "@/features/chat/workbench/WorkbenchObject";
-import type { WorkbenchLayout } from "@/features/chat/workbench/workbenchStore";
+import { itemKey, type WorkbenchItem } from "@/features/workbench/api";
+import { WorkbenchObject } from "@/features/workbench/WorkbenchObject";
+import type { WorkbenchLayout } from "@/features/workbench/workbenchStore";
 
 export function WorkbenchViews({
   items,

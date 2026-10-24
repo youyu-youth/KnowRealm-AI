@@ -6,9 +6,9 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { renderWithQuery } from "@/test/test-utils";
 import { server } from "@/mocks/server";
 import { TEST_SIDECAR_URL } from "@/mocks/handlers";
-import { ChatWorkbench } from "@/features/chat/workbench/ChatWorkbench";
-import { useWorkbenchStore } from "@/features/chat/workbench/workbenchStore";
-import type { WorkbenchItem } from "@/features/chat/workbench/api";
+import { ChatWorkbench } from "@/features/workbench/ChatWorkbench";
+import { useWorkbenchStore } from "@/features/workbench/workbenchStore";
+import type { WorkbenchItem } from "@/features/workbench/api";
 
 vi.mock("@/services/tauri/sidecar", () => ({
   getSidecarConfig: vi.fn().mockResolvedValue({

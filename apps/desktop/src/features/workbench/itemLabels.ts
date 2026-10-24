@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import type { WorkbenchItem } from "@/features/chat/workbench/api";
+import type { WorkbenchItem } from "@/features/workbench/api";
 
 export function itemTitle(item: WorkbenchItem, t: TFunction): string {
   const title = item.title || t(`chat.workbench.kind.${item.kind}`);

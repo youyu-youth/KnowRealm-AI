@@ -10,7 +10,7 @@ import {
   EmptyHeader,
   EmptyMedia,
 } from "@/components/ui/empty";
-import { ChatWorkbench } from "@/features/chat/workbench/ChatWorkbench";
+import { ChatWorkbench } from "@/features/workbench/ChatWorkbench";
 import { chatApi } from "@/features/chat/api/chatSessions";
 import { chatKeys } from "@/features/chat/api/keys";
 import type { ChatCitation, ChatMessage } from "@/features/chat/api/types";

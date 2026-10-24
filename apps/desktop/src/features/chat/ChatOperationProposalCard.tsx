@@ -6,7 +6,7 @@ import {
   type DraftEditorProps,
 } from "@/features/chat/PlanDraftEditor";
 import { planDraftItemCount } from "@/features/chat/planDraftItems";
-import { PLAN_PROPOSAL_TYPES } from "@/features/chat/workbench/planTypes";
+import { PLAN_PROPOSAL_TYPES } from "@/features/workbench/planTypes";
 import { courseApi } from "@/features/courses/api/courses";
 import { courseKeys } from "@/features/courses/api/keys";
 import { learningPlanKeys } from "@/features/learningPlan/api/keys";

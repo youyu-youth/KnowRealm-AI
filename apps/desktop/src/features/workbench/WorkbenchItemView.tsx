@@ -4,10 +4,10 @@ import { ChatOperationProposalCard } from "@/features/chat/ChatOperationProposal
 import { ChatBatchPlanCard } from "@/features/chat/ChatBatchPlanCard";
 import { PlanPhasesPreview } from "@/features/chat/PlanPhasesPreview";
 import { Button } from "@/components/ui/button";
-import type { WorkbenchItem } from "@/features/chat/workbench/api";
-import { useWorkbench } from "@/features/chat/workbench/WorkbenchContext";
-import { WorkbenchGoalView } from "@/features/chat/workbench/WorkbenchGoalView";
-import { WorkbenchPlanView } from "@/features/chat/workbench/WorkbenchPlanView";
+import type { WorkbenchItem } from "@/features/workbench/api";
+import { useWorkbench } from "@/features/workbench/WorkbenchContext";
+import { WorkbenchGoalView } from "@/features/workbench/WorkbenchGoalView";
+import { WorkbenchPlanView } from "@/features/workbench/WorkbenchPlanView";
 
 export function WorkbenchItemView({
   item,

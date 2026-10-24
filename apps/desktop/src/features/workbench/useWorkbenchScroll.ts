@@ -1,5 +1,5 @@
 import { useEffect, useRef, type RefObject } from "react";
-import { useWorkbenchStore } from "@/features/chat/workbench/workbenchStore";
+import { useWorkbenchStore } from "@/features/workbench/workbenchStore";
 
 export function useWorkbenchScroll(
   surface: RefObject<HTMLDivElement | null>,

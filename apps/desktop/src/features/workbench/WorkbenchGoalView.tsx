@@ -7,8 +7,8 @@ import {
 import { GoalCard } from "@/features/learningPlan/components/GoalCard";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import type { WorkbenchItem } from "@/features/chat/workbench/api";
-import { useWorkbench } from "@/features/chat/workbench/WorkbenchContext";
+import type { WorkbenchItem } from "@/features/workbench/api";
+import { useWorkbench } from "@/features/workbench/WorkbenchContext";
 
 export function WorkbenchGoalView({ item }: { item: WorkbenchItem }) {
   const { t } = useTranslation();

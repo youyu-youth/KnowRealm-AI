@@ -1,4 +1,4 @@
-import { ChatPlanSummaries } from "@/features/chat/workbench/ChatPlanSummaries";
+import { ChatPlanSummaries } from "@/features/workbench/ChatPlanSummaries";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowDown, BookmarkPlus, RotateCcw } from "lucide-react";

@@ -59,7 +59,7 @@ import { useCreateChatSession } from "@/features/chat/useCreateChatSession";
 import { useWebSearchAvailability } from "@/features/chat/useWebSearchAvailability";
 import { cn } from "@/lib/utils";
 import { ProviderSetupGuide } from "@/components/common/ProviderSetupGuide";
-import { useWorkbench } from "@/features/chat/workbench/WorkbenchContext";
+import { useWorkbench } from "@/features/workbench/WorkbenchContext";
 
 type ChatConversationViewProps = {
   aiAvailable?: boolean;

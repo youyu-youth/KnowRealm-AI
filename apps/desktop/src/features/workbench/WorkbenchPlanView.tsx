@@ -4,7 +4,7 @@ import {
   usePlanDetail,
 } from "@/features/learningPlan/api/learningPlan";
 import { PlanBody } from "@/features/learningPlan/components/PlanBody";
-import type { WorkbenchItem } from "@/features/chat/workbench/api";
+import type { WorkbenchItem } from "@/features/workbench/api";
 
 export function WorkbenchPlanView({ item }: { item: WorkbenchItem }) {
   const { t } = useTranslation();

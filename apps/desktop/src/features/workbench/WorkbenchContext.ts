@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { WorkbenchItem } from "@/features/chat/workbench/api";
+import type { WorkbenchItem } from "@/features/workbench/api";
 
 export const WorkbenchContext = createContext<{
   items: WorkbenchItem[];
