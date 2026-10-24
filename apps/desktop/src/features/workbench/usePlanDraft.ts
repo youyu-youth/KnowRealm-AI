@@ -42,6 +42,8 @@ export function usePlanDraft(proposalId: string) {
           base_revision: pending.base.revision,
           payload,
         });
+        // 切换返回可能在保存期间重新读取，写入新修订前取消这些查询。
+        await client.cancelQueries({ queryKey: key, exact: true });
         client.setQueryData(key, result);
         client.setQueryData<PendingEdit | null>(editingKey, (latest) => {
           if (!latest) return null;

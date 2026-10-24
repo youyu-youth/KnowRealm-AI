@@ -189,6 +189,79 @@ it("保存期间迟到的旧读取不会覆盖已保存修订", async () => {
   expect(screen.getByText("已保存，修订 2")).toBeVisible();
 });
 
+it("保存开始后切换返回，迟到的旧读取不会覆盖保存结果或确认修订", async () => {
+  const { proposal, draft: original } = draftFixture();
+  let draft = original;
+  let saving = false;
+  let reading = false;
+  let responded = false;
+  let releaseSave: (() => void) | undefined;
+  let releaseRead: (() => void) | undefined;
+  const saveGate = new Promise<void>((resolve) => {
+    releaseSave = resolve;
+  });
+  const readGate = new Promise<void>((resolve) => {
+    releaseRead = resolve;
+  });
+  server.use(
+    http.get(
+      `${TEST_SIDECAR_URL}/api/proposals/${proposal.id}/plan-draft`,
+      async () => {
+        const snapshot = draft;
+        if (saving) {
+          reading = true;
+          await readGate;
+          responded = true;
+        }
+        return HttpResponse.json(snapshot);
+      },
+    ),
+    http.put(
+      `${TEST_SIDECAR_URL}/api/proposals/${proposal.id}/plan-draft`,
+      async ({ request }) => {
+        const body = (await request.json()) as {
+          payload: PlanDraft["payload"];
+        };
+        saving = true;
+        await saveGate;
+        draft = { ...draft, payload: body.payload, revision: 2 };
+        return HttpResponse.json(draft);
+      },
+    ),
+  );
+  const confirm = vi.fn();
+  const view = (
+    <DurablePlanDraft
+      proposal={proposal}
+      busy={false}
+      onConfirm={confirm}
+      onReject={() => {}}
+    />
+  );
+  const { unmount, queryClient } = renderWithQuery(view);
+  fireEvent.change(await screen.findByRole("spinbutton"), {
+    target: { value: "45" },
+  });
+  await waitFor(() => expect(saving).toBe(true));
+  unmount();
+  render(
+    <QueryClientProvider client={queryClient}>{view}</QueryClientProvider>,
+  );
+  await waitFor(() => expect(reading).toBe(true));
+  releaseSave?.();
+  await screen.findByText("已保存，修订 2");
+  releaseRead?.();
+  await waitFor(() => expect(responded).toBe(true));
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  expect(screen.getByRole("spinbutton")).toHaveValue(45);
+  expect(screen.getByText("已保存，修订 2")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "确认学习计划" }));
+  expect(confirm).toHaveBeenCalledWith({
+    draft_id: "draft-1",
+    draft_revision: 2,
+  });
+});
+
 it("使用已保存版本的读取期间保留后续输入", async () => {
   const { proposal, draft, view } = draftFixture();
   let hold = false;

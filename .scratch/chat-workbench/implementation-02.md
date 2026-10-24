@@ -26,13 +26,20 @@
 | 工作台、确认卡、保存/并发输入与双语一致性 65 项 | PASS | `.pytest-tmp-runs/20261024T065819Z-98e82edf/frontend` |
 | 范围 ESLint、Prettier、双 TypeScript、构建、Ruff 与 Pyright | PASS | `.tmp/02/check-changed-final.log`；最终源码再次检查见 `.tmp/02/check-changed-stable.log` |
 | 契约一致性 | PASS | `pnpm --filter @knowrealm/api-types check` |
-| 前端全量 | PASS | `.pytest-tmp-runs/20261024T065938Z-c9a8fbc8/frontend`，884/884；之后未修改前端源码 |
+| 前端全量（初版） | PASS | `.pytest-tmp-runs/20261024T065938Z-c9a8fbc8/frontend`，884/884，对应 `6133257` 的前端源码；下述重挂载竞态补修后未重跑全量 |
 | 领域边界修复后相关后端 | PASS | `.pytest-tmp-runs/20261024T074044Z-dcd75fae/backend`，176/176，含计划编辑、学习计划、工作台、公共导入守卫、批量执行、共享引用与普通消息保留；Ruff/格式/Pyright 见 `.tmp/02/check-changed-lifecycle.log` |
 | 后端全量 | FAIL | `.pytest-tmp-runs/20261024T074620Z-495d4f70/backend`，1503 passed / 3 failed / 7 warnings，2718.33 秒；runner 状态 FAILED、退出码 1、总耗时 2727.78 秒，源码 `e3a1331`，dirty 仅验收文档 |
 
 原先确认时编辑载荷的回归已适配为真实保存后绑定修订确认，未移除其日期、目标和引用校验断言。批量执行夹具只适配学习计划确认接缝，不改变其他提案的确认方式。
 
-最终全量命令：先执行 `uv run --frozen --directory backend python -m scripts.run_tests all`，前端完成、后端进程消失后保留原 RUNNING 记录，不伪造结束状态；领域边界修复、相关回归及复核后，在稳定源码执行 `uv run --frozen --directory backend python -m scripts.run_tests backend` 完整补跑后端。两套完成结果对应相同前端源码；后端结果对应 `e3a1331`，此后仅更新验收文档。没有筛选或放宽时限。完整后端三项失败是下表两项及 `test_knowledge_keeps_local_url_quotes[COURSE-record]` 的 `sqlite3.OperationalError: database is locked`。全量保留红灯，不能用相关回归通过替代。
+02 初版全量命令：先执行 `uv run --frozen --directory backend python -m scripts.run_tests all`，前端完成、后端进程消失后保留原 RUNNING 记录，不伪造结束状态；领域边界修复、相关回归及复核后，在稳定源码执行 `uv run --frozen --directory backend python -m scripts.run_tests backend` 完整补跑后端。两套完成结果对应相同前端源码；后端结果对应 `e3a1331`，后端源码此后未变化。没有筛选或放宽时限。完整后端三项失败是下表两项及 `test_knowledge_keeps_local_url_quotes[COURSE-record]` 的 `sqlite3.OperationalError: database is locked`。全量保留红灯，不能用相关回归通过替代。
+
+### 保存中重挂载的竞态补修（2026-10-24）
+
+- Review 发现的时序确实可复现：开始保存后卸载并重挂载，新 GET 持有 r1；保存先返回 r2，GET 后返回 r1，界面时长从 45 回退到 30。此前回归只覆盖读取先于保存的顺序。新增用例通过真实组件与 QueryClient 执行，MSW 仅控制 HTTP 返回顺序。
+- RED：`.pytest-tmp-runs/20261024T131651Z-fe399366/frontend`，新增用例在时长断言失败（期望 45、实际 30），原四项通过。GREEN：`.pytest-tmp-runs/20261024T131740Z-790d0ea6/frontend`，5/5。
+- 修复只在保存响应写入缓存前再次 `await cancelQueries({ queryKey, exact: true })`，阻止保存期间新启动的读取迟到覆盖；保留保存前取消、串行保存和未保存输入逻辑。复用 QueryClient 的查询取消能力，无新依赖、API 或业务授权变化。
+- 修复后相关工作台、确认卡与目标视图 67 项通过：`.pytest-tmp-runs/20261024T132724Z-08a5a17d/frontend`。新增用例在迟到读取结束后验证正文、已保存修订及确认提交均保持 r2。范围 ESLint、Prettier、双 TypeScript 与构建通过，日志见 `.tmp/02/check-changed-remount-save.log`；本次未重跑前后端全量或原生桌面验收。
 
 ### 基点比较
 
