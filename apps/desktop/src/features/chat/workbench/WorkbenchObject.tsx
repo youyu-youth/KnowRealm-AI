@@ -23,6 +23,7 @@ export function WorkbenchObject({
   onMove,
   index,
   count,
+  hidden = false,
 }: {
   item: WorkbenchItem;
   sessionId: string;
@@ -33,6 +34,7 @@ export function WorkbenchObject({
   onMove: (from: string, to: string | number) => void;
   index: number;
   count: number;
+  hidden?: boolean;
 }) {
   const { t } = useTranslation();
   const element = useRef<HTMLElement>(null);
@@ -40,7 +42,7 @@ export function WorkbenchObject({
   const [over, setOver] = useState(false);
   const key = itemKey(item);
   useEffect(() => {
-    if (!element.current || !handle.current) return;
+    if (hidden || !element.current || !handle.current) return;
     return combine(
       draggable({
         element: element.current,
@@ -61,10 +63,11 @@ export function WorkbenchObject({
         },
       }),
     );
-  }, [key, sessionId, onMove]);
+  }, [key, sessionId, onMove, hidden]);
   const title = itemTitle(item, t);
   return (
     <section
+      hidden={hidden}
       ref={element}
       id={`workbench-${key}`}
       tabIndex={-1}

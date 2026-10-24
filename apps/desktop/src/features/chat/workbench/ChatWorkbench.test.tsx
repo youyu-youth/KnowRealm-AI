@@ -126,3 +126,120 @@ it("分栏键盘调宽和复位可用，新对象到达不改变阅读焦点", a
     screen.queryByRole("region", { name: "新方案" }),
   ).not.toBeInTheDocument();
 });
+
+it("关闭待确认草案后重开保留人工编辑，确认时提交修改后的内容", async () => {
+  const originalItems = ["阅读资料", "整理笔记", "完成自测"].map((content) => ({
+    action_type: "CUSTOM",
+    content,
+    estimated_minutes: 30,
+    scheduled_date: "2026-10-24",
+  }));
+  const proposal = {
+    id: "draft-one",
+    session_id: "chat-draft",
+    proposal_type: "OP_PLAN_CONFIRM",
+    status: "PENDING",
+    payload: {
+      goal_id: "goal-one",
+      phases: [{ title: "基础学习", items: originalItems }],
+    },
+    snapshot: { title: "待确认草案", course_name: "验收课程" },
+    result: null,
+    error_code: null,
+  };
+  const decisions: unknown[] = [];
+  server.use(
+    http.get(`${TEST_SIDECAR_URL}/api/chat-sessions/:id/workbench`, () =>
+      HttpResponse.json({
+        items: [
+          {
+            kind: "proposal",
+            id: proposal.id,
+            title: "待确认草案",
+            status: "PENDING",
+            proposal_type: "OP_PLAN_CONFIRM",
+          } satisfies WorkbenchItem,
+        ],
+        unavailable: false,
+      }),
+    ),
+    http.get(`${TEST_SIDECAR_URL}/api/proposals`, () =>
+      HttpResponse.json([proposal]),
+    ),
+    http.get(`${TEST_SIDECAR_URL}/api/agent/operations`, () =>
+      HttpResponse.json([]),
+    ),
+    http.post(
+      `${TEST_SIDECAR_URL}/api/proposals/${proposal.id}/confirm`,
+      async ({ request }) => {
+        decisions.push(await request.json());
+        return HttpResponse.json({ ...proposal, status: "APPLIED" });
+      },
+    ),
+  );
+  renderWithQuery(
+    <ChatWorkbench sessionId="chat-draft" tools={<p>原有来源</p>}>
+      <p>对话正文</p>
+    </ChatWorkbench>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "打开工作台" }));
+  const directory = await screen.findByRole("navigation", { name: "对象目录" });
+  fireEvent.click(
+    await within(directory).findByRole("button", { name: /待确认草案/ }),
+  );
+  const draft = screen.getByRole("region", { name: "待确认草案" });
+  const dates = await within(draft).findAllByLabelText("排期日期");
+  fireEvent.change(dates[0], { target: { value: "2026-10-27" } });
+  fireEvent.change(
+    within(draft).getAllByRole("spinbutton", { name: "预估时长（分钟）" })[0],
+    { target: { value: "45" } },
+  );
+  fireEvent.click(within(draft).getAllByRole("button", { name: "下移" })[0]);
+  fireEvent.click(
+    within(draft).getAllByRole("button", { name: "删除此项" })[2],
+  );
+  fireEvent.click(screen.getByRole("button", { name: "关闭视图 待确认草案" }));
+  expect(screen.queryByRole("region", { name: "待确认草案" })).toBeNull();
+  expect(decisions).toHaveLength(0);
+  fireEvent.click(
+    within(directory).getByRole("button", { name: /待确认草案/ }),
+  );
+  const restored = screen.getByRole("region", { name: "待确认草案" });
+  const restoredDates = await within(restored).findAllByLabelText("排期日期");
+  expect(restoredDates).toHaveLength(2);
+  expect(restoredDates[1]).toHaveValue("2026-10-27");
+  expect(
+    within(restored).getAllByRole("spinbutton", {
+      name: "预估时长（分钟）",
+    })[1],
+  ).toHaveValue(45);
+  expect(within(restored).queryByText("完成自测")).toBeNull();
+  fireEvent.click(
+    within(restored).getByRole("button", { name: "确认学习计划" }),
+  );
+  await waitFor(() => {
+    expect(decisions).toEqual([
+      {
+        payload: {
+          goal_id: "goal-one",
+          phases: [
+            {
+              title: "基础学习",
+              items: [
+                originalItems[1],
+                {
+                  ...originalItems[0],
+                  scheduled_date: "2026-10-27",
+                  estimated_minutes: 45,
+                },
+              ],
+            },
+          ],
+        },
+      },
+    ]);
+    expect(
+      within(restored).queryByRole("button", { name: "确认学习计划" }),
+    ).toBeNull();
+  });
+});

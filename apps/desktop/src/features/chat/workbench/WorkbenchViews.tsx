@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -25,7 +26,13 @@ export function WorkbenchViews({
   onEmptyFocus: () => void;
 }) {
   const { t } = useTranslation();
-  const opened = layout.keys.map((key) =>
+  // 关闭提案只隐藏，保留本会话未提交的编辑；工作台卸载时释放。
+  const [retainedKeys, setRetainedKeys] = useState<string[]>([]);
+  const viewKeys = [
+    ...layout.keys,
+    ...retainedKeys.filter((key) => !layout.keys.includes(key)),
+  ];
+  const views = viewKeys.map((key) =>
     items.find((item) => itemKey(item) === key),
   );
   return (
@@ -43,14 +50,15 @@ export function WorkbenchViews({
             : undefined,
         }}
       >
-        {opened.map((item, index) =>
+        {views.map((item, index) =>
           item ? (
             <WorkbenchObject
               key={itemKey(item)}
               item={item}
               sessionId={sessionId}
               index={index}
-              count={opened.length}
+              count={layout.keys.length}
+              hidden={!layout.keys.includes(itemKey(item))}
               focused={layout.focused === itemKey(item)}
               collapsed={layout.collapsed.includes(itemKey(item))}
               onMove={move}
@@ -66,6 +74,12 @@ export function WorkbenchViews({
               }}
               onClose={() => {
                 rememberPosition(itemKey(item));
+                if (item.kind === "proposal")
+                  setRetainedKeys((keys) =>
+                    keys.includes(itemKey(item))
+                      ? keys
+                      : [...keys, itemKey(item)],
+                  );
                 const remaining = layout.keys.filter(
                   (key) => key !== itemKey(item),
                 );
@@ -84,7 +98,8 @@ export function WorkbenchViews({
             />
           ) : (
             <div
-              key={layout.keys[index]}
+              key={viewKeys[index]}
+              hidden={!layout.keys.includes(viewKeys[index])}
               role="status"
               className="border-border-subtle rounded-md border p-3"
             >
@@ -95,7 +110,7 @@ export function WorkbenchViews({
                 aria-label={t("chat.workbench.closeUnavailable")}
                 onClick={() =>
                   patch({
-                    keys: layout.keys.filter((_, i) => i !== index),
+                    keys: layout.keys.filter((key) => key !== viewKeys[index]),
                   })
                 }
               >
