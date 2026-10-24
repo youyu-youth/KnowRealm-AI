@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
+import { QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithQuery } from "@/test/test-utils";
 import { ChatOperationProposalCard } from "./ChatOperationProposalCard";
@@ -10,6 +11,7 @@ import { http, HttpResponse } from "msw";
 import { server } from "@/mocks/server";
 import { TEST_SIDECAR_URL } from "@/mocks/handlers";
 import type {
+  DraftApproval,
   PlanDraft,
   PlanDraftContent,
 } from "@/features/workbench/planDraftApi";
@@ -1318,6 +1320,122 @@ describe("ChatOperationProposalCard — 学习计划确认（第三阶段工单 
     expect(moveDown[0]).toBeEnabled();
     expect(moveDown[1]).toBeDisabled();
     expect(screen.getByRole("button", { name: "确认学习计划" })).toBeEnabled();
+  });
+
+  it("旧修订确认失败后就地读取新稿，再次确认使用新修订", async () => {
+    const proposal = proposalFixture({
+      id: "p-p1",
+      proposal_type: "OP_PLAN_CONFIRM",
+      payload: PLAN_PAYLOAD,
+      snapshot: PLAN_SNAPSHOT,
+    });
+    listProposals.mockResolvedValue([proposal]);
+    const approvals: DraftApproval[] = [];
+    server.use(
+      http.post(
+        `${TEST_SIDECAR_URL}/api/proposals/p-p1/confirm`,
+        async ({ request }) => {
+          const approval = (await request.json()) as DraftApproval;
+          approvals.push(approval);
+          if (approval.draft_revision !== 2)
+            return HttpResponse.json(
+              {
+                code: "PLAN_DRAFT_REVISION_CONFLICT",
+                detail: "草稿修订已变化",
+              },
+              { status: 409 },
+            );
+          const draft = savedDrafts.get(proposal.id);
+          if (draft)
+            savedDrafts.set(proposal.id, {
+              ...draft,
+              proposal_status: "APPLIED",
+              approved_revision: 2,
+            });
+          return HttpResponse.json({
+            ...proposal,
+            status: "APPLIED",
+            result: { plan_version: 1, item_count: 2 },
+          });
+        },
+      ),
+    );
+    renderWithQuery(<ChatOperationProposalCard sessionId={SESSION_ID} />);
+    await screen.findByText("已保存，修订 1");
+    const draft = savedDrafts.get(proposal.id);
+    if (!draft) throw new Error("初始编辑稿未读取");
+    const payload = structuredClone(draft.payload);
+    payload.phases[0].items[0].estimated_minutes = 90;
+    savedDrafts.set(proposal.id, { ...draft, revision: 2, payload });
+    fireEvent.click(screen.getByRole("button", { name: "确认学习计划" }));
+    await screen.findByText("已保存，修订 2");
+    expect(screen.getAllByRole("spinbutton")[0]).toHaveValue(90);
+    fireEvent.click(screen.getByRole("button", { name: "确认学习计划" }));
+    await screen.findByText("学习计划已生效（第 1 版，2 项）。");
+    expect(approvals).toEqual([
+      { draft_id: "draft-p-p1", draft_revision: 1 },
+      { draft_id: "draft-p-p1", draft_revision: 2 },
+    ]);
+  });
+
+  it("确认途中切换返回后留下的未保存输入，在失败回查时保留", async () => {
+    const proposal = proposalFixture({
+      id: "p-p1",
+      proposal_type: "OP_PLAN_CONFIRM",
+      payload: PLAN_PAYLOAD,
+      snapshot: PLAN_SNAPSHOT,
+    });
+    listProposals.mockResolvedValue([proposal]);
+    let confirming = false;
+    let reads = 0;
+    let releaseConfirm: (() => void) | undefined;
+    const confirmGate = new Promise<void>((resolve) => {
+      releaseConfirm = resolve;
+    });
+    server.use(
+      http.post(`${TEST_SIDECAR_URL}/api/proposals/p-p1/confirm`, async () => {
+        confirming = true;
+        await confirmGate;
+        return HttpResponse.json(
+          { code: "PLAN_DRAFT_REVISION_CONFLICT", detail: "草稿修订已变化" },
+          { status: 409 },
+        );
+      }),
+      http.put(`${TEST_SIDECAR_URL}/api/proposals/p-p1/plan-draft`, () =>
+        HttpResponse.json({ code: "INTERNAL_ERROR" }, { status: 500 }),
+      ),
+    );
+    const view = <ChatOperationProposalCard sessionId={SESSION_ID} />;
+    const { unmount, queryClient } = renderWithQuery(view);
+    await screen.findByText("已保存，修订 1");
+    fireEvent.click(screen.getByRole("button", { name: "确认学习计划" }));
+    await waitFor(() => expect(confirming).toBe(true));
+    const draft = savedDrafts.get(proposal.id);
+    if (!draft) throw new Error("初始编辑稿未读取");
+    const latest = { ...draft, revision: 2 };
+    savedDrafts.set(proposal.id, latest);
+    server.use(
+      http.get(`${TEST_SIDECAR_URL}/api/proposals/p-p1/plan-draft`, () => {
+        reads += 1;
+        return HttpResponse.json(latest);
+      }),
+    );
+    unmount();
+    render(
+      <QueryClientProvider client={queryClient}>{view}</QueryClientProvider>,
+    );
+    await screen.findByText("已保存，修订 2");
+    fireEvent.change(screen.getAllByRole("spinbutton")[0], {
+      target: { value: "75" },
+    });
+    await screen.findByText("保存失败，编辑已保留");
+    const readsBeforeFailure = reads;
+    releaseConfirm?.();
+    await waitFor(() => expect(reads).toBeGreaterThan(readsBeforeFailure));
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(screen.getAllByRole("spinbutton")[0]).toHaveValue(75);
+    expect(screen.getByText("保存失败，编辑已保留")).toBeVisible();
+    expect(screen.getByRole("button", { name: "确认学习计划" })).toBeDisabled();
   });
 
   it("草案编辑：改日期 / 改时长后确认携带编辑载荷（工单 03）", async () => {

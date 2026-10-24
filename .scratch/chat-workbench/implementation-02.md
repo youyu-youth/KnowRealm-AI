@@ -41,6 +41,13 @@
 - 修复只在保存响应写入缓存前再次 `await cancelQueries({ queryKey, exact: true })`，阻止保存期间新启动的读取迟到覆盖；保留保存前取消、串行保存和未保存输入逻辑。复用 QueryClient 的查询取消能力，无新依赖、API 或业务授权变化。
 - 修复后相关工作台、确认卡与目标视图 67 项通过：`.pytest-tmp-runs/20261024T132724Z-08a5a17d/frontend`。新增用例在迟到读取结束后验证正文、已保存修订及确认提交均保持 r2。范围 ESLint、Prettier、双 TypeScript 与构建通过，日志见 `.tmp/02/check-changed-remount-save.log`；本次未重跑前后端全量或原生桌面验收。
 
+### 旧修订确认失败的就地恢复补修（2026-10-24）
+
+- 已复现：另一窗口将稿件保存为 r2，当前视图确认 r1 后收到 409；提案仍为 PENDING，原失败路径只刷新提案查询，稿件继续显示 r1。新增确认卡组件用例失败于无法读取“已保存，修订 2”，其余 55 项通过：`.pytest-tmp-runs/20261024T133435Z-40af9525/frontend`。
+- 修复仅在现有失败回查中精确失效 `planDraftKey(proposalId)`，让当前挂载稿件重新读取；不清理稿件的未保存输入子键，不改变确认权限或服务端行为。单文件首次 GREEN：`.pytest-tmp-runs/20261024T133519Z-38aa0be4/frontend`，56/56。
+- 新增两项回归：不重开视图即可读到 r2，并由下一次点击明确确认 r2；确认途中切换返回并留下保存失败的本地输入后，迟到的确认失败触发回查仍保留输入、错误状态和禁用确认。真实组件/QueryClient，MSW 控制外部 HTTP，提案查询始终返回 PENDING。
+- 相关确认卡、工作台、稿件与目标视图 69 项通过：`.pytest-tmp-runs/20261024T133727Z-f7ff912f/frontend`；范围 ESLint、Prettier、双 TypeScript 与构建通过：`.tmp/02/check-changed-confirm-conflict-final.log`。本次未重跑全量或原生桌面验收。
+
 ### 基点比较
 
 独立 detached worktree：`E:/workspace/project/my/KnowRealm-AI-baseline-workbench02-45c3292`，提交 `45c3292c754a5d6de922c35026d1787348b2b6b8`；后端通过 `uv sync --frozen --directory backend` 安装独立 `.venv`，无依赖目录链接。与当前测试顺序执行，未放宽超时或过滤全量。

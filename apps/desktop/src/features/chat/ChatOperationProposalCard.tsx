@@ -1997,6 +1997,10 @@ export function ChatOperationProposalCard({
         void queryClient.invalidateQueries({
           queryKey: libraryKeys.sessionProposals(sessionId),
         });
+        void queryClient.invalidateQueries({
+          queryKey: planDraftKey(proposalId),
+          exact: true,
+        });
       })
       .finally(() => setBusyId(null));
   };
