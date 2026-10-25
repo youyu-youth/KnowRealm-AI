@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { TFunction } from "i18next";
 import type { components } from "@knowrealm/api-types";
 import { Input } from "@/components/ui/input";
@@ -30,6 +31,7 @@ export function PlanDraftItemFields({
   onChange: (patch: Partial<DraftItem>) => void;
   t: TFunction;
 }) {
+  const [contentInput, setContentInput] = useState<string | null>(null);
   const options =
     item.action_type === "REVIEW_CONCEPT"
       ? references?.concepts
@@ -42,8 +44,12 @@ export function PlanDraftItemFields({
         disabled={inherited}
         aria-label={t("chat.planDraft.content")}
         maxLength={200}
-        value={item.content}
-        onChange={(event) => onChange({ content: event.target.value })}
+        value={contentInput ?? item.content}
+        onChange={(event) => {
+          setContentInput(event.target.value);
+          onChange({ content: event.target.value });
+        }}
+        onBlur={() => setContentInput(null)}
       />
       <p className="text-label text-ink-faint break-words">
         {t("chat.operationProposal.planFields.reasonLabel") + item.reason}

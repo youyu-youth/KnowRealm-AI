@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { expect, it, vi } from "vitest";
 import { server } from "@/mocks/server";
@@ -152,6 +158,143 @@ it("编辑内容、阶段与明确保留后保存，上限超量只提示而不�
   );
   expect(await screen.findByText("此计划每日上限 45 分钟")).toBeVisible();
 });
+
+it.each([
+  ["计划内容", "Learn ", "Redis", "Learn Redis"],
+  ["计划内容", "Learn\n", "Redis", "Learn\nRedis"],
+  ["阶段名称", "Learn ", "Redis", "Learn Redis"],
+])("%s 的保存回执保留正在输入的 %j", async (name, first, next, expected) => {
+  const { proposal, draft: initial, view } = draftFixture();
+  let draft = initial;
+  server.use(
+    http.get(
+      `${TEST_SIDECAR_URL}/api/proposals/${proposal.id}/plan-draft`,
+      () => HttpResponse.json(draft),
+    ),
+    http.put(
+      `${TEST_SIDECAR_URL}/api/proposals/${proposal.id}/plan-draft`,
+      async ({ request }) => {
+        const body = (await request.json()) as {
+          payload: PlanDraft["payload"];
+        };
+        draft = {
+          ...draft,
+          revision: draft.revision + 1,
+          payload: {
+            ...body.payload,
+            phases: body.payload.phases.map((phase) => ({
+              ...phase,
+              title: phase.title.trim(),
+              items: phase.items.map((item) => ({
+                ...item,
+                content: item.content.trim(),
+              })),
+            })),
+          },
+        };
+        return HttpResponse.json(draft);
+      },
+    ),
+  );
+  renderWithQuery(view);
+  const field = await screen.findByRole<HTMLInputElement | HTMLTextAreaElement>(
+    "textbox",
+    { name },
+  );
+  field.focus();
+  fireEvent.change(field, { target: { value: first } });
+  await screen.findByText("已保存，修订 2");
+  expect(field).toHaveValue(first);
+  fireEvent.change(field, { target: { value: field.value + next } });
+  await screen.findByText("已保存，修订 3");
+  expect(field).toHaveValue(expected);
+  fireEvent.change(field, { target: { value: expected + " " } });
+  await screen.findByText("已保存，修订 4");
+  expect(field).toHaveValue(expected + " ");
+  act(() => field.blur());
+  expect(field).toHaveValue(expected);
+  expect(
+    name === "阶段名称"
+      ? draft.payload.phases[0].title
+      : draft.payload.phases[0].items[0].content,
+  ).toBe(expected);
+});
+
+it.each([8, 16])(
+  "独立中间项时保留原分组，并按实际 %i 阶段上限限制后续结构操作",
+  async (maxPhases) => {
+    const { proposal, draft: initial, view } = draftFixture();
+    proposal.proposal_type =
+      maxPhases === 16 ? "OP_PLAN_REGENERATE" : "OP_PLAN_CONFIRM";
+    const item = initial.payload.phases[0].items[0];
+    initial.payload.phases = Array.from(
+      { length: maxPhases - 1 },
+      (_, phaseIndex) => ({
+        title: phaseIndex < 2 ? "同名阶段" : `阶段 ${phaseIndex + 1}`,
+        items: (phaseIndex === 0 ? ["A", "B", "C"] : [`D${phaseIndex}`]).map(
+          (content) => ({ ...item, content, draft_item_id: `item-${content}` }),
+        ),
+      }),
+    );
+    let draft = initial;
+    const requests: PlanDraft["payload"][] = [];
+    server.use(
+      http.get(
+        `${TEST_SIDECAR_URL}/api/proposals/${proposal.id}/plan-draft`,
+        () => HttpResponse.json(draft),
+      ),
+      http.put(
+        `${TEST_SIDECAR_URL}/api/proposals/${proposal.id}/plan-draft`,
+        async ({ request }) => {
+          const body = (await request.json()) as {
+            payload: PlanDraft["payload"];
+          };
+          requests.push(body.payload);
+          if (body.payload.phases.length > maxPhases)
+            return HttpResponse.json(
+              { code: "PLAN_DRAFT_INVALID" },
+              { status: 422 },
+            );
+          draft = {
+            ...draft,
+            revision: draft.revision + 1,
+            payload: body.payload,
+          };
+          return HttpResponse.json(draft);
+        },
+      ),
+    );
+    renderWithQuery(view);
+    fireEvent.click(
+      (await screen.findAllByRole("button", { name: "独立阶段" }))[1],
+    );
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0].phases).toHaveLength(maxPhases);
+    await screen.findByText("已保存，修订 2");
+    expect(draft.payload.phases[0].items.map((entry) => entry.content)).toEqual(
+      ["A", "C"],
+    );
+    expect(draft.payload.phases[1].items[0]).toMatchObject({
+      content: "B",
+      draft_item_id: "item-B",
+    });
+    expect(draft.payload.phases[2].title).toBe("同名阶段");
+    expect(screen.getByRole("button", { name: "添加阶段" })).toBeDisabled();
+    expect(
+      screen.getAllByRole("button", { name: "独立阶段" })[0],
+    ).toBeDisabled();
+    const down = screen.getAllByRole("button", { name: "下移" });
+    expect(down[1]).toBeDisabled();
+    fireEvent.click(down[1]);
+    fireEvent.click(down[0]);
+    await screen.findByText("已保存，修订 3");
+    expect(requests).toHaveLength(2);
+    expect(draft.payload.phases).toHaveLength(maxPhases);
+    expect(draft.payload.phases[0].items.map((entry) => entry.content)).toEqual(
+      ["C", "A"],
+    );
+  },
+);
 
 it("保存失败保留编辑，切换后可重试，确认只提交实际保存的修订", async () => {
   const { proposal, draft: initial } = draftFixture();

@@ -16,7 +16,8 @@ import { cn } from "@/lib/utils";
 export function PlanDraftItemEditor({
   entry,
   index,
-  count,
+  canMoveUp,
+  canMoveDown,
   canSeparate,
   goalId,
   inherited,
@@ -32,7 +33,8 @@ export function PlanDraftItemEditor({
 }: {
   entry: FlatEntry;
   index: number;
-  count: number;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
   canSeparate: boolean;
   goalId: string;
   inherited: boolean;
@@ -50,6 +52,7 @@ export function PlanDraftItemEditor({
   const element = useRef<HTMLLIElement>(null);
   const handle = useRef<HTMLButtonElement>(null);
   const [over, setOver] = useState(false);
+  const [phaseInput, setPhaseInput] = useState<string | null>(null);
   const id = item.draft_item_id;
   useEffect(() => {
     if (!element.current || !handle.current || !id) return;
@@ -96,8 +99,12 @@ export function PlanDraftItemEditor({
           className="min-w-40 flex-1"
           maxLength={60}
           aria-label={t("chat.planDraft.phase")}
-          value={phaseTitle}
-          onChange={(event) => onPhase(event.target.value)}
+          value={phaseInput ?? phaseTitle}
+          onChange={(event) => {
+            setPhaseInput(event.target.value);
+            onPhase(event.target.value);
+          }}
+          onBlur={() => setPhaseInput(null)}
         />
         <Button
           size="sm"
@@ -111,7 +118,7 @@ export function PlanDraftItemEditor({
           size="icon-xs"
           variant="ghost"
           aria-label={t("chat.operationProposal.planEdit.moveUp")}
-          disabled={index === 0}
+          disabled={!canMoveUp}
           onClick={() => onMove(index - 1)}
         >
           <ArrowUp className="size-3.5" aria-hidden="true" />
@@ -120,7 +127,7 @@ export function PlanDraftItemEditor({
           size="icon-xs"
           variant="ghost"
           aria-label={t("chat.operationProposal.planEdit.moveDown")}
-          disabled={index === count - 1}
+          disabled={!canMoveDown}
           onClick={() => onMove(index + 1)}
         >
           <ArrowDown className="size-3.5" aria-hidden="true" />

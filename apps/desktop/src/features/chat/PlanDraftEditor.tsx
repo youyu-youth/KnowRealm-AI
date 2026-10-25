@@ -38,7 +38,8 @@ export function PlanDraftEditor({
     enabled: Boolean(proposalId),
   });
   const entries = flatten(payload);
-  const emit = (next: FlatEntry[]) => {
+  const buildPhases = (next: FlatEntry[] | null) => {
+    if (!next) return null;
     const phases: PlanDraftContent["phases"] = [];
     let previous: number | undefined;
     for (const { phaseTitle, phaseIndex, item } of next) {
@@ -47,7 +48,11 @@ export function PlanDraftEditor({
       else phases.push({ title: phaseTitle, items: [item] });
       previous = phaseIndex;
     }
-    onChange({ ...payload, phases });
+    return phases.length <= maxPhases ? phases : null;
+  };
+  const emit = (next: FlatEntry[] | null) => {
+    const phases = buildPhases(next);
+    if (phases) onChange({ ...payload, phases });
   };
   const patch = (index: number, changes: Partial<DraftItem>) =>
     emit(
@@ -56,12 +61,29 @@ export function PlanDraftEditor({
       ),
     );
   const move = (from: number, to: number) => {
-    if (to < 0 || to >= entries.length || from === to) return;
+    if (to < 0 || to >= entries.length || from === to) return null;
     const next = [...entries];
     const [entry] = next.splice(from, 1);
-    if (!entry) return;
+    if (!entry) return null;
     next.splice(to, 0, entry);
-    emit(next);
+    return next;
+  };
+  const separate = (index: number) => {
+    const entry = entries[index];
+    if (!entry || (payload.phases[entry.phaseIndex]?.items.length ?? 0) < 2)
+      return null;
+    const next = entries.filter((_, i) => i !== index);
+    const end = next.reduce(
+      (position, value, i) =>
+        value.phaseIndex === entry.phaseIndex ? i + 1 : position,
+      0,
+    );
+    next.splice(end, 0, {
+      ...entry,
+      phaseIndex: payload.phases.length,
+      phaseTitle: t("chat.planDraft.newPhase"),
+    });
+    return next;
   };
   const usage = new Map<string, number>();
   for (const { item } of entries)
@@ -178,11 +200,9 @@ export function PlanDraftEditor({
             }
             entry={entry}
             index={index}
-            count={entries.length}
-            canSeparate={
-              payload.phases.length < maxPhases &&
-              (payload.phases[entry.phaseIndex]?.items.length ?? 0) > 1
-            }
+            canMoveUp={buildPhases(move(index, index - 1)) !== null}
+            canMoveDown={buildPhases(move(index, index + 1)) !== null}
+            canSeparate={buildPhases(separate(index)) !== null}
             goalId={payload.goal_id}
             inherited={inheritedLockedIds.includes(
               entry.item.draft_item_id ?? "",
@@ -194,12 +214,12 @@ export function PlanDraftEditor({
             )}
             references={references.data}
             onChange={(changes) => patch(index, changes)}
-            onMove={(to) => move(index, to)}
+            onMove={(to) => emit(move(index, to))}
             onDrop={(id) => {
               const from = entries.findIndex(
                 ({ item }) => item.draft_item_id === id,
               );
-              if (from >= 0) move(from, index);
+              if (from >= 0) emit(move(from, index));
             }}
             onRemove={() => emit(entries.filter((_, i) => i !== index))}
             onPhase={(title) =>
@@ -211,19 +231,7 @@ export function PlanDraftEditor({
                 ),
               )
             }
-            onNewPhase={() =>
-              emit(
-                entries.map((value, i) =>
-                  i === index
-                    ? {
-                        ...value,
-                        phaseIndex: payload.phases.length,
-                        phaseTitle: t("chat.planDraft.newPhase"),
-                      }
-                    : value,
-                ),
-              )
-            }
+            onNewPhase={() => emit(separate(index))}
             t={t}
           />
         ))}
