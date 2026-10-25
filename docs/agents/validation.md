@@ -121,6 +121,8 @@ python -X utf8 scripts/desktop_browser_smoke.py --frontend-url http://127.0.0.1:
 
 浏览器与 WebView2 驱动器复用 [desktop_acceptance_checks.py](../../scripts/desktop_acceptance_checks.py)，从仓库 `scripts` 目录导入；只读初始化仍使用前述 `desktop_browser_smoke.py`。几何、键盘、人工视觉分别记录，脚本不默认批准人工视觉。
 
+- **配置生效**：修改外观后，先确认保存接口 HTTP 成功，再调用 `inspect_appearance(page, requested, persisted)`；`requested` 必须是实际发送的原始配置，包含且仅包含 `theme`、`light_theme_id`、`dark_theme_id`、`language`、`font_scale`，`persisted` 为保存接口返回的完整偏好。函数拒绝缺失/错误字段及 API 值不一致，最多等待两秒，核对 `html[data-theme]`、互斥 `.light/.dark`、`html.lang`（zh-CN/en-US）及计算根字号（S=15px、M=16px、L=18px）。SYSTEM 场景先显式设置浏览器系统配色，结果记录实际媒体查询。函数只读，不替调用者修改偏好或修正 DOM；通过后才执行该配置下的布局与截图验收。失败截图仍可保存，但不得标作该配置通过。
+- **配置证据**：将返回的 `requested`、`persisted`、`expected`、`observed`、`violations` 和 `status` 写入当前场景结果，并将该状态纳入 `summarize_checks`。外观失败后，其余依赖该配置的必验项保持 NOT_RUN；不能只把成功业务操作汇总为 PASS。只读预检从 GET 偏好建立当前状态期望，并使用同一函数核对页面；它不证明任何未实际请求的主题矩阵。
 - **几何**：将动作区滚动到可见位置后，对每个操作按钮调用 `inspect_geometry(button, card)`。函数等待连续两帧几何稳定（两秒内未稳定记 FAIL），检查上下左右视口边界、所属卡片边界、overflow 裁切祖先的可视内边界及按钮自身文字溢出，允许 1 CSS px 测量误差。每项保留矩形、视口与失败原因；逐个自动滚动按钮、`to_be_visible` 或页面 scrollWidth 不能代替此检查。该断言针对轴对齐矩形，不覆盖遮挡、复杂 clip-path 或排版美观，后者另行验收。
 - **键盘**：调用 `assert_keyboard_order(page, start, retry, accept)`，start 是动作区外已知的可聚焦控件；实际 Tab 到重试、Tab 到接受、Shift+Tab 返回，每步检查焦点。函数以 80 次 Tab 为查找上限，超限报错。之后用 `page.keyboard.press("Enter")` 激活当前焦点，检查业务状态；切换/刷新后重新验证到达路径。`focus()` 仅用于设定起点，`locator.press()` 不能证明 Tab 可达。
 - **视觉**：人工复核当前主题、中英、窄窗与字号组合的截图或实际窗口；确认按钮、文字、焦点标记和主内容可用。几何检查通过不代表视觉通过，未复核保持 `NOT_RUN`。真实系统缩放仍按前述要求单独记录。
