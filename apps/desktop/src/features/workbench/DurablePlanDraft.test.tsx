@@ -19,7 +19,14 @@ vi.mock("@/services/tauri/sidecar", () => ({
 }));
 
 function draftFixture() {
+  server.use(
+    http.get(
+      `${TEST_SIDECAR_URL}/api/proposals/:id/plan-draft/references`,
+      () => HttpResponse.json({ records: [], concepts: [], truncated: false }),
+    ),
+  );
   const content = {
+    clear_daily_limit: false,
     goal_id: "goal-1",
     phases: [
       {
@@ -52,6 +59,7 @@ function draftFixture() {
     decided_at: null,
   };
   const draft: PlanDraft = {
+    inherited_locked_item_ids: [],
     id: "draft-1",
     proposal_id: proposal.id,
     goal_id: content.goal_id,
@@ -74,6 +82,76 @@ function draftFixture() {
   );
   return { proposal, draft, view };
 }
+
+it("编辑内容、阶段与明确保留后保存，上限超量只提示而不丢稿", async () => {
+  const { proposal, draft: initial, view } = draftFixture();
+  let draft = initial;
+  server.use(
+    http.get(
+      `${TEST_SIDECAR_URL}/api/proposals/${proposal.id}/plan-draft`,
+      () => HttpResponse.json(draft),
+    ),
+    http.put(
+      `${TEST_SIDECAR_URL}/api/proposals/${proposal.id}/plan-draft`,
+      async ({ request }) => {
+        const body = (await request.json()) as {
+          payload: PlanDraft["payload"];
+        };
+        draft = {
+          ...draft,
+          payload: body.payload,
+          revision: draft.revision + 1,
+        };
+        return HttpResponse.json(draft);
+      },
+    ),
+  );
+  const { rerender, queryClient } = renderWithQuery(view);
+  fireEvent.change(await screen.findByRole("textbox", { name: "计划内容" }), {
+    target: { value: "重新整理缓存知识" },
+  });
+  await screen.findByText("已保存，修订 2");
+  fireEvent.change(screen.getByRole("textbox", { name: "阶段名称" }), {
+    target: { value: "巩固阶段" },
+  });
+  await screen.findByText("已保存，修订 3");
+  fireEvent.click(screen.getByRole("checkbox", { name: "保留此安排" }));
+  await screen.findByText("已保存，修订 4");
+  fireEvent.change(
+    screen.getByRole("spinbutton", { name: "此计划每日上限（分钟）" }),
+    { target: { value: "20" } },
+  );
+  await screen.findByText("已保存，修订 5");
+  expect(screen.getByText(/超过每日上限 20 分钟/)).toBeVisible();
+  expect(draft.payload.phases[0].title).toBe("巩固阶段");
+  expect(draft.payload.phases[0].items[0]).toMatchObject({
+    content: "重新整理缓存知识",
+    user_locked: true,
+    draft_item_id: "item-A",
+  });
+  expect(draft.payload.daily_limit_minutes).toBe(20);
+  fireEvent.change(
+    screen.getByRole("spinbutton", { name: "此计划每日上限（分钟）" }),
+    { target: { value: "45" } },
+  );
+  await screen.findByText("已保存，修订 6");
+  draft = {
+    ...draft,
+    proposal_status: "APPLIED",
+    approved_revision: draft.revision,
+  };
+  rerender(
+    <QueryClientProvider client={queryClient}>
+      <DurablePlanDraft
+        proposal={{ ...proposal, status: "APPLIED" }}
+        busy={false}
+        onConfirm={vi.fn()}
+        onReject={vi.fn()}
+      />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText("此计划每日上限 45 分钟")).toBeVisible();
+});
 
 it("保存失败保留编辑，切换后可重试，确认只提交实际保存的修订", async () => {
   const { proposal, draft: initial } = draftFixture();
@@ -182,11 +260,16 @@ it("保存期间迟到的旧读取不会覆盖已保存修订", async () => {
     <QueryClientProvider client={queryClient}>{view}</QueryClientProvider>,
   );
   await waitFor(() => expect(reading).toBe(true));
-  fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "45" } });
+  fireEvent.change(
+    screen.getByRole("spinbutton", { name: "预估时长（分钟）" }),
+    { target: { value: "45" } },
+  );
   await screen.findByText("已保存，修订 2");
   release?.();
   await waitFor(() => expect(responded).toBe(true));
-  expect(screen.getByRole("spinbutton")).toHaveValue(45);
+  expect(
+    screen.getByRole("spinbutton", { name: "预估时长（分钟）" }),
+  ).toHaveValue(45);
   expect(screen.getByText("已保存，修订 2")).toBeVisible();
 });
 
@@ -240,9 +323,12 @@ it("保存开始后切换返回，迟到的旧读取不会覆盖保存结果或�
     />
   );
   const { unmount, queryClient } = renderWithQuery(view);
-  fireEvent.change(await screen.findByRole("spinbutton"), {
-    target: { value: "45" },
-  });
+  fireEvent.change(
+    await screen.findByRole("spinbutton", { name: "预估时长（分钟）" }),
+    {
+      target: { value: "45" },
+    },
+  );
   await waitFor(() => expect(saving).toBe(true));
   unmount();
   render(
@@ -254,7 +340,9 @@ it("保存开始后切换返回，迟到的旧读取不会覆盖保存结果或�
   releaseRead?.();
   await waitFor(() => expect(responded).toBe(true));
   await waitFor(() => expect(queryClient.isFetching()).toBe(0));
-  expect(screen.getByRole("spinbutton")).toHaveValue(45);
+  expect(
+    screen.getByRole("spinbutton", { name: "预估时长（分钟）" }),
+  ).toHaveValue(45);
   expect(screen.getByText("已保存，修订 2")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "确认学习计划" }));
   expect(confirm).toHaveBeenCalledWith({
@@ -290,7 +378,9 @@ it("使用已保存版本的读取期间保留后续输入", async () => {
     ),
   );
   renderWithQuery(view);
-  const input = await screen.findByRole("spinbutton");
+  const input = await screen.findByRole("spinbutton", {
+    name: "预估时长（分钟）",
+  });
   fireEvent.change(input, { target: { value: "45" } });
   await screen.findByText("保存失败，编辑已保留");
   hold = true;
@@ -299,7 +389,9 @@ it("使用已保存版本的读取期间保留后续输入", async () => {
   fireEvent.change(input, { target: { value: "60" } });
   release?.();
   await waitFor(() => expect(responded).toBe(true));
-  expect(screen.getByRole("spinbutton")).toHaveValue(60);
+  expect(
+    screen.getByRole("spinbutton", { name: "预估时长（分钟）" }),
+  ).toHaveValue(60);
   expect(screen.getByRole("button", { name: "确认学习计划" })).toBeDisabled();
 });
 
@@ -325,9 +417,12 @@ it("外部窗口批准后重新读取实际批准修订，不把本地未保存�
   const { rerender, queryClient } = renderWithQuery(
     <DurablePlanDraft {...props} />,
   );
-  fireEvent.change(await screen.findByRole("spinbutton"), {
-    target: { value: "45" },
-  });
+  fireEvent.change(
+    await screen.findByRole("spinbutton", { name: "预估时长（分钟）" }),
+    {
+      target: { value: "45" },
+    },
+  );
   await screen.findByText("保存失败，编辑已保留");
   draft = {
     ...original,

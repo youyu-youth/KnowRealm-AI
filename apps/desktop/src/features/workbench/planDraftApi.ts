@@ -13,6 +13,10 @@ export const planDraftKey = (id: string) =>
 const path = (id: string) => `/api/proposals/${id}/plan-draft`;
 
 export const planDraftApi = {
+  references: (id: string, q: string) =>
+    apiFetch<components["schemas"]["PlanDraftReferences"]>(
+      path(id) + "/references?q=" + encodeURIComponent(q),
+    ),
   get: (id: string, revision?: number) =>
     apiFetch<PlanDraft>(
       path(id) + (revision === undefined ? "" : `/revisions/${revision}`),

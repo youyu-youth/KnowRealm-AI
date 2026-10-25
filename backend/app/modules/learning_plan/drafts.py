@@ -4,23 +4,30 @@ import json
 from typing import cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import utcnow
+from app.modules.course_brain.models import Concept
 from app.modules.learning_plan.draft_models import LearningPlanDraft, LearningPlanDraftRevision
 from app.modules.learning_plan.draft_schemas import (
     PlanDraftContent,
     PlanDraftOut,
+    PlanDraftReference,
+    PlanDraftReferences,
     PlanDraftRestore,
     PlanDraftSave,
 )
+from app.modules.learning_plan.generation import shared_record_ids
 from app.modules.learning_plan.models import LearningPlan, LearningPlanItem
+from app.modules.learning_plan.scheduling import local_today, require_daily_limit
+from app.modules.learning_plan.service import GoalService
 from app.modules.library.models import AgentProposal
 from app.modules.library.proposals import ProposalService
 from app.modules.library.schemas import ProposalStatus
+from app.modules.record.models import Record
 from app.shared.errors import CodedHTTPException
 
 
@@ -33,6 +40,52 @@ def draft_conflict() -> CodedHTTPException:
 
 
 class PlanDraftService:
+    @staticmethod
+    async def references(session: AsyncSession, proposal_id: str, q: str) -> PlanDraftReferences:
+        proposal = await ProposalService.get(session, proposal_id)
+        if proposal.proposal_type not in ("OP_PLAN_CONFIRM", "OP_PLAN_REGENERATE"):
+            raise CodedHTTPException(
+                code="PROPOSAL_EDIT_NOT_SUPPORTED", status_code=422, detail="该提案不支持计划编辑稿"
+            )
+        payload = PlanDraftContent.model_validate_json(proposal.payload_json)
+        goal = await GoalService.get(session, str(payload.goal_id))
+        if goal is None:
+            raise CodedHTTPException(
+                code="GOAL_NOT_FOUND", status_code=404, detail="目标不存在或所属课程已删除"
+            )
+        records = list(
+            await session.scalars(
+                select(Record)
+                .where(
+                    Record.deleted_at.is_(None),
+                    or_(
+                        Record.course_id == goal.course_id,
+                        Record.id.in_(shared_record_ids(goal.course_id)),
+                    ),
+                    Record.title.contains(q.strip(), autoescape=True),
+                )
+                .order_by(Record.title, Record.id)
+                .limit(51)
+            )
+        )
+        concepts = list(
+            await session.scalars(
+                select(Concept)
+                .where(
+                    Concept.course_id == goal.course_id,
+                    Concept.status != "ARCHIVED",
+                    Concept.canonical_name.contains(q.strip(), autoescape=True),
+                )
+                .order_by(Concept.canonical_name, Concept.id)
+                .limit(51)
+            )
+        )
+        return PlanDraftReferences(
+            records=[PlanDraftReference(id=r.id, title=r.title) for r in records[:50]],
+            concepts=[PlanDraftReference(id=c.id, title=c.canonical_name) for c in concepts[:50]],
+            truncated=len(records) > 50 or len(concepts) > 50,
+        )
+
     @staticmethod
     async def pending_for_goal(
         session: AsyncSession, goal_id: str, session_id: str
@@ -91,6 +144,13 @@ class PlanDraftService:
                     LearningPlan.plan_version == snapshot.get("active_plan_version"),
                 )
             )
+        if (
+            base_plan_id is not None
+            and payload.daily_limit_minutes is None
+            and not payload.clear_daily_limit
+        ):
+            active = await session.get(LearningPlan, base_plan_id)
+            payload.daily_limit_minutes = active.daily_limit_minutes if active else None
         draft_id = str(uuid4())
         now = utcnow()
         historical_applied = proposal.status == "APPLIED"
@@ -172,6 +232,9 @@ class PlanDraftService:
         revision: int | None = None,
     ) -> PlanDraftOut:
         row = await PlanDraftService.content(session, draft, revision)
+        original = PlanDraftContent.model_validate_json(
+            (await PlanDraftService.content(session, draft, 1)).payload_json
+        )
         return PlanDraftOut(
             id=draft.id,
             proposal_id=proposal.id,
@@ -189,6 +252,12 @@ class PlanDraftService:
             ),
             proposal_status=proposal.status,
             payload=PlanDraftContent.model_validate_json(row.payload_json),
+            inherited_locked_item_ids=[
+                str(item.draft_item_id)
+                for phase in original.phases
+                for item in phase.items
+                if draft.base_plan_id is not None and item.user_locked
+            ],
             saved_at=row.created_at,
         )
 
@@ -199,28 +268,63 @@ class PlanDraftService:
         previous = PlanDraftContent.model_validate_json(
             (await PlanDraftService.content(session, draft)).payload_json
         )
+        if "daily_limit_minutes" not in payload.model_fields_set and not payload.clear_daily_limit:
+            payload.daily_limit_minutes = previous.daily_limit_minutes
         known_ids = {item.draft_item_id for phase in previous.phases for item in phase.items}
-        locked_before = [
-            (phase.title, item)
+        original = PlanDraftContent.model_validate_json(
+            (await PlanDraftService.content(session, draft, 1)).payload_json
+        )
+        inherited = {
+            item.draft_item_id: item
+            for phase in original.phases
+            for item in phase.items
+            if draft.base_plan_id is not None and item.user_locked
+        }
+        for phase in payload.phases:
+            for item in phase.items:
+                if (
+                    item.scheduled_date < local_today()
+                    and inherited.get(item.draft_item_id) != item
+                ):
+                    raise CodedHTTPException(
+                        code="PLAN_DRAFT_INVALID",
+                        status_code=422,
+                        detail="只有按原身份继承的保留项可以沿用过去日期",
+                    )
+        client_ids = {
+            item.client_item_id: item.draft_item_id
             for phase in previous.phases
             for item in phase.items
-            if item.user_locked
-        ]
-        locked_after = [
-            (phase.title, item)
-            for phase in payload.phases
-            for item in phase.items
-            if item.user_locked
-        ]
-        if locked_before != locked_after:
-            raise CodedHTTPException(
-                code="PLAN_DRAFT_INVALID", status_code=422, detail="不能更换保留项的身份或内容"
+            if item.client_item_id is not None
+        }
+        if draft.base_plan_id is not None:
+            original = PlanDraftContent.model_validate_json(
+                (await PlanDraftService.content(session, draft, 1)).payload_json
             )
+            after = {
+                item.draft_item_id: (phase.title, item)
+                for phase in payload.phases
+                for item in phase.items
+            }
+            for phase in original.phases:
+                for item in phase.items:
+                    if item.user_locked and after.get(item.draft_item_id) != (phase.title, item):
+                        raise CodedHTTPException(
+                            code="PLAN_DRAFT_INVALID",
+                            status_code=422,
+                            detail="不能更换原计划保留项的身份或内容，请先在原计划解除保留后重新生成",
+                        )
         seen: set[UUID] = set()
+        seen_client: set[UUID] = set()
         for phase in payload.phases:
             for item in phase.items:
                 if item.draft_item_id is None:
-                    item.draft_item_id = uuid4()
+                    # 首次保存尚未返回时，排队的后续输入仍指向同一新增项。
+                    item.draft_item_id = (
+                        client_ids.get(item.client_item_id)
+                        if item.client_item_id is not None
+                        else None
+                    ) or uuid4()
                 elif item.draft_item_id not in known_ids:
                     raise CodedHTTPException(
                         code="PLAN_DRAFT_INVALID",
@@ -232,6 +336,17 @@ class PlanDraftService:
                         code="PLAN_DRAFT_INVALID", status_code=422, detail="草稿条目身份不能重复"
                     )
                 seen.add(item.draft_item_id)
+                if item.client_item_id is not None:
+                    if item.client_item_id in seen_client or (
+                        item.client_item_id in client_ids
+                        and client_ids[item.client_item_id] != item.draft_item_id
+                    ):
+                        raise CodedHTTPException(
+                            code="PLAN_DRAFT_INVALID",
+                            status_code=422,
+                            detail="新增条目身份重复或不匹配",
+                        )
+                    seen_client.add(item.client_item_id)
         if payload == previous:
             return
         draft.revision += 1
@@ -261,6 +376,14 @@ class PlanDraftService:
             raise draft_conflict()
         payload = PlanDraftContent.model_validate_json(
             (await PlanDraftService.content(session, draft)).payload_json
+        )
+        require_daily_limit(
+            [
+                (item.scheduled_date, item.estimated_minutes)
+                for phase in payload.phases
+                for item in phase.items
+            ],
+            payload.daily_limit_minutes,
         )
         draft.approved_revision = revision
         return payload.business_payload(regenerate=proposal.proposal_type == "OP_PLAN_REGENERATE")

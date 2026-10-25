@@ -106,10 +106,14 @@ class PlanGenerationOutcome:
     materials_used: int = 0
 
 
-def constraints_for(goal: LearningGoal, today: date) -> ScheduleConstraints:
+def constraints_for(
+    goal: LearningGoal, today: date, daily_limit_minutes: int | None = None
+) -> ScheduleConstraints:
     """目标 → 排期约束：期限与每日投入缺省时无界 / 用默认日预算。"""
     deadline = date.fromisoformat(goal.target_date) if goal.target_date is not None else None
     daily = goal.daily_minutes if goal.daily_minutes is not None else DEFAULT_DAILY_MINUTES
+    if daily_limit_minutes is not None:
+        daily = min(daily, daily_limit_minutes)
     return ScheduleConstraints(start_date=today, deadline=deadline, daily_minutes=daily)
 
 
@@ -333,6 +337,7 @@ class PlanGenerationService:
         draft_model: PlanDraftModel | None = None,
         suggestions_model: PlanSuggestionsModel | None = None,
         locked_items: list[LockedDigest] | None = None,
+        daily_limit_minutes: int | None = None,
     ) -> PlanGenerationOutcome:
         """按资料有无分流的生成入口（调用方不持 DB 会话，LLM 调用期间零连接占用）。
 
@@ -353,7 +358,7 @@ class PlanGenerationService:
                 prompt_version=PLAN_PROMPT_VERSION,
             )
             return PlanGenerationOutcome(kind="SUGGESTIONS", suggestions=result.content)
-        constraints = constraints_for(goal, today)
+        constraints = constraints_for(goal, today, daily_limit_minutes)
         result = await call_plan_draft_model(
             session_factory=session_factory,
             plan_draft_model=draft_model or OpenAiCompatiblePlanDraftModel(),
@@ -364,6 +369,7 @@ class PlanGenerationService:
             prompt_version=PLAN_PROMPT_VERSION,
         )
         plan = PlanGenerationService._pack_draft(result.content, goal.id, constraints)
+        plan.daily_limit_minutes = daily_limit_minutes
         total = sum(item.estimated_minutes for phase in plan.phases for item in phase.items)
         return PlanGenerationOutcome(
             kind="DRAFT",

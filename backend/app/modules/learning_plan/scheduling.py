@@ -6,6 +6,7 @@ daily_minutes 相容）——脚本优先、LLM 次之：LLM 只产出阶段 / �
 结构化拒绝。纯函数无 IO，黄金样本手算测试（mastery 先例）。
 """
 
+import json
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
@@ -113,3 +114,26 @@ def capacity_minutes(constraints: ScheduleConstraints) -> int:
         return -1
     days = (constraints.deadline - constraints.start_date).days + 1
     return max(0, days) * constraints.daily_minutes
+
+
+def require_daily_limit(arrangements: list[tuple[date, int]], limit: int | None) -> None:
+    """检查实际日期而非贪心排期结果，包含保留项与锁定项。"""
+    if limit is None:
+        return
+    usage: dict[date, int] = {}
+    for day, minutes in arrangements:
+        usage[day] = usage.get(day, 0) + minutes
+    conflicts = {day.isoformat(): minutes for day, minutes in usage.items() if minutes > limit}
+    if conflicts:
+        from app.shared.errors import CodedHTTPException
+
+        raise CodedHTTPException(
+            code="PLAN_SCHEDULE_INFEASIBLE",
+            status_code=422,
+            detail=(
+                f"超过此计划每日上限 {limit} 分钟："
+                + "；".join(f"{day} 已安排 {minutes} 分钟" for day, minutes in conflicts.items())
+                + "。请调整日期、减少时长或修改上限"
+            ),
+            params={"dailyLimit": str(limit), "conflicts": json.dumps(conflicts)},
+        )

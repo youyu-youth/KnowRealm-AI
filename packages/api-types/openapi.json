@@ -7476,6 +7476,24 @@
       "PlanDraftContent": {
         "additionalProperties": false,
         "properties": {
+          "clear_daily_limit": {
+            "default": false,
+            "title": "Clear Daily Limit",
+            "type": "boolean"
+          },
+          "daily_limit_minutes": {
+            "anyOf": [
+              {
+                "maximum": 1440.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Limit Minutes"
+          },
           "goal_id": {
             "format": "uuid",
             "title": "Goal Id",
@@ -7504,6 +7522,18 @@
           "action_type": {
             "$ref": "#/components/schemas/PlanItemType",
             "description": "动作类型"
+          },
+          "client_item_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Item Id"
           },
           "concept_id": {
             "anyOf": [
@@ -7660,6 +7690,13 @@
             "title": "Id",
             "type": "string"
           },
+          "inherited_locked_item_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Inherited Locked Item Ids",
+            "type": "array"
+          },
           "original_available": {
             "default": true,
             "title": "Original Available",
@@ -7698,6 +7735,53 @@
           "saved_at"
         ],
         "title": "PlanDraftOut",
+        "type": "object"
+      },
+      "PlanDraftReference": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "PlanDraftReference",
+        "type": "object"
+      },
+      "PlanDraftReferences": {
+        "properties": {
+          "concepts": {
+            "items": {
+              "$ref": "#/components/schemas/PlanDraftReference"
+            },
+            "title": "Concepts",
+            "type": "array"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/PlanDraftReference"
+            },
+            "title": "Records",
+            "type": "array"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "records",
+          "concepts",
+          "truncated"
+        ],
+        "title": "PlanDraftReferences",
         "type": "object"
       },
       "PlanDraftRestore": {
@@ -7867,7 +7951,7 @@
       },
       "PlanItemUpdate": {
         "additionalProperties": false,
-        "description": "计划项就地编辑契约（日期 / 时长 / 内容）：至少一项，仅当前生效版本可改。\n\n用户手动编辑过的项由 Service 置 user_locked（重生成原样保留，spec 用户\n故事 15）。",
+        "description": "仅当前生效版本可改；手改不自动锁定，明确保留或解除时传 user_locked。",
         "properties": {
           "content": {
             "anyOf": [
@@ -7922,6 +8006,18 @@
             ],
             "description": "排期日期（按日）",
             "title": "Scheduled Date"
+          },
+          "user_locked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "明确保留或解除保留",
+            "title": "User Locked"
           }
         },
         "title": "PlanItemUpdate",
@@ -7933,6 +8029,17 @@
           "course_id": {
             "title": "Course Id",
             "type": "string"
+          },
+          "daily_limit_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Limit Minutes"
           },
           "effective_from": {
             "format": "date",
@@ -25467,6 +25574,115 @@
           }
         },
         "summary": "Save Plan Draft",
+        "tags": [
+          "proposals"
+        ]
+      }
+    },
+    "/api/proposals/{proposal_id}/plan-draft/references": {
+      "get": {
+        "operationId": "plan_draft_references_api_proposals__proposal_id__plan_draft_references_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDraftReferences"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Plan Draft References",
         "tags": [
           "proposals"
         ]

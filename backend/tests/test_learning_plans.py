@@ -720,7 +720,10 @@ async def test_gather_materials_includes_shared_refs(tmp_path: Path) -> None:
 
 
 @pytest.mark.anyio
-async def test_generate_draft_packs_dates_and_writes_nothing(tmp_path: Path) -> None:
+@pytest.mark.parametrize("daily_limit", [None, 30])
+async def test_generate_draft_packs_dates_and_writes_nothing(
+    tmp_path: Path, daily_limit: int | None
+) -> None:
     """草案语义：日期由排期器铺排；生成全程零 learning_plans 落库。"""
     async with bare_db(tmp_path) as session_factory:
         await seed_course(session_factory)
@@ -741,7 +744,10 @@ async def test_generate_draft_packs_dates_and_writes_nothing(tmp_path: Path) -> 
                 )
             ],
             evidence=[],
-            draft_model=FakeDraftModel(sample_draft((60, 30, 45))),  # type: ignore[arg-type]
+            daily_limit_minutes=daily_limit,
+            draft_model=FakeDraftModel(
+                sample_draft((60, 30, 45) if daily_limit is None else (30, 30, 30))
+            ),  # type: ignore[arg-type]
         )
         assert outcome.kind == "DRAFT"
         assert outcome.plan is not None
@@ -751,7 +757,8 @@ async def test_generate_draft_packs_dates_and_writes_nothing(tmp_path: Path) -> 
             date(2026, 1, 6),
             date(2026, 1, 7),
         ]
-        assert outcome.total_minutes == 135
+        assert outcome.total_minutes == (135 if daily_limit is None else 90)
+        assert outcome.plan.daily_limit_minutes == daily_limit
         assert outcome.materials_used == 1
         # 草案零落库（spec 用户故事 11）。
         assert await plan_row_count(session_factory) == 0

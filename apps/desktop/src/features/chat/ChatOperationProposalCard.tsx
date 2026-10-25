@@ -988,6 +988,10 @@ function planItemFieldDisplay(
   t: TFunction,
 ): string | null {
   if (value === null || value === undefined || value === "") return null;
+  if (key === "user_locked")
+    return t(
+      value ? "chat.planDraft.preserved" : "chat.planDraft.notPreserved",
+    );
   if (key === "estimated_minutes") {
     return t("chat.operationProposal.planFields.minutesValue", {
       count: Number(value),
@@ -1000,6 +1004,7 @@ const PLAN_ITEM_FIELD_LABEL_KEYS: Record<string, string> = {
   scheduled_date: "chat.operationProposal.planItemUpdate.dateField",
   estimated_minutes: "chat.operationProposal.planItemUpdate.minutesField",
   content: "chat.operationProposal.planItemUpdate.contentField",
+  user_locked: "chat.planDraft.preserve",
 };
 
 /** OP_PLAN_ITEM_UPDATE 确认卡预览：目标计划项（快照内容）+ 修改字段

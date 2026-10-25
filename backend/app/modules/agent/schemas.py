@@ -1010,7 +1010,7 @@ class PlanItemUpdateResult(BaseModel):
     goal_id: str
     before: dict[str, Any]
     after: dict[str, Any]
-    user_locked: bool = Field(description="手动编辑后置位（重生成原样保留）")
+    user_locked: bool = Field(description="当前明确保留状态，手动编辑不会自动锁定")
     entry_path: str | None = Field(default=None, description="资料关联修改后的计划项学习入口")
 
 

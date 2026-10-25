@@ -2,7 +2,7 @@
 
 「把这条改到周五 / 这条完成了」→ 模型经 get_plan 固化 item_id → 薄工具提交
 L1 提案（快照同事务固化）→ 确认卡 before/after 预览 → 用户确认 → 应用器经
-PlanItemService 就地改当前版本计划项。编辑置 user_locked（重生成原样保留，
+PlanItemService 就地改当前版本计划项。显式保留置 user_locked（重生成原样保留，
 spec 用户故事 15）；完成 = DONE + completed_at（学习时长统计口径，不产
 learning_event、不动 Concept Mastery，spec 用户故事 17）。
 
@@ -46,7 +46,13 @@ UPDATE_PLAN_ITEM_ACTION = "update_plan_item"
 COMPLETE_PLAN_ITEM_ACTION = "complete_plan_item"
 
 # 项级可修改字段（快照 / 回执 before/after 投影的键集）。
-PLAN_ITEM_UPDATE_FIELDS = ("scheduled_date", "estimated_minutes", "content", "record_id")
+PLAN_ITEM_UPDATE_FIELDS = (
+    "scheduled_date",
+    "estimated_minutes",
+    "content",
+    "record_id",
+    "user_locked",
+)
 
 
 async def load_item_context(
@@ -127,7 +133,7 @@ async def apply_plan_item_update(
     session: AsyncSession, payload: PlanItemUpdatePayload, _execution_id: str
 ) -> PlanItemUpdateResult:
     """OP_PLAN_ITEM_UPDATE 应用器（调用方事务内）：经领域核心就地修改 +
-    user_locked 置位，返回修改字段 before / after 对照。"""
+    显式保留状态，返回修改字段 before / after 对照。"""
     if payload.record_id is not None:
         # 自动档与批量 Run 不能替代资料对象的人工确认。
         proposal = await session.get(AgentProposal, _execution_id)

@@ -14,6 +14,10 @@ export function WorkbenchPlanView({ item }: { item: WorkbenchItem }) {
   return (
     <section aria-label={t("chat.workbench.kind.plan")}>
       <PlanBody
+        dailyBudget={
+          goals.data?.find((goal) => goal.id === item.goal_id)?.daily_minutes ??
+          120
+        }
         courseId={item.course_id ?? ""}
         plan={plan.data}
         isPending={plan.isPending}

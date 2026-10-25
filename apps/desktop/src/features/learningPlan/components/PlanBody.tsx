@@ -32,6 +32,7 @@ export function PlanBody({
   plan,
   editable,
   focusItemId,
+  dailyBudget = 120,
 }: {
   courseId: string;
   isPending: boolean;
@@ -40,6 +41,7 @@ export function PlanBody({
   plan: PlanDetail | undefined;
   editable: boolean;
   focusItemId?: string;
+  dailyBudget?: number;
 }) {
   const { t } = useTranslation();
 
@@ -67,8 +69,38 @@ export function PlanBody({
     );
   }
 
+  const dailyUsage = new Map<string, number>();
+  for (const item of plan.items)
+    dailyUsage.set(
+      item.scheduled_date,
+      (dailyUsage.get(item.scheduled_date) ?? 0) +
+        (item.estimated_minutes ?? 0),
+    );
+  const overBudget = [...dailyUsage].filter(
+    ([, minutes]) => minutes > (plan.daily_limit_minutes ?? dailyBudget),
+  );
   return (
     <div className="px-5 py-5">
+      {overBudget.length ? (
+        <p role="status" className="text-label text-warning-foreground">
+          {t(
+            plan.daily_limit_minutes
+              ? "chat.planDraft.limitExceeded"
+              : "chat.planDraft.budgetExceeded",
+            {
+              limit: plan.daily_limit_minutes ?? dailyBudget,
+              days: overBudget
+                .map(([day, minutes]) => `${day}: ${minutes}`)
+                .join(", "),
+            },
+          )}
+        </p>
+      ) : null}
+      {plan.daily_limit_minutes != null ? (
+        <p className="text-label text-ink-muted">
+          {t("chat.planDraft.activeLimit", { limit: plan.daily_limit_minutes })}
+        </p>
+      ) : null}
       {groupByPhase(plan.items).map(([title, items]) => (
         <section key={title} className="mt-6 first:mt-0" aria-label={title}>
           <h3 className="text-body-dense text-ink-strong font-medium">
@@ -288,6 +320,7 @@ function PlanItemEditRow({
     item.estimated_minutes != null ? String(item.estimated_minutes) : "",
   );
   const [content, setContent] = useState(item.content);
+  const [locked, setLocked] = useState(item.user_locked);
 
   // 仅提交变更字段（PATCH 至少一字段）：无变更时禁用保存，不发会被后端
   // _require_any_field 拒绝的空载荷。
@@ -297,6 +330,7 @@ function PlanItemEditRow({
       ? { estimated_minutes: Number(minutes) }
       : {}),
     ...(content.trim() !== item.content ? { content: content.trim() } : {}),
+    ...(locked !== item.user_locked ? { user_locked: locked } : {}),
   };
   const hasChanges = Object.keys(changes).length > 0;
 
@@ -309,6 +343,10 @@ function PlanItemEditRow({
         onChange={(event) => setContent(event.target.value)}
       />
       <div className="flex flex-wrap items-center gap-2">
+        <label className="text-label flex items-center gap-2">
+          <Checkbox checked={locked} onCheckedChange={setLocked} />
+          {t("chat.planDraft.preserve")}
+        </label>
         <Input
           type="date"
           aria-label={t("learningPlan.edit.dateLabel")}

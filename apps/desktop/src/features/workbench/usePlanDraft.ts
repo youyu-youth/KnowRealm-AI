@@ -74,7 +74,7 @@ export function usePlanDraft(proposalId: string) {
     client.setQueryData<PendingEdit>(editingKey, {
       payload,
       base,
-      error: pending?.error ?? null,
+      error: null,
     });
     save.mutate(payload);
   };

@@ -122,6 +122,9 @@ export function DurablePlanDraft({
       ) : (
         <fieldset disabled={busy || restore.isPending} className="min-w-0">
           <PlanDraftEditor
+            proposalId={proposal.id}
+            maxPhases={regenerate ? 16 : 8}
+            inheritedLockedIds={saved.data.inherited_locked_item_ids}
             payload={payload}
             snapshot={proposal.snapshot}
             onChange={change}

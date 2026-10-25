@@ -31,6 +31,7 @@ export function PlanPhasesPreview({
     (total, item) => total + (fieldNumber(item, "estimated_minutes") ?? 0),
     0,
   );
+  const dailyLimit = fieldNumber(payload, "daily_limit_minutes");
   return (
     <div className="flex w-full flex-col gap-1.5">
       <div className="flex flex-wrap gap-x-3 gap-y-1">
@@ -52,6 +53,11 @@ export function PlanPhasesPreview({
             })
           : t("chat.operationProposal.planConfirm.scheduleEmpty")}
       </p>
+      {dailyLimit !== null ? (
+        <p className="text-label text-muted-foreground">
+          {t("chat.planDraft.activeLimit", { limit: dailyLimit })}
+        </p>
+      ) : null}
       {phases.map((phase, phaseIndex) => (
         <div key={phaseIndex} className="flex flex-col gap-1">
           <p className="text-label text-ink-muted font-medium">

@@ -250,6 +250,7 @@ function GoalWorkspace({
           </Select>
         </div>
         <PlanBody
+          dailyBudget={goal.daily_minutes ?? 120}
           courseId={courseId}
           isPending={plan.isPending}
           isError={plan.isError}

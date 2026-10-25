@@ -279,6 +279,7 @@ class PlanConfirmItem(PlanDraftItem):
     """确认载荷计划项：草案项 + 确定性排期器分配的日期（按日）。"""
 
     scheduled_date: date = Field(description="排期日期（YYYY-MM-DD，由排期器分配）")
+    user_locked: bool = Field(default=False, description="明确保留该项安排，手动编辑不会自动锁定")
 
 
 class PlanConfirmPhase(BaseModel):
@@ -289,6 +290,11 @@ class PlanConfirmPhase(BaseModel):
     title: str = Field(min_length=1, max_length=60, description="阶段标题")
     items: list[PlanConfirmItem] = Field(min_length=1, max_length=15, description="本阶段计划项")
 
+    @field_validator("title")
+    @classmethod
+    def clean_title(cls, value: str) -> str:
+        return clean_plan_text(value, "阶段标题不能为空白")
+
 
 class PlanConfirmCore(BaseModel):
     """确认载荷领域核心（Agent 载荷与排期校验共用）：goal + 带日期的阶段草案。"""
@@ -296,6 +302,12 @@ class PlanConfirmCore(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     goal_id: str = Field(pattern=_UUID_PATTERN, description="目标学习目标 id")
+    daily_limit_minutes: int | None = Field(
+        default=None,
+        ge=1,
+        le=1440,
+        description="仅此计划的明确每日上限；null 表示解除，省略则沿用已有上限",
+    )
     phases: list[PlanConfirmPhase] = Field(min_length=1, max_length=8, description="阶段草案")
 
 
@@ -331,6 +343,7 @@ class PlanOut(BaseModel):
     status: PlanStatus
     effective_from: date
     effective_to: date | None = None
+    daily_limit_minutes: int | None = None
     items: list[PlanItemOut]
 
 
@@ -353,15 +366,12 @@ class PlanVersionOut(BaseModel):
 
 
 class PlanItemUpdate(BaseModel):
-    """计划项就地编辑契约（日期 / 时长 / 内容）：至少一项，仅当前生效版本可改。
-
-    用户手动编辑过的项由 Service 置 user_locked（重生成原样保留，spec 用户
-    故事 15）。
-    """
+    """仅当前生效版本可改；手改不自动锁定，明确保留或解除时传 user_locked。"""
 
     model_config = ConfigDict(extra="forbid")
 
     scheduled_date: date | None = Field(default=None, description="排期日期（按日）")
+    user_locked: bool | None = Field(default=None, description="明确保留或解除保留")
     record_id: str | None = Field(
         default=None, pattern=_UUID_PATTERN, description="人工确认的资料关联，仅学习资料项可修改"
     )
@@ -417,10 +427,22 @@ class PlanRegenerateCore(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    clear_daily_limit: bool = Field(
+        default=False, description="仅用户明确解除上限时为 true；省略上限默认继承"
+    )
     goal_id: str = Field(pattern=_UUID_PATTERN, description="目标学习目标 id")
+    daily_limit_minutes: int | None = Field(
+        default=None, ge=1, le=1440, description="此版本的明确每日上限"
+    )
     # 上限 = 草案阶段（PlanConfirmCore ≤8）+ 锁定保留组（原计划阶段 ≤8）的
     # 拼接上限：两份各自合法的数据直接相加，单侧上限会误杀合法多阶段锁定
     # 计划的重生成（锁定项可分布在原计划每个阶段）。
     phases: list[PlanRegeneratePhase] = Field(
         min_length=1, max_length=16, description="阶段（锁定保留组在前 + 新草案阶段在后）"
     )
+
+    @model_validator(mode="after")
+    def validate_daily_limit(self) -> "PlanRegenerateCore":
+        if self.clear_daily_limit and self.daily_limit_minutes is not None:
+            raise ValueError("不能同时设置和解除每日上限")
+        return self

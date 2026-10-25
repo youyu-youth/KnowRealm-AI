@@ -200,6 +200,10 @@ beforeEach(() => {
   savedDrafts.clear();
   server.use(
     http.get(
+      `${TEST_SIDECAR_URL}/api/proposals/:id/plan-draft/references`,
+      () => HttpResponse.json({ records: [], concepts: [], truncated: false }),
+    ),
+    http.get(
       `${TEST_SIDECAR_URL}/api/proposals/:id/plan-draft`,
       async ({ params }) => {
         const id = String(params.id);
@@ -217,6 +221,11 @@ beforeEach(() => {
             }),
           );
           draft = {
+            inherited_locked_item_ids: payload.phases.flatMap((phase) =>
+              phase.items
+                .filter((item) => item.user_locked)
+                .map((item) => item.draft_item_id ?? ""),
+            ),
             id: `draft-${id}`,
             proposal_id: id,
             goal_id: payload.goal_id,
@@ -1301,9 +1310,9 @@ describe("ChatOperationProposalCard — 学习计划确认（第三阶段工单 
     expect(
       screen.getByText("共 2 项，约 90 分钟，排期 2026-01-05 ~ 2026-01-06"),
     ).toBeVisible();
-    expect(screen.getByText("第一阶段")).toBeVisible();
-    expect(screen.getByText("精读第 1 讲")).toBeVisible();
-    expect(screen.getByText("整理笔记")).toBeVisible();
+    expect(screen.getAllByDisplayValue("第一阶段")[0]).toBeVisible();
+    expect(screen.getByDisplayValue("精读第 1 讲")).toBeVisible();
+    expect(screen.getByDisplayValue("整理笔记")).toBeVisible();
     expect(screen.getByText("学资料")).toBeVisible();
     expect(screen.getByText("自由任务")).toBeVisible();
     // spec 用户故事 10：逐项生成理由在确认位置可见。
@@ -1370,7 +1379,9 @@ describe("ChatOperationProposalCard — 学习计划确认（第三阶段工单 
     savedDrafts.set(proposal.id, { ...draft, revision: 2, payload });
     fireEvent.click(screen.getByRole("button", { name: "确认学习计划" }));
     await screen.findByText("已保存，修订 2");
-    expect(screen.getAllByRole("spinbutton")[0]).toHaveValue(90);
+    expect(
+      screen.getAllByRole("spinbutton", { name: "预估时长（分钟）" })[0],
+    ).toHaveValue(90);
     fireEvent.click(screen.getByRole("button", { name: "确认学习计划" }));
     await screen.findByText("学习计划已生效（第 1 版，2 项）。");
     expect(approvals).toEqual([
@@ -1426,15 +1437,20 @@ describe("ChatOperationProposalCard — 学习计划确认（第三阶段工单 
       <QueryClientProvider client={queryClient}>{view}</QueryClientProvider>,
     );
     await screen.findByText("已保存，修订 2");
-    fireEvent.change(screen.getAllByRole("spinbutton")[0], {
-      target: { value: "75" },
-    });
+    fireEvent.change(
+      screen.getAllByRole("spinbutton", { name: "预估时长（分钟）" })[0],
+      {
+        target: { value: "75" },
+      },
+    );
     await screen.findByText("保存失败，编辑已保留");
     const readsBeforeFailure = reads;
     releaseConfirm?.();
     await waitFor(() => expect(reads).toBeGreaterThan(readsBeforeFailure));
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
-    expect(screen.getAllByRole("spinbutton")[0]).toHaveValue(75);
+    expect(
+      screen.getAllByRole("spinbutton", { name: "预估时长（分钟）" })[0],
+    ).toHaveValue(75);
     expect(screen.getByText("保存失败，编辑已保留")).toBeVisible();
     expect(screen.getByRole("button", { name: "确认学习计划" })).toBeDisabled();
   });
@@ -1525,7 +1541,7 @@ describe("ChatOperationProposalCard — 学习计划确认（第三阶段工单 
       render(
         <QueryClientProvider client={queryClient}>{view}</QueryClientProvider>,
       );
-      expect(await screen.findByText("整理笔记")).toBeVisible();
+      expect(await screen.findByDisplayValue("整理笔记")).toBeVisible();
       expect(screen.queryByText("精读第 1 讲")).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: acceptLabel }));
       await waitFor(() => {
@@ -1597,9 +1613,7 @@ describe("ChatOperationProposalCard — 学习计划确认（第三阶段工单 
     expect(screen.getByText("60 分钟")).toHaveClass("line-through");
     expect(screen.getByText("90 分钟")).toBeVisible();
     expect(
-      screen.getByText(
-        "修改确认后立即生效，该项标记为用户锁定（重新生成计划时原样保留）。",
-      ),
+      screen.getByText("修改确认后立即生效，保留状态按明确选择执行。"),
     ).toBeVisible();
   });
 
@@ -1671,7 +1685,7 @@ describe("ChatOperationProposalCard — 学习计划确认（第三阶段工单 
       }),
     ]);
     renderWithQuery(<ChatOperationProposalCard sessionId={SESSION_ID} />);
-    expect(await screen.findByText("精读第 1 讲")).toBeVisible();
+    expect(await screen.findByDisplayValue("精读第 1 讲")).toBeVisible();
     expect(
       screen.getAllByRole("spinbutton", { name: "预估时长（分钟）" })[0],
     ).toBeVisible();
@@ -1681,10 +1695,17 @@ describe("ChatOperationProposalCard — 学习计划确认（第三阶段工单 
     expect(
       screen.getAllByRole("button", { name: "删除此项" })[0],
     ).toBeDisabled();
-    expect(screen.getAllByText("保留")).toHaveLength(15);
-    fireEvent.change(screen.getAllByRole("spinbutton")[15], {
-      target: { value: "25" },
-    });
+    expect(
+      screen
+        .getAllByRole("checkbox", { name: "保留此安排" })
+        .filter((box) => box.getAttribute("aria-checked") === "true"),
+    ).toHaveLength(15);
+    fireEvent.change(
+      screen.getAllByRole("spinbutton", { name: "预估时长（分钟）" })[15],
+      {
+        target: { value: "25" },
+      },
+    );
     await waitFor(() =>
       expect(screen.getByText("已保存，修订 2")).toBeVisible(),
     );
@@ -1789,7 +1810,7 @@ describe("ChatOperationProposalCard — 学习计划确认（第三阶段工单 
     ]);
     renderWithQuery(<ChatOperationProposalCard sessionId={SESSION_ID} />);
     // 超过旧截断上限（60 字）的内容全文可见（含尾部文字、无省略号截断）。
-    expect(await screen.findByText(longContent)).toBeVisible();
+    expect(await screen.findByDisplayValue(longContent)).toBeVisible();
     expect(
       screen.getByText("理由：先建立整体框架再深入细节，避免一开始陷入局部。"),
     ).toBeVisible();

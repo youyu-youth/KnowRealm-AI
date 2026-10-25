@@ -1,0 +1,147 @@
+import { useEffect, useRef, useState } from "react";
+import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
+import {
+  draggable,
+  dropTargetForElements,
+} from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
+import { ArrowUp, ArrowDown, GripVertical, Trash2 } from "lucide-react";
+import type { TFunction } from "i18next";
+import type { components } from "@knowrealm/api-types";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import type { DraftItem, FlatEntry } from "@/features/chat/planDraftItems";
+import { PlanDraftItemFields } from "@/features/workbench/PlanDraftItemFields";
+import { cn } from "@/lib/utils";
+
+export function PlanDraftItemEditor({
+  entry,
+  index,
+  count,
+  canSeparate,
+  goalId,
+  inherited,
+  phaseLocked,
+  references,
+  onChange,
+  onMove,
+  onDrop,
+  onRemove,
+  onPhase,
+  onNewPhase,
+  t,
+}: {
+  entry: FlatEntry;
+  index: number;
+  count: number;
+  canSeparate: boolean;
+  goalId: string;
+  inherited: boolean;
+  phaseLocked: boolean;
+  references?: components["schemas"]["PlanDraftReferences"];
+  onChange: (patch: Partial<DraftItem>) => void;
+  onMove: (index: number) => void;
+  onDrop: (id: string) => void;
+  onRemove: () => void;
+  onPhase: (title: string) => void;
+  onNewPhase: () => void;
+  t: TFunction;
+}) {
+  const { item, phaseTitle } = entry;
+  const element = useRef<HTMLLIElement>(null);
+  const handle = useRef<HTMLButtonElement>(null);
+  const [over, setOver] = useState(false);
+  const id = item.draft_item_id;
+  useEffect(() => {
+    if (!element.current || !handle.current || !id) return;
+    return combine(
+      draggable({
+        element: element.current,
+        dragHandle: handle.current,
+        getInitialData: () => ({ type: "plan-draft-item", goalId, id }),
+      }),
+      dropTargetForElements({
+        element: element.current,
+        canDrop: ({ source }) =>
+          source.data.type === "plan-draft-item" &&
+          source.data.goalId === goalId &&
+          source.data.id !== id,
+        onDragEnter: () => setOver(true),
+        onDragLeave: () => setOver(false),
+        onDrop: ({ source }) => {
+          setOver(false);
+          if (typeof source.data.id === "string") onDrop(source.data.id);
+        },
+      }),
+    );
+  }, [id, goalId, onDrop]);
+  return (
+    <li
+      ref={element}
+      className={cn(
+        "border-border-subtle flex min-w-0 flex-col gap-2 rounded-md border p-3",
+        over && "ring-ring ring-2",
+      )}
+    >
+      <div className="flex flex-wrap items-center gap-1">
+        <Button
+          ref={handle}
+          size="icon-xs"
+          variant="ghost"
+          aria-label={t("chat.planDraft.dragItem")}
+        >
+          <GripVertical className="size-3.5" aria-hidden="true" />
+        </Button>
+        <Input
+          disabled={phaseLocked}
+          className="min-w-40 flex-1"
+          maxLength={60}
+          aria-label={t("chat.planDraft.phase")}
+          value={phaseTitle}
+          onChange={(event) => onPhase(event.target.value)}
+        />
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={inherited || !canSeparate}
+          onClick={onNewPhase}
+        >
+          {t("chat.planDraft.separatePhase")}
+        </Button>
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          aria-label={t("chat.operationProposal.planEdit.moveUp")}
+          disabled={index === 0}
+          onClick={() => onMove(index - 1)}
+        >
+          <ArrowUp className="size-3.5" aria-hidden="true" />
+        </Button>
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          aria-label={t("chat.operationProposal.planEdit.moveDown")}
+          disabled={index === count - 1}
+          onClick={() => onMove(index + 1)}
+        >
+          <ArrowDown className="size-3.5" aria-hidden="true" />
+        </Button>
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          aria-label={t("chat.operationProposal.planEdit.remove")}
+          disabled={inherited}
+          onClick={onRemove}
+        >
+          <Trash2 className="size-3.5" aria-hidden="true" />
+        </Button>
+      </div>
+      <PlanDraftItemFields
+        item={item}
+        inherited={inherited}
+        references={references}
+        onChange={onChange}
+        t={t}
+      />
+    </li>
+  );
+}

@@ -8,7 +8,12 @@ from fastapi import APIRouter, Depends, File, Form, Path, Query, Request, Respon
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.capture.ingest import LibraryIngestService
-from app.modules.learning_plan.draft_schemas import PlanDraftOut, PlanDraftRestore, PlanDraftSave
+from app.modules.learning_plan.draft_schemas import (
+    PlanDraftOut,
+    PlanDraftReferences,
+    PlanDraftRestore,
+    PlanDraftSave,
+)
 from app.modules.learning_plan.drafts import PlanDraftService
 from app.modules.library import organize as library_organize  # noqa: F401 —— 导入即注册应用器
 from app.modules.library.lifecycle import LibraryLifecycleService
@@ -345,6 +350,13 @@ async def get_plan_draft_revision(
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> PlanDraftOut:
     return await PlanDraftService.read(session, str(proposal_id), revision)
+
+
+@proposals_router.get("/{proposal_id}/plan-draft/references", response_model=PlanDraftReferences)
+async def plan_draft_references(
+    proposal_id: UUID, session: Annotated[AsyncSession, Depends(get_db)], q: str = ""
+) -> PlanDraftReferences:
+    return await PlanDraftService.references(session, str(proposal_id), q)
 
 
 @proposals_router.put("/{proposal_id}/plan-draft", response_model=PlanDraftOut)

@@ -1,7 +1,7 @@
 """修改计划项薄工具（通用 Agent 第三阶段工单 03）：update_plan_item 的工具壳。
 
 就地修改当前生效版本的计划项（日期 / 时长 / 内容）；确认卡展示 before/after
-预览；确认后即时生效并置 user_locked（重生成原样保留）。
+预览；确认后即时生效，仅明确要求保留时置 user_locked。
 """
 
 import json
@@ -32,8 +32,8 @@ async def update_plan_item(**kwargs: Any) -> str:
     内容（content），或学习资料项的资料关联（record_id，先 get_plan_study 查询
     可见候选）。资料关联必须经人工确认卡，不能按相似标题静默绑定，不能代读或
     声称已读完。只有当前生效版本、进行中目标且未跳过的资料项可变更；确认前复述
-    改动；用户确认后修改立即生效，且该项会被标记为用户锁定——重新生成计划
-    时原样保留不被 AI 重排。
+    改动；确认后修改立即生效，手改不自动锁定。明确要求保留或解除时传
+    user_locked=true/false，已有保留状态默认沿用。每日硬上限继续检查。
     """
     runtime = current_agent_runtime()
     if runtime is None:

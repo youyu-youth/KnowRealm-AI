@@ -11,7 +11,7 @@ from datetime import UTC, date, datetime
 from typing import cast
 from uuid import uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import utcnow
@@ -19,6 +19,7 @@ from app.modules.course.models import Course
 from app.modules.course.service import CourseService
 from app.modules.learning_plan.audit import record_manual_audit
 from app.modules.learning_plan.models import LearningGoal, LearningPlan, LearningPlanItem
+from app.modules.learning_plan.scheduling import local_today, require_daily_limit
 from app.modules.learning_plan.schemas import (
     GoalCreateCore,
     GoalStatus,
@@ -286,7 +287,16 @@ class PlanService:
         项 reason 经 reason_json 持久化；priority 按阶段顺序全局递增。
         """
         await PlanService.require_no_active(session, goal.id)
+        require_daily_limit(
+            [
+                (item.scheduled_date, item.estimated_minutes)
+                for phase in payload.phases
+                for item in phase.items
+            ],
+            payload.daily_limit_minutes,
+        )
         plan = await PlanService._next_version(session, goal.id, utcnow())
+        plan.daily_limit_minutes = payload.daily_limit_minutes
         await session.flush()
         now = utcnow()
         priority = 0
@@ -298,7 +308,7 @@ class PlanService:
                     phase_title=phase.title,
                     priority=priority,
                     item=item,
-                    user_locked=False,
+                    user_locked=item.user_locked,
                     now=now,
                     item_id=item_ids[priority] if item_ids is not None else None,
                 )
@@ -319,6 +329,21 @@ class PlanService:
         只读保留）→ 新版本落库；user_locked 项原样带入（安排字段照载荷、
         状态归 PENDING——旧版本已完成 / 跳过的事实不结转到新执行周期）。"""
         old = await PlanService.get_active_for_goal(session, goal.id)
+        limit = (
+            payload.daily_limit_minutes
+            if payload.daily_limit_minutes is not None or payload.clear_daily_limit
+            else old.daily_limit_minutes
+            if old
+            else None
+        )
+        require_daily_limit(
+            [
+                (item.scheduled_date, item.estimated_minutes)
+                for phase in payload.phases
+                for item in phase.items
+            ],
+            limit,
+        )
         now = utcnow()
         today = now.astimezone(UTC).date().isoformat()
         if old is not None:
@@ -327,6 +352,7 @@ class PlanService:
             old.updated_at = now
             await session.flush()
         plan = await PlanService._next_version(session, goal.id, now)
+        plan.daily_limit_minutes = limit
         await session.flush()
         priority = 0
         for phase in payload.phases:
@@ -420,6 +446,7 @@ class PlanService:
                 date.fromisoformat(plan.effective_to) if plan.effective_to is not None else None
             ),
             items=[item_out(item) for item in items],
+            daily_limit_minutes=plan.daily_limit_minutes,
         )
 
     @staticmethod
@@ -441,7 +468,7 @@ class PlanService:
 
 class PlanItemService:
     """计划项级 Service（工单 03）：就地编辑、完成与跳过——仅当前生效版本
-    （历史版本只读），用户手动编辑过的项置 user_locked（重生成原样保留）。
+    （历史版本只读），明确保留才设置 user_locked。
     完成不产 learning_event、不动 Concept Mastery（spec「完成语义边界」）。
     """
 
@@ -469,28 +496,55 @@ class PlanItemService:
     @staticmethod
     async def _require_item_plan_active(session: AsyncSession, item: LearningPlanItem) -> None:
         """项级核心共用的版本前置（goal.update 先例：核心自执法，调用方免查）。"""
+        # 按计划取得写锁后重读，累计容量和完成事实不能被并发旧快照覆盖。
+        await session.execute(
+            update(LearningPlan)
+            .where(LearningPlan.id == item.plan_id)
+            .values(updated_at=LearningPlan.updated_at)
+        )
+        await session.refresh(item)
         plan = await session.get(LearningPlan, item.plan_id)
-        assert plan is not None  # FK 保证行存在
+        assert plan is not None
+        await session.refresh(plan)
         PlanItemService.require_active_plan(plan)
-        if item.action_type == "STUDY_RECORD":
-            goal = await session.get(LearningGoal, plan.goal_id)
-            if goal is None or goal.status != "ACTIVE":
-                raise CodedHTTPException(
-                    code="PLAN_STUDY_UNAVAILABLE",
-                    status_code=409,
-                    detail="目标已完结，仅可查看既有学习结果",
-                )
+        goal = await session.get(LearningGoal, plan.goal_id)
+        if goal is not None:
+            await session.refresh(goal)
+        if goal is None or goal.status != "ACTIVE":
+            raise CodedHTTPException(
+                code="PLAN_STUDY_UNAVAILABLE"
+                if item.action_type == "STUDY_RECORD"
+                else "GOAL_NOT_ACTIVE",
+                status_code=409,
+                detail="目标已完结，仅可查看既有学习结果",
+            )
 
     @staticmethod
     async def update_core(
         session: AsyncSession, item: LearningPlanItem, payload: PlanItemUpdate
     ) -> LearningPlanItem:
-        """就地编辑事务内核心（日期 / 时长 / 内容）：用户手动编辑即置
-        user_locked（spec 用户故事 15，重生成原样保留不被 AI 重排）。
+        """就地编辑事务内核心；仅显式 user_locked 修改保留状态。
 
         显式 null 字段忽略（三个字段均非空语义，直调 API 的 null 载荷不落
         NOT NULL 列炸 500；Agent 路径工具面已滤 None，同口径兜底）。"""
         await PlanItemService._require_item_plan_active(session, item)
+        if item.status == PlanItemStatus.DONE.value:
+            raise CodedHTTPException(
+                code="PLAN_DRAFT_INVALID", status_code=409, detail="已完成计划项只读"
+            )
+        plan = await session.get(LearningPlan, item.plan_id)
+        assert plan is not None
+        await session.refresh(plan)
+        goal = await session.get(LearningGoal, plan.goal_id)
+        assert goal is not None
+        if payload.scheduled_date is not None:
+            if payload.scheduled_date < local_today() or (
+                goal.target_date is not None
+                and payload.scheduled_date.isoformat() > goal.target_date
+            ):
+                raise CodedHTTPException(
+                    code="PLAN_DRAFT_INVALID", status_code=422, detail="日期应在今天与目标期限之间"
+                )
         changes = {
             key: value
             for key, value in payload.model_dump(exclude_unset=True, mode="json").items()
@@ -509,7 +563,14 @@ class PlanItemService:
                     item.study_tab = "summary"
             for field, value in changes.items():
                 setattr(item, field, value)
-            item.user_locked = True
+            require_daily_limit(
+                [
+                    (date.fromisoformat(other.scheduled_date), other.estimated_minutes or 0)
+                    for other in await PlanService.list_items(session, plan.id)
+                ],
+                plan.daily_limit_minutes,
+            )
+            plan.updated_at = utcnow()
             item.updated_at = utcnow()
         await session.flush()
         return item
@@ -576,7 +637,7 @@ class PlanItemService:
         item_id: str,
         payload: PlanItemUpdate,
     ) -> PlanItemOut:
-        """HTTP 页面入口：就地编辑（即时生效 + user_locked + USER_MANUAL 审计）。"""
+        """HTTP 页面入口：就地编辑（即时生效 + 显式保留状态 + USER_MANUAL 审计）。"""
         changes = {
             key: value
             for key, value in payload.model_dump(exclude_unset=True, mode="json").items()
@@ -661,6 +722,10 @@ class PlanItemService:
     async def skip_core(session: AsyncSession, item: LearningPlanItem) -> LearningPlanItem:
         """跳过事务内核心：SKIPPED，清完成时间戳（跳过不进学习时长统计）。"""
         await PlanItemService._require_item_plan_active(session, item)
+        if item.status == PlanItemStatus.DONE.value:
+            raise CodedHTTPException(
+                code="PLAN_DRAFT_INVALID", status_code=409, detail="已完成计划项只读"
+            )
         item.status = PlanItemStatus.SKIPPED.value
         item.completed_at = None
         item.updated_at = utcnow()

@@ -1873,6 +1873,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/proposals/{proposal_id}/plan-draft/references": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Plan Draft References */
+        get: operations["plan_draft_references_api_proposals__proposal_id__plan_draft_references_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/proposals/{proposal_id}/plan-draft/restore": {
         parameters: {
             query?: never;
@@ -6061,6 +6078,13 @@ export interface components {
         /** PlanDraftContent */
         PlanDraftContent: {
             /**
+             * Clear Daily Limit
+             * @default false
+             */
+            clear_daily_limit: boolean;
+            /** Daily Limit Minutes */
+            daily_limit_minutes?: number | null;
+            /**
              * Goal Id
              * Format: uuid
              */
@@ -6072,6 +6096,8 @@ export interface components {
         PlanDraftEditItem: {
             /** @description 动作类型 */
             action_type: components["schemas"]["PlanItemType"];
+            /** Client Item Id */
+            client_item_id?: string | null;
             /**
              * Concept Id
              * @description 复习概念 id（仅 REVIEW_CONCEPT）
@@ -6131,6 +6157,8 @@ export interface components {
             goal_id: string;
             /** Id */
             id: string;
+            /** Inherited Locked Item Ids */
+            inherited_locked_item_ids?: string[];
             /**
              * Original Available
              * @default true
@@ -6145,6 +6173,22 @@ export interface components {
             revision: number;
             /** Saved At */
             saved_at: string;
+        };
+        /** PlanDraftReference */
+        PlanDraftReference: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+        };
+        /** PlanDraftReferences */
+        PlanDraftReferences: {
+            /** Concepts */
+            concepts: components["schemas"]["PlanDraftReference"][];
+            /** Records */
+            records: components["schemas"]["PlanDraftReference"][];
+            /** Truncated */
+            truncated: boolean;
         };
         /** PlanDraftRestore */
         PlanDraftRestore: {
@@ -6212,10 +6256,7 @@ export interface components {
         PlanItemType: "STUDY_RECORD" | "PRACTICE_QUIZ" | "REVIEW_CONCEPT" | "CUSTOM";
         /**
          * PlanItemUpdate
-         * @description 计划项就地编辑契约（日期 / 时长 / 内容）：至少一项，仅当前生效版本可改。
-         *
-         *     用户手动编辑过的项由 Service 置 user_locked（重生成原样保留，spec 用户
-         *     故事 15）。
+         * @description 仅当前生效版本可改；手改不自动锁定，明确保留或解除时传 user_locked。
          */
         PlanItemUpdate: {
             /**
@@ -6238,6 +6279,11 @@ export interface components {
              * @description 排期日期（按日）
              */
             scheduled_date?: string | null;
+            /**
+             * User Locked
+             * @description 明确保留或解除保留
+             */
+            user_locked?: boolean | null;
         };
         /**
          * PlanOut
@@ -6246,6 +6292,8 @@ export interface components {
         PlanOut: {
             /** Course Id */
             course_id: string;
+            /** Daily Limit Minutes */
+            daily_limit_minutes?: number | null;
             /**
              * Effective From
              * Format: date
@@ -15983,6 +16031,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlanDraftOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    plan_draft_references_api_proposals__proposal_id__plan_draft_references_get: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDraftReferences"];
                 };
             };
             /** @description Forbidden */

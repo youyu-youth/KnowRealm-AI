@@ -9,9 +9,11 @@
 """
 
 import json
+from typing import Annotated
 
 from langchain_core.tools import tool
 from loguru import logger
+from pydantic import Field
 from sqlalchemy import select
 
 from app.modules.agent.budget.service import budgeted, mark_output
@@ -48,7 +50,9 @@ def _budget_rejection() -> str:
 
 @tool
 @budgeted(_budget_rejection)
-async def generate_learning_plan(goal_id: str) -> str:
+async def generate_learning_plan(
+    goal_id: str, daily_limit_minutes: Annotated[int | None, Field(ge=1, le=1440)] = None
+) -> str:
     """为目标生成学习计划草案（尚未采纳）：用户说「帮我生成学习计划 / 制定四周计划」时使用。
 
     必须传 goal_id（先用 list_goals 确认，目标要先存在）。基于课程已有资料
@@ -59,12 +63,17 @@ async def generate_learning_plan(goal_id: str) -> str:
     提交确认卡。**草案 JSON 只进 confirm_plan 的工具参数，严禁把 JSON 或
     代码块原文输出到回复正文**——正文里用户只需要可读的中文复述；用户想
     调整就按新要求重新生成。
+
+    用户明确说“每天最多/不得超过”时传 daily_limit_minutes；它仅约束本计划，
+    不代表所有计划的总上限。普通每日投入仍是建议预算。
     """
     runtime = current_agent_runtime()
     identity = current_tool_call_identity()
     if runtime is None or runtime.turn_id is None or identity is None:
-        return await _generate_learning_plan(goal_id)
-    args = {"goal_id": goal_id}
+        return await _generate_learning_plan(goal_id, daily_limit_minutes)
+    args: dict[str, object] = {"goal_id": goal_id}
+    if daily_limit_minutes is not None:
+        args["daily_limit_minutes"] = daily_limit_minutes
     try:
         prepared = await prepare_effect(runtime, GENERATE_PLAN_TOOL_NAME, args)
         if prepared is not None and prepared.replay is not None:
@@ -84,7 +93,7 @@ async def generate_learning_plan(goal_id: str) -> str:
             )
             assert effect is not None
             effect.result_json = json.dumps(args)
-        payload = await _generate_learning_plan(goal_id)
+        payload = await _generate_learning_plan(goal_id, daily_limit_minutes)
         result: dict[str, object] = json.loads(payload)
         result["goal_id"] = goal_id
         async with runtime.session_factory() as session, session.begin():
@@ -98,7 +107,7 @@ async def generate_learning_plan(goal_id: str) -> str:
         return json.dumps({"ok": False, "error": exc.code}, ensure_ascii=False)
 
 
-async def _generate_learning_plan(goal_id: str) -> str:
+async def _generate_learning_plan(goal_id: str, daily_limit_minutes: int | None = None) -> str:
     runtime = current_agent_runtime()
     if runtime is None:
         return json.dumps({"ok": False, "error": "AGENT_CONTEXT_UNBOUND"}, ensure_ascii=False)
@@ -131,6 +140,7 @@ async def _generate_learning_plan(goal_id: str) -> str:
             today=local_today(),
             materials=materials,
             evidence=evidence,
+            daily_limit_minutes=daily_limit_minutes,
         )
     except StructuredGenerationError as exc:
         return json.dumps({"ok": False, "error": exc.code}, ensure_ascii=False)
