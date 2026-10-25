@@ -18,8 +18,8 @@ import {
  * 边界：日期不早于今天、不晚于目标期限；至少保留一个计划项）。
  *
  * 受控组件：payload 是提案载荷的浅拷贝形状（phases[].items[]），每次编辑
- * 经 onChange 上抛完整新载荷；排序按全列表相邻交换实现，跨阶段边界时项
- * 自动流转到相邻阶段（重建时按连续同名阶段分组，空阶段自然消失）。 */
+ * 经 onChange 上抛完整新载荷；排序按全列表相邻交换实现，重建时保留原
+ * 阶段边界，空阶段自然消失。 */
 
 type DraftEditorProps = {
   payload: PlanDraftContent;
@@ -41,16 +41,18 @@ function patchItem(
   );
 }
 
-/** 摊平条目 → 载荷 phases（连续同名阶段合并，空阶段消失）。 */
+/** 按原阶段边界重建，保留同名锁定组与新草案组。 */
 function rebuild(entries: FlatEntry[]): DraftPhase[] {
   const phases: DraftPhase[] = [];
-  for (const { phaseTitle, item } of entries) {
+  let previousPhaseIndex: number | undefined;
+  for (const { phaseTitle, phaseIndex, item } of entries) {
     const last = phases[phases.length - 1];
-    if (last !== undefined && last.title === phaseTitle) {
+    if (last !== undefined && previousPhaseIndex === phaseIndex) {
       last.items.push(item);
     } else {
       phases.push({ title: phaseTitle, items: [item] });
     }
+    previousPhaseIndex = phaseIndex;
   }
   return phases;
 }
@@ -139,6 +141,7 @@ export function PlanDraftEditor({
                   aria-label={t("chat.operationProposal.planEdit.dateAria")}
                   className="text-label h-7 w-[9.5rem] px-1.5"
                   value={scheduledDate}
+                  disabled={item.user_locked}
                   onChange={(event) =>
                     emit(
                       patchItem(entries, index, {
@@ -149,6 +152,11 @@ export function PlanDraftEditor({
                 />
                 <span className="order-first w-full shrink-0 basis-full break-words">
                   {typeof item.content === "string" ? item.content : ""}
+                  {item.user_locked ? (
+                    <span className="text-ink-faint ml-1">
+                      {t("chat.operationProposal.planRegenerate.lockedBadge")}
+                    </span>
+                  ) : null}
                 </span>
                 {isPlanItemType(itemType) ? (
                   <span className="text-ink-faint shrink-0">
@@ -162,6 +170,7 @@ export function PlanDraftEditor({
                   aria-label={t("chat.operationProposal.planEdit.minutesAria")}
                   className="text-label h-7 w-[5.5rem] px-1.5"
                   value={Number.isFinite(minutes) ? minutes : ""}
+                  disabled={item.user_locked}
                   onChange={(event) => {
                     const parsed = Number.parseInt(event.target.value, 10);
                     if (Number.isFinite(parsed) && parsed > 0) {
@@ -177,7 +186,11 @@ export function PlanDraftEditor({
                   variant="ghost"
                   size="icon-xs"
                   aria-label={t("chat.operationProposal.planEdit.moveUp")}
-                  disabled={index === 0}
+                  disabled={
+                    index === 0 ||
+                    item.user_locked ||
+                    entries[index - 1]?.item.user_locked
+                  }
                   onClick={() => move(index, -1)}
                 >
                   <ArrowUp className="size-3.5" aria-hidden="true" />
@@ -186,7 +199,11 @@ export function PlanDraftEditor({
                   variant="ghost"
                   size="icon-xs"
                   aria-label={t("chat.operationProposal.planEdit.moveDown")}
-                  disabled={index === entries.length - 1}
+                  disabled={
+                    index === entries.length - 1 ||
+                    item.user_locked ||
+                    entries[index + 1]?.item.user_locked
+                  }
                   onClick={() => move(index, 1)}
                 >
                   <ArrowDown className="size-3.5" aria-hidden="true" />
@@ -195,6 +212,7 @@ export function PlanDraftEditor({
                   variant="ghost"
                   size="icon-xs"
                   aria-label={t("chat.operationProposal.planEdit.remove")}
+                  disabled={item.user_locked}
                   onClick={() => emit(entries.filter((_, i) => i !== index))}
                 >
                   <Trash2 className="size-3.5" aria-hidden="true" />

@@ -1777,7 +1777,9 @@ function ActionableProposalRow({
     onRegenerate !== undefined && spec.regenerateMessage !== undefined
       ? spec.regenerateMessage(proposal.payload ?? {})
       : null;
-  if (proposal.proposal_type === "OP_PLAN_CONFIRM")
+  if (
+    ["OP_PLAN_CONFIRM", "OP_PLAN_REGENERATE"].includes(proposal.proposal_type)
+  )
     return (
       <DurablePlanDraft
         proposal={proposal}
@@ -2060,7 +2062,9 @@ export function ChatOperationProposalCard({
         return (
           <div key={proposal.id} className="flex flex-wrap items-center gap-2">
             <div className="min-w-0 flex-1">
-              {proposal.proposal_type === "OP_PLAN_CONFIRM" ? (
+              {["OP_PLAN_CONFIRM", "OP_PLAN_REGENERATE"].includes(
+                proposal.proposal_type,
+              ) ? (
                 <ul>
                   <DurablePlanDraft
                     proposal={{ ...proposal, status: statusOf(proposal) }}

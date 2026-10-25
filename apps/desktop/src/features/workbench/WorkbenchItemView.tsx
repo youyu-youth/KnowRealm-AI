@@ -23,7 +23,9 @@ export function WorkbenchItemView({
       ? (workspace?.items.filter(
           (candidate) =>
             candidate.kind === "proposal" &&
-            candidate.proposal_type === "OP_PLAN_CONFIRM" &&
+            ["OP_PLAN_CONFIRM", "OP_PLAN_REGENERATE"].includes(
+              candidate.proposal_type ?? "",
+            ) &&
             candidate.goal_id === item.goal_id &&
             ["PENDING", "FAILED"].includes(candidate.status),
         ) ?? [])

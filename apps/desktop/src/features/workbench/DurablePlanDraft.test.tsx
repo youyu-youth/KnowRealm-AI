@@ -32,6 +32,7 @@ function draftFixture() {
             reason: "学习",
             estimated_minutes: 30,
             scheduled_date: "2026-10-24",
+            user_locked: false,
           },
         ],
       },

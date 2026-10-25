@@ -210,9 +210,10 @@ beforeEach(() => {
             (item: { id: string }) => item.id === id,
           );
           const payload = structuredClone(proposal.payload) as PlanDraftContent;
+          let itemIndex = 0;
           payload.phases.forEach((phase) =>
-            phase.items.forEach((item, index) => {
-              item.draft_item_id = `${id}-item-${index}`;
+            phase.items.forEach((item) => {
+              item.draft_item_id = `${id}-item-${itemIndex++}`;
             }),
           );
           draft = {
@@ -1438,88 +1439,108 @@ describe("ChatOperationProposalCard — 学习计划确认（第三阶段工单 
     expect(screen.getByRole("button", { name: "确认学习计划" })).toBeDisabled();
   });
 
-  it("草案编辑：改日期 / 改时长后确认携带编辑载荷（工单 03）", async () => {
-    confirmProposal.mockResolvedValue({
-      ...proposalFixture({
-        id: "p-p1",
-        proposal_type: "OP_PLAN_CONFIRM",
-        payload: PLAN_PAYLOAD,
-      }),
-      status: "APPLIED",
-      result: { plan_version: 1, item_count: 2, course_id: "course-9" },
-    });
-    listProposals.mockResolvedValue([
-      proposalFixture({
-        id: "p-p1",
-        proposal_type: "OP_PLAN_CONFIRM",
-        payload: PLAN_PAYLOAD,
-        snapshot: PLAN_SNAPSHOT,
-      }),
-    ]);
-    renderWithQuery(<ChatOperationProposalCard sessionId={SESSION_ID} />);
-    const dateInputs = await screen.findAllByLabelText("排期日期");
-    fireEvent.change(dateInputs[0], {
-      target: { value: "2026-01-07" },
-    });
-    fireEvent.change(screen.getAllByLabelText("预估时长（分钟）")[1], {
-      target: { value: "45" },
-    });
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "确认学习计划" }),
-      ).toBeEnabled(),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "确认学习计划" }));
-    await waitFor(() => {
-      expect(confirmProposal).toHaveBeenCalledWith("p-p1", {
-        draft_id: "draft-p-p1",
-        draft_revision: 3,
+  it.each([
+    ["OP_PLAN_CONFIRM", "确认学习计划"],
+    ["OP_PLAN_REGENERATE", "确认重排学习计划"],
+  ])(
+    "%s 草案编辑：改日期 / 改时长后按保存修订确认",
+    async (proposalType, acceptLabel) => {
+      confirmProposal.mockResolvedValue({
+        ...proposalFixture({
+          id: "p-p1",
+          proposal_type: proposalType,
+          payload: PLAN_PAYLOAD,
+        }),
+        status: "APPLIED",
+        result: { plan_version: 1, item_count: 2, course_id: "course-9" },
       });
-    });
-    const saved = savedDrafts.get("p-p1")!;
-    expect(saved.payload.phases[0].items[0].scheduled_date).toBe("2026-01-07");
-    expect(saved.payload.phases[0].items[1].estimated_minutes).toBe(45);
-  });
+      listProposals.mockResolvedValue([
+        proposalFixture({
+          id: "p-p1",
+          proposal_type: proposalType,
+          payload: PLAN_PAYLOAD,
+          snapshot: PLAN_SNAPSHOT,
+        }),
+      ]);
+      renderWithQuery(<ChatOperationProposalCard sessionId={SESSION_ID} />);
+      const dateInputs = await screen.findAllByLabelText("排期日期");
+      fireEvent.change(dateInputs[0], {
+        target: { value: "2026-01-07" },
+      });
+      fireEvent.change(screen.getAllByLabelText("预估时长（分钟）")[1], {
+        target: { value: "45" },
+      });
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: acceptLabel })).toBeEnabled(),
+      );
+      fireEvent.click(screen.getByRole("button", { name: acceptLabel }));
+      await waitFor(() => {
+        expect(confirmProposal).toHaveBeenCalledWith("p-p1", {
+          draft_id: "draft-p-p1",
+          draft_revision: 3,
+        });
+      });
+      const saved = savedDrafts.get("p-p1")!;
+      expect(saved.payload.phases[0].items[0].scheduled_date).toBe(
+        "2026-01-07",
+      );
+      expect(saved.payload.phases[0].items[1].estimated_minutes).toBe(45);
+    },
+  );
 
-  it("草案编辑：删项与排序进入编辑载荷；未编辑确认发原载荷", async () => {
-    confirmProposal.mockResolvedValue({
-      ...proposalFixture({
-        id: "p-p1",
-        proposal_type: "OP_PLAN_CONFIRM",
-        payload: PLAN_PAYLOAD,
-      }),
-      status: "APPLIED",
-      result: { plan_version: 1, item_count: 1 },
-    });
-    listProposals.mockResolvedValue([
-      proposalFixture({
-        id: "p-p1",
-        proposal_type: "OP_PLAN_CONFIRM",
-        payload: PLAN_PAYLOAD,
-        snapshot: PLAN_SNAPSHOT,
-      }),
-    ]);
-    renderWithQuery(<ChatOperationProposalCard sessionId={SESSION_ID} />);
-    // 下移首项（顺序交换为 整理笔记 → 精读第 1 讲）+ 删除当前末项（精读第 1 讲）。
-    fireEvent.click(
-      (await screen.findAllByRole("button", { name: "下移" }))[0],
-    );
-    fireEvent.click(screen.getAllByRole("button", { name: "删除此项" })[1]);
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "确认学习计划" }),
-      ).toBeEnabled(),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "确认学习计划" }));
-    await waitFor(() => {
-      const call = confirmProposal.mock.calls[0];
-      expect(call?.[0]).toBe("p-p1");
-      expect(call?.[1]).toEqual({ draft_id: "draft-p-p1", draft_revision: 3 });
-      const items = savedDrafts.get("p-p1")!.payload.phases[0].items;
-      expect(items).toHaveLength(1);
-      expect(items[0]?.content).toBe("整理笔记");
-    });
-  });
+  it.each([
+    ["OP_PLAN_CONFIRM", "确认学习计划"],
+    ["OP_PLAN_REGENERATE", "确认重排学习计划"],
+  ])(
+    "%s 草案编辑：排序删项自动保存，重开恢复后确认",
+    async (proposalType, acceptLabel) => {
+      confirmProposal.mockResolvedValue({
+        ...proposalFixture({
+          id: "p-p1",
+          proposal_type: proposalType,
+          payload: PLAN_PAYLOAD,
+        }),
+        status: "APPLIED",
+        result: { plan_version: 1, item_count: 1 },
+      });
+      listProposals.mockResolvedValue([
+        proposalFixture({
+          id: "p-p1",
+          proposal_type: proposalType,
+          payload: PLAN_PAYLOAD,
+          snapshot: PLAN_SNAPSHOT,
+        }),
+      ]);
+      const view = <ChatOperationProposalCard sessionId={SESSION_ID} />;
+      const { unmount, queryClient } = renderWithQuery(view);
+      // 下移首项（顺序交换为 整理笔记 → 精读第 1 讲）+ 删除当前末项（精读第 1 讲）。
+      fireEvent.click(
+        (await screen.findAllByRole("button", { name: "下移" }))[0],
+      );
+      fireEvent.click(screen.getAllByRole("button", { name: "删除此项" })[1]);
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: acceptLabel })).toBeEnabled(),
+      );
+      unmount();
+      render(
+        <QueryClientProvider client={queryClient}>{view}</QueryClientProvider>,
+      );
+      expect(await screen.findByText("整理笔记")).toBeVisible();
+      expect(screen.queryByText("精读第 1 讲")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: acceptLabel }));
+      await waitFor(() => {
+        const call = confirmProposal.mock.calls[0];
+        expect(call?.[0]).toBe("p-p1");
+        expect(call?.[1]).toEqual({
+          draft_id: "draft-p-p1",
+          draft_revision: 3,
+        });
+        const items = savedDrafts.get("p-p1")!.payload.phases[0].items;
+        expect(items).toHaveLength(1);
+        expect(items[0]?.content).toBe("整理笔记");
+      });
+    },
+  );
 
   it("草案编辑：删光计划项后确认被禁用并提示（服务端 schema 同口径兜底）", async () => {
     listProposals.mockResolvedValue([
@@ -1613,7 +1634,7 @@ describe("ChatOperationProposalCard — 学习计划确认（第三阶段工单 
     ).toBeEnabled();
   });
 
-  it("OP_PLAN_REGENERATE 预览：新版本全貌 + 锁定项保留标记", async () => {
+  it("OP_PLAN_REGENERATE 编辑保留锁定项与相邻同名阶段边界", async () => {
     listProposals.mockResolvedValue([
       proposalFixture({
         id: "p-g1",
@@ -1623,17 +1644,21 @@ describe("ChatOperationProposalCard — 学习计划确认（第三阶段工单 
           phases: [
             {
               title: "第一阶段",
+              items: Array.from({ length: 15 }, (_, index) => ({
+                action_type: "STUDY_RECORD",
+                content: `精读第 ${index + 1} 讲`,
+                estimated_minutes: 60,
+                reason: "建立基础",
+                record_id: "record-1",
+                concept_id: null,
+                scheduled_date: "2026-01-05",
+                user_locked: true,
+              })),
+            },
+            {
+              title: "第一阶段",
               items: [
-                {
-                  action_type: "STUDY_RECORD",
-                  content: "精读第 1 讲",
-                  estimated_minutes: 60,
-                  reason: "建立基础",
-                  record_id: "record-1",
-                  concept_id: null,
-                  scheduled_date: "2026-01-05",
-                  user_locked: true,
-                },
+                { ...PLAN_PAYLOAD.phases[0].items[1], user_locked: false },
               ],
             },
           ],
@@ -1647,7 +1672,27 @@ describe("ChatOperationProposalCard — 学习计划确认（第三阶段工单 
     ]);
     renderWithQuery(<ChatOperationProposalCard sessionId={SESSION_ID} />);
     expect(await screen.findByText("精读第 1 讲")).toBeVisible();
-    expect(screen.getAllByText("保留")).toHaveLength(1);
+    expect(
+      screen.getAllByRole("spinbutton", { name: "预估时长（分钟）" })[0],
+    ).toBeVisible();
+    expect(
+      screen.getAllByRole("spinbutton", { name: "预估时长（分钟）" })[0],
+    ).toBeDisabled();
+    expect(
+      screen.getAllByRole("button", { name: "删除此项" })[0],
+    ).toBeDisabled();
+    expect(screen.getAllByText("保留")).toHaveLength(15);
+    fireEvent.change(screen.getAllByRole("spinbutton")[15], {
+      target: { value: "25" },
+    });
+    await waitFor(() =>
+      expect(screen.getByText("已保存，修订 2")).toBeVisible(),
+    );
+    expect(
+      savedDrafts
+        .get("p-g1")
+        ?.payload.phases.map((phase) => phase.items.length),
+    ).toEqual([15, 1]);
     expect(
       screen.getByText(
         "确认后新版本生效、旧版本只读保留；带「保留」标记的是你手动锁定过的项，原样带入不被重排。",

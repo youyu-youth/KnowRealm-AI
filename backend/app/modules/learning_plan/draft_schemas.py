@@ -6,10 +6,10 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
-from app.modules.learning_plan.schemas import PlanConfirmItem, serialize_plan_time
+from app.modules.learning_plan.schemas import PlanRegenerateItem, serialize_plan_time
 
 
-class PlanDraftEditItem(PlanConfirmItem):
+class PlanDraftEditItem(PlanRegenerateItem):
     draft_item_id: UUID | None = None
 
 
@@ -24,11 +24,24 @@ class PlanDraftContent(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     goal_id: UUID
-    phases: list[PlanDraftEditPhase] = Field(min_length=1, max_length=8)
+    phases: list[PlanDraftEditPhase] = Field(min_length=1, max_length=16)
 
-    def business_payload(self) -> dict[str, object]:
+    def business_payload(self, *, regenerate: bool = False) -> dict[str, object]:
         return self.model_dump(
-            mode="json", exclude={"phases": {"__all__": {"items": {"__all__": {"draft_item_id"}}}}}
+            mode="json",
+            exclude={
+                "phases": {
+                    "__all__": {
+                        "items": {
+                            "__all__": (
+                                {"draft_item_id"}
+                                if regenerate
+                                else {"draft_item_id", "user_locked"}
+                            )
+                        }
+                    }
+                }
+            },
         )
 
 

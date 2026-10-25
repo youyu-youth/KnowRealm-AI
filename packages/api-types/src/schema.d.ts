@@ -6105,6 +6105,12 @@ export interface components {
              * @description 排期日期（YYYY-MM-DD，由排期器分配）
              */
             scheduled_date: string;
+            /**
+             * User Locked
+             * @description 用户锁定项（原样保留不被 AI 重排）
+             * @default false
+             */
+            user_locked: boolean;
         };
         /** PlanDraftEditPhase */
         PlanDraftEditPhase: {
@@ -6754,8 +6760,8 @@ export interface components {
          * ProposalConfirmBody
          * @description 确认请求体（工单 03，可选）：确认卡上编辑后的草案载荷。
          *
-         *     仅注册了草案编辑校验器的提案类型受理（当前 = OP_PLAN_CONFIRM 计划草案）；
-         *     省略 body = 原载荷确认（既有行为不变）。
+         *     首次计划与重排计划均绑定已保存的 draft_id / draft_revision 确认；
+         *     其他提案省略 body 时按原载荷确认。
          */
         ProposalConfirmBody: {
             /** Draft Id */

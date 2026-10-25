@@ -17,7 +17,7 @@ from app.modules.learning_plan.draft_schemas import (
     PlanDraftRestore,
     PlanDraftSave,
 )
-from app.modules.learning_plan.models import LearningPlanItem
+from app.modules.learning_plan.models import LearningPlan, LearningPlanItem
 from app.modules.library.models import AgentProposal
 from app.modules.library.proposals import ProposalService
 from app.modules.library.schemas import ProposalStatus
@@ -41,7 +41,7 @@ class PlanDraftService:
             select(AgentProposal, LearningPlanDraft)
             .outerjoin(LearningPlanDraft, LearningPlanDraft.proposal_id == AgentProposal.id)
             .where(
-                AgentProposal.proposal_type == "OP_PLAN_CONFIRM",
+                AgentProposal.proposal_type.in_(("OP_PLAN_CONFIRM", "OP_PLAN_REGENERATE")),
                 AgentProposal.status.in_(("PENDING", "FAILED")),
                 AgentProposal.session_id == session_id,
                 func.json_extract(AgentProposal.payload_json, "$.goal_id") == goal_id,
@@ -77,11 +77,20 @@ class PlanDraftService:
 
     @staticmethod
     async def ensure_core(session: AsyncSession, proposal: AgentProposal) -> LearningPlanDraft:
-        if proposal.proposal_type != "OP_PLAN_CONFIRM":
+        if proposal.proposal_type not in ("OP_PLAN_CONFIRM", "OP_PLAN_REGENERATE"):
             raise CodedHTTPException(
                 code="PROPOSAL_EDIT_NOT_SUPPORTED", status_code=422, detail="该提案不支持计划编辑稿"
             )
         payload = PlanDraftContent.model_validate_json(proposal.payload_json)
+        base_plan_id = None
+        if proposal.proposal_type == "OP_PLAN_REGENERATE":
+            snapshot = json.loads(proposal.snapshot_json or "{}")
+            base_plan_id = await session.scalar(
+                select(LearningPlan.id).where(
+                    LearningPlan.goal_id == str(payload.goal_id),
+                    LearningPlan.plan_version == snapshot.get("active_plan_version"),
+                )
+            )
         draft_id = str(uuid4())
         now = utcnow()
         historical_applied = proposal.status == "APPLIED"
@@ -92,6 +101,7 @@ class PlanDraftService:
                 id=draft_id,
                 proposal_id=proposal.id,
                 goal_id=str(payload.goal_id),
+                base_plan_id=base_plan_id,
                 revision=1,
                 approved_revision=1 if historical_applied else None,
                 original_available=not historical_applied,
@@ -190,6 +200,22 @@ class PlanDraftService:
             (await PlanDraftService.content(session, draft)).payload_json
         )
         known_ids = {item.draft_item_id for phase in previous.phases for item in phase.items}
+        locked_before = [
+            (phase.title, item)
+            for phase in previous.phases
+            for item in phase.items
+            if item.user_locked
+        ]
+        locked_after = [
+            (phase.title, item)
+            for phase in payload.phases
+            for item in phase.items
+            if item.user_locked
+        ]
+        if locked_before != locked_after:
+            raise CodedHTTPException(
+                code="PLAN_DRAFT_INVALID", status_code=422, detail="不能更换保留项的身份或内容"
+            )
         seen: set[UUID] = set()
         for phase in payload.phases:
             for item in phase.items:
@@ -237,7 +263,7 @@ class PlanDraftService:
             (await PlanDraftService.content(session, draft)).payload_json
         )
         draft.approved_revision = revision
-        return payload.business_payload()
+        return payload.business_payload(regenerate=proposal.proposal_type == "OP_PLAN_REGENERATE")
 
     @staticmethod
     async def item_ids(session: AsyncSession, proposal_id: str) -> list[str] | None:
@@ -288,7 +314,11 @@ class PlanDraftService:
                             item.draft_item_id = None
             else:
                 payload = body.payload
-            await ProposalService.validate_draft_edit(session, proposal, payload.business_payload())
+            await ProposalService.validate_draft_edit(
+                session,
+                proposal,
+                payload.business_payload(regenerate=proposal.proposal_type == "OP_PLAN_REGENERATE"),
+            )
             await PlanDraftService.save_core(session, draft, payload)
             return await PlanDraftService.out(session, draft, proposal)
 

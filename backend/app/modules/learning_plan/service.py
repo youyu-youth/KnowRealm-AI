@@ -308,7 +308,11 @@ class PlanService:
 
     @staticmethod
     async def regenerate_core(
-        session: AsyncSession, goal: LearningGoal, payload: PlanRegenerateCore
+        session: AsyncSession,
+        goal: LearningGoal,
+        payload: PlanRegenerateCore,
+        *,
+        item_ids: list[str] | None = None,
     ) -> LearningPlan:
         """重生成事务内核心（工单 03，spec 用户故事 15~16，调用方事务内）：
         当前 ACTIVE 版本 SUPERSEDED（effective_to = 换代日，进度记录随旧版
@@ -335,6 +339,7 @@ class PlanService:
                     item=item,
                     user_locked=item.user_locked,
                     now=now,
+                    item_id=item_ids[priority] if item_ids is not None else None,
                 )
                 priority += 1
         await session.flush()

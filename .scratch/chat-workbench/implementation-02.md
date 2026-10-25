@@ -61,6 +61,18 @@
 - UI 启发式 linter 对共享 Button 未内联 focus/hover 报警；已核对 `components/ui/button.tsx` 的既有状态样式并通过实际键盘焦点验证，未添加重复 class 或放宽配置。本次未重跑全量、真实模型对话、Tauri/WebView2 或 Windows 系统缩放，不改变初版全量红灯及原生待验状态。
 - `code-review` Standards：0 项硬违规、0 项需处理异味；Spec：0 项遗漏/越界/错误实现。两轴仅只读复核，未启动测试。测试 API 与前端已关闭，端口无监听；保留证据，不提交临时脚本、数据库、日志或截图。
 
+### 第二版重排稿编辑补修（2026-10-25）
+
+- 用户所述“第二版待确认卡只有确认/取消”可复现。真实库以 `mode=ro` 核对：截图对应 `OP_PLAN_REGENERATE` 提案，共 23 项，当前已 APPLIED；第一版 `OP_PLAN_CONFIRM` 为另一提案。原前端仅让首次确认使用 `DurablePlanDraft`，重排仍走只读预览；服务端也仅支持首次稿，因此此前仅按“生效中/待确认”解释不足以覆盖本例。
+- 两类学习提案复用既有持久稿、公开保存/修订恢复和按修订确认入口。重排稿记录基础计划身份、保留锁定标记，扩展稿件阶段上限以接纳既有重排合法的“锁定组 + 新草案组”；领域首次计划上限及每阶段 15 项限制不变。确认后按稿件条目身份生成 v2，v1 只读保留；`get_plan` 与生成记录入口也包含待确认重排稿。OpenAPI/TS 类型同步，无新 Tool、依赖、迁移或批准路径。
+- 锁定项保留原字段、阶段及身份，服务端拒绝删改、解锁或换身份，界面禁用对应操作；保留项的既有日期原样延续。非锁定项沿用日期/分钟/排序/删项及自动保存。03 的完整字段与约束、04 的对象绑定、05 的 AI 修改仍不在本次范围。
+- 前端 RED `.pytest-tmp-runs/20261025T023733Z-9f9dfb54/frontend`：重排卡缺分钟输入，56 通过/1 失败；后端 RED `.pytest-tmp-runs/20261025T023934Z-df0a5164/backend`：首次稿通过，第二版读取返回 422 `PROPOSAL_EDIT_NOT_SUPPORTED`。基础接线后相应回归 GREEN。
+- 双轴只读复核发现同名相邻阶段会被编辑器合并。补“15 个锁定项 + 同名新阶段 1 项，只改新项分钟”回归，RED `.pytest-tmp-runs/20261025T024650Z-2317bd31/frontend` 实际阶段项数 `[16]`；改为以临时原阶段边界重建，持久身份仍为条目 UUID，不放宽领域数量上限。
+- 相关后端 83 项 PASS：`.pytest-tmp-runs/20261025T024402Z-88bf0df0/backend`。锁定删改/解锁/换身份拒绝补断言后，计划编辑 24 项复核 PASS：`20261025T024938Z-78e7998f/backend`；再补两类稿的最新只读查询、日期及旧版状态断言，2 项 PASS：`20261025T025133Z-3dfbcb84/backend`。相关前端 74 项 PASS：`20261025T024807Z-d2e1a7bf/frontend`；生成响应新增锁定字段后补齐既有类型化夹具，受影响稿件组件 5 项 PASS：`20261025T025341Z-e2a3145c/frontend`。首次范围检查发现该夹具类型缺失并保留日志；后续 Pyright 发现回归中的闭包变量重名并保留失败日志，重命名后该端到端用例 PASS：`20261025T025639Z-00e3a4b6/backend`。最终范围 ESLint、Prettier、双 TypeScript、构建、Ruff、Pyright 全部 PASS：`.tmp/02/check-changed-regenerate-complete.log`；API 契约检查 PASS。
+- 隔离证据在 `.tmp/02/regenerate-recovery/`：API `43149`、前端 `1449`、独立数据目录；通过生产入口先确认 v1，再向既有受控重排入口提交固定 A/B/C 载荷。载荷及历史生成记录是夹具，无真实模型生成；界面编辑/保存/批准、版本换代使用真实 API/生产迁移 SQLite。Browser Use doctor 无 daemon/连接，使用已安装 Playwright；仅 Tauri IPC/窗口使用官方 mock。
+- 浏览器预检及 5 项编辑/切换/刷新检查 PASS；实际重启隔离服务后 11 项恢复、四主题各两组（中文 M 宽窗、英文 L 窄窗）、键盘操作及重复批准 PASS。确认结果为 v2 的 C/A 两项，日期与分钟按编辑保存，v1 仍保留 A/B/C。8 张矩阵及初始编辑截图已逐张复核。共享 Button/Input 提供 focus-visible/hover，UI 启发式 linter 的内联样式报警经共享组件及实际键盘验证解释，不添加重复样式。
+- Standards/Spec 复核各发现的同名阶段问题已闭合，最终均无新增阻塞。隔离 API/前端已关闭，端口无监听；真实库未写入、未替用户确认计划，不提交临时脚本/数据库/截图/日志。本次未重跑全量、真实模型、Tauri/WebView2 或 Windows 系统缩放，不改变原全量红灯与原生待验边界。完整退出并重启开发版桌面端后，新待确认重排稿加载编辑器；已 APPLIED 卡维持历史，不重新开放批准。
+
 ### 基点比较
 
 独立 detached worktree：`E:/workspace/project/my/KnowRealm-AI-baseline-workbench02-45c3292`，提交 `45c3292c754a5d6de922c35026d1787348b2b6b8`；后端通过 `uv sync --frozen --directory backend` 安装独立 `.venv`，无依赖目录链接。与当前测试顺序执行，未放宽超时或过滤全量。

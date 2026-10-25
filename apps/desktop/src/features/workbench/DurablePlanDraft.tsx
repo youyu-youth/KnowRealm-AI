@@ -28,6 +28,7 @@ export function DurablePlanDraft({
   onReplace?: () => void;
 }) {
   const { t } = useTranslation();
+  const regenerate = proposal.proposal_type === "OP_PLAN_REGENERATE";
   const client = useQueryClient();
   const { saved, pending, payload, change, retry, reload } = usePlanDraft(
     proposal.id,
@@ -101,6 +102,11 @@ export function DurablePlanDraft({
                   },
                 )}
       </p>
+      {regenerate ? (
+        <p className="text-label text-muted-foreground">
+          {t("chat.operationProposal.planRegenerate.hint")}
+        </p>
+      ) : null}
       {proposal.error_code ? (
         <p role="alert" className="text-label text-destructive">
           {t(`errors.${proposal.error_code}`, proposal.error_code)}
@@ -110,6 +116,7 @@ export function DurablePlanDraft({
         <PlanPhasesPreview
           payload={saved.data.payload}
           snapshot={proposal.snapshot ?? null}
+          lockedBadge={regenerate}
           t={t}
         />
       ) : (
@@ -162,7 +169,11 @@ export function DurablePlanDraft({
               })
             }
           >
-            {t("chat.operationProposal.planConfirm.accept")}
+            {t(
+              regenerate
+                ? "chat.operationProposal.planRegenerate.accept"
+                : "chat.operationProposal.planConfirm.accept",
+            )}
           </Button>
           <Button
             size="sm"
@@ -170,7 +181,11 @@ export function DurablePlanDraft({
             disabled={busy || Boolean(pending) || restore.isPending}
             onClick={onReject}
           >
-            {t("chat.operationProposal.planConfirm.reject")}
+            {t(
+              regenerate
+                ? "chat.operationProposal.planRegenerate.reject"
+                : "chat.operationProposal.planConfirm.reject",
+            )}
           </Button>
           {onReplace ? (
             <Button

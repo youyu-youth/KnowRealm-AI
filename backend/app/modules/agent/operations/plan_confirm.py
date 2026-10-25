@@ -29,6 +29,7 @@ from app.modules.agent.schemas import (
     PlanConfirmPayload,
     PlanConfirmResult,
     PlanConfirmStateSnapshot,
+    PlanRegeneratePayload,
 )
 from app.modules.course.service import CourseService
 from app.modules.course_brain.models import Concept
@@ -37,7 +38,11 @@ from app.modules.learning_plan.drafts import PlanDraftService
 from app.modules.learning_plan.generation import constraints_for, shared_record_ids
 from app.modules.learning_plan.models import LearningGoal
 from app.modules.learning_plan.scheduling import ScheduleInfeasible, local_today, pack_schedule
-from app.modules.learning_plan.schemas import PlanConfirmCore, PlanRegenerateCore
+from app.modules.learning_plan.schemas import (
+    PlanConfirmCore,
+    PlanRegenerateCore,
+    PlanRegenerateItem,
+)
 from app.modules.learning_plan.service import GoalService, PlanService
 from app.modules.library.models import AgentProposal
 from app.modules.library.proposals import register_draft_edit_validator
@@ -116,8 +121,13 @@ async def validate_plan_draft_edit(
     编辑后的排期不要求与确定性铺排逐位一致（那是模型转述漂移的提交时
     防线）；每日总量与 daily_minutes 的一致性同样不强制——显式编辑即用户
     主权，边界只保「不落在区间外」。"""
+    schema = (
+        PlanRegeneratePayload
+        if proposal.proposal_type == "OP_PLAN_REGENERATE"
+        else PlanConfirmPayload
+    )
     try:
-        payload = PlanConfirmPayload.model_validate(edited_payload)
+        payload = schema.model_validate(edited_payload)
     except ValidationError as exc:
         raise CodedHTTPException(
             code="PLAN_DRAFT_INVALID",
@@ -128,7 +138,7 @@ async def validate_plan_draft_edit(
     # 排序）：换了目标时可见性与期限会按新目标误校验、审计 target 仍记原
     # 目标——下游快照比对虽拦得住落库，但提案会被污染成 FAILED＋误导性的
     # STALE（编辑非法应保持 PENDING），故在编辑校验器内直接拒绝。
-    original = parse_operation_payload(proposal.payload_json, PlanConfirmPayload)
+    original = parse_operation_payload(proposal.payload_json, schema)
     if payload.goal_id != original.goal_id:
         raise CodedHTTPException(
             code="PLAN_DRAFT_INVALID",
@@ -141,6 +151,8 @@ async def validate_plan_draft_edit(
     today = local_today()
     deadline = date.fromisoformat(goal.target_date) if goal.target_date is not None else None
     for item in (i for phase in payload.phases for i in phase.items):
+        if isinstance(item, PlanRegenerateItem) and item.user_locked:
+            continue
         if item.scheduled_date < today:
             raise CodedHTTPException(
                 code="PLAN_DRAFT_INVALID",

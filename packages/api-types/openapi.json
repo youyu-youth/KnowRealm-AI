@@ -7485,7 +7485,7 @@
             "items": {
               "$ref": "#/components/schemas/PlanDraftEditPhase"
             },
-            "maxItems": 8,
+            "maxItems": 16,
             "minItems": 1,
             "title": "Phases",
             "type": "array"
@@ -7569,6 +7569,12 @@
             "format": "date",
             "title": "Scheduled Date",
             "type": "string"
+          },
+          "user_locked": {
+            "default": false,
+            "description": "用户锁定项（原样保留不被 AI 重排）",
+            "title": "User Locked",
+            "type": "boolean"
           }
         },
         "required": [
@@ -9317,7 +9323,7 @@
       },
       "ProposalConfirmBody": {
         "additionalProperties": false,
-        "description": "确认请求体（工单 03，可选）：确认卡上编辑后的草案载荷。\n\n仅注册了草案编辑校验器的提案类型受理（当前 = OP_PLAN_CONFIRM 计划草案）；\n省略 body = 原载荷确认（既有行为不变）。",
+        "description": "确认请求体（工单 03，可选）：确认卡上编辑后的草案载荷。\n\n首次计划与重排计划均绑定已保存的 draft_id / draft_revision 确认；\n其他提案省略 body 时按原载荷确认。",
         "properties": {
           "draft_id": {
             "anyOf": [

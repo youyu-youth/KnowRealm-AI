@@ -31,6 +31,7 @@ from app.modules.agent.runtime import (
 )
 from app.modules.agent.tools.complete_plan_item import complete_plan_item
 from app.modules.agent.tools.confirm_plan import confirm_plan
+from app.modules.agent.tools.get_plan import get_plan
 from app.modules.agent.tools.regenerate_plan import regenerate_plan
 from app.modules.agent.tools.update_plan_item import update_plan_item
 from app.modules.learning_plan.drafts import PlanDraftService
@@ -830,7 +831,28 @@ async def test_regenerate_tool_end_to_end(tmp_path: Path, monkeypatch: pytest.Mo
         assert items[1]["scheduled_date"] == (TODAY + timedelta(days=1)).isoformat()
 
         async with session_factory() as session:
-            confirmed = await ProposalService.confirm(session, proposal["proposal_id"])
+            editing_draft = await PlanDraftService.read(session, proposal["proposal_id"])
+            before = editing_draft.payload.model_dump(mode="json")
+            for change in ("minutes", "delete", "unlock", "identity"):
+                invalid = json.loads(json.dumps(before))
+                locked_item = invalid["phases"][0]["items"][0]
+                if change == "minutes":
+                    locked_item["estimated_minutes"] = 1
+                elif change == "delete":
+                    invalid["phases"].pop(0)
+                elif change == "unlock":
+                    locked_item["user_locked"] = False
+                else:
+                    locked_item["draft_item_id"] = None
+                with pytest.raises(CodedHTTPException) as invalid_edit:
+                    await save_plan_edit(session, proposal["proposal_id"], invalid)
+                assert invalid_edit.value.code == "PLAN_DRAFT_INVALID"
+            before["phases"][1]["items"][0]["estimated_minutes"] = 25
+            saved = await save_plan_edit(session, proposal["proposal_id"], before)
+            assert saved.revision == 2
+
+        async with session_factory() as session:
+            confirmed = await confirm_saved_plan(session, proposal["proposal_id"])
         assert confirmed.status.value == "APPLIED"
         assert confirmed.result is not None
         assert confirmed.result["superseded_version"] == 1
@@ -946,7 +968,7 @@ async def test_regenerate_confirm_stale_after_locked_item_edit(
 
         async with session_factory() as session:
             with pytest.raises(CodedHTTPException) as excinfo:
-                await ProposalService.confirm(session, proposal["proposal_id"])
+                await confirm_saved_plan(session, proposal["proposal_id"])
         assert excinfo.value.code == "PROPOSAL_APPLY_FAILED"
         assert excinfo.value.params == {"errorCode": "OPERATION_SNAPSHOT_STALE"}
         assert (await load_plan(session_factory, PLAN_ID))["status"] == "ACTIVE"
@@ -1064,7 +1086,7 @@ async def test_regenerate_multi_phase_locked_plan_over_schema_limit(
         assert all(item["user_locked"] is False for phase in phases[5:] for item in phase["items"])
 
         async with session_factory() as session:
-            confirmed = await ProposalService.confirm(session, proposal["proposal_id"])
+            confirmed = await confirm_saved_plan(session, proposal["proposal_id"])
         assert confirmed.status.value == "APPLIED"
         assert confirmed.result is not None
         assert confirmed.result["plan_version"] == 2
@@ -1092,8 +1114,9 @@ def edit_payload(base: dict[str, Any]) -> dict[str, Any]:
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("regenerate", [False, True])
 async def test_durable_draft_api_preserves_identity_and_confirms_saved_revision(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, regenerate: bool
 ) -> None:
     async with plan_app(tmp_path) as (client, factory):
         await seed_course(factory)
@@ -1118,19 +1141,33 @@ async def test_durable_draft_api_preserves_identity_and_confirms_saved_revision(
                 }
             ],
         }
-        result = await invoke_tool(confirm_plan, factory, base)
+        if regenerate:
+            await seed_plan(factory)
+            generated = PlanConfirmCore.model_validate(base)
+
+            async def generate(**kwargs: Any) -> PlanGenerationOutcome:
+                return PlanGenerationOutcome(
+                    kind="DRAFT", plan=generated, total_minutes=60, materials_used=1
+                )
+
+            monkeypatch.setattr(PlanGenerationService, "generate", staticmethod(generate))
+            result = await invoke_tool(regenerate_plan, factory, {"goal_id": GOAL_ID})
+        else:
+            result = await invoke_tool(confirm_plan, factory, base)
         proposal_id = result["proposals"][0]["proposal_id"]
         url = f"/api/proposals/{proposal_id}/plan-draft"
-        bypass = await client.post(f"/api/proposals/{proposal_id}/confirm", json={"payload": base})
-        assert bypass.status_code == 409
         response = await client.get(url)
         assert response.status_code == 200, response.text
         original = response.json()
+        assert original["base_plan_id"] == (PLAN_ID if regenerate else None)
+        bypass = await client.post(f"/api/proposals/{proposal_id}/confirm", json={"payload": base})
+        assert bypass.status_code == 409
         payload = original["payload"]
         a, b, c = payload["phases"][0]["items"]
         assert len({a["draft_item_id"], b["draft_item_id"], c["draft_item_id"]}) == 3
         payload["phases"][0]["items"] = [c, a]
         a["estimated_minutes"] = 35
+        a["scheduled_date"] = (TODAY + timedelta(days=2)).isoformat()
         saved = await client.put(url, json={"base_revision": 1, "payload": payload})
         assert saved.status_code == 200, saved.text
         assert saved.json()["revision"] == 2
@@ -1153,6 +1190,10 @@ async def test_durable_draft_api_preserves_identity_and_confirms_saved_revision(
         unchanged = await client.put(url, json={"base_revision": 3, "payload": final_payload})
         assert unchanged.status_code == 200
         assert unchanged.json()["revision"] == 3
+        queried = await invoke_tool(get_plan, factory, {"goal_id": GOAL_ID})
+        assert queried["drafts"][0]["draft_revision"] == 3
+        assert queried["drafts"][0]["payload"] == final_payload
+        assert queried["plan"] is None if not regenerate else queried["plan"]["plan_version"] == 1
         unbound = await client.post(f"/api/proposals/{proposal_id}/confirm")
         assert unbound.status_code == 409
 
@@ -1186,8 +1227,13 @@ async def test_durable_draft_api_preserves_identity_and_confirms_saved_revision(
         assert [i["content"] for i in plan["items"]] == ["C", "A", "D"]
         assert [i["id"] for i in plan["items"]] == [c["draft_item_id"], a["draft_item_id"], new_id]
         assert plan["items"][1]["estimated_minutes"] == 35
+        assert plan["items"][1]["scheduled_date"] == (TODAY + timedelta(days=2)).isoformat()
         assert plan["items"][1]["record_id"] == RECORD_ID
         assert all(not i["user_locked"] for i in plan["items"])
+        assert plan["plan_version"] == (2 if regenerate else 1)
+        if regenerate:
+            previous = (await client.get(f"/api/courses/{COURSE_ID}/plans/{PLAN_ID}")).json()
+            assert previous["status"] == "SUPERSEDED"
 
 
 @pytest.mark.anyio
