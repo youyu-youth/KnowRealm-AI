@@ -413,6 +413,26 @@ function LibraryItemRestorePreviewFields({ snapshot }: PreviewFieldsProps) {
 }
 
 /** 提案快照的数值窄化（记录删除影响计数等，形状漂移返回 null）。 */
+function PlanDeletePreviewFields({ snapshot, t }: PreviewFieldsProps) {
+  return (
+    <>
+      <dd className="text-label text-ink break-words">
+        {fieldString(snapshot, "course_name")} /{" "}
+        {fieldString(snapshot, "title")}
+      </dd>
+      <dd className="text-label text-ink">
+        {t("chat.operationProposal.planDelete.version", {
+          version: fieldNumber(snapshot, "plan_version"),
+          count: Object.keys(snapshot?.item_versions ?? {}).length,
+        })}
+      </dd>
+      <p className="text-label text-danger">
+        {t("chat.operationProposal.planDelete.warning")}
+      </p>
+    </>
+  );
+}
+
 /** OP_RECORD_SOFT_DELETE 确认卡预览：目标记录 + 记录级资产计数 + 删除
  * 不可逆警告（L3 高风险动作，确认卡完整呈现级联影响）。 */
 function RecordSoftDeletePreviewFields({ snapshot, t }: PreviewFieldsProps) {
@@ -1630,6 +1650,17 @@ const CARD_BY_TYPE: Record<string, OperationCardSpec> = {
       />
     ),
   },
+  OP_PLAN_DELETE: {
+    label: (key) => `chat.operationProposal.planDelete.${key}`,
+    PreviewFields: PlanDeletePreviewFields,
+    SettledRow: (props) => (
+      <SettledTextRow
+        {...props}
+        appliedTextKey="chat.operationProposal.planDelete.accepted"
+        rejectedTextKey="chat.operationProposal.planDelete.rejected"
+      />
+    ),
+  },
   OP_PLAN_REGENERATE: {
     label: (key) => `chat.operationProposal.planRegenerate.${key}`,
     PreviewFields: PlanRegeneratePreviewFields,
@@ -1957,6 +1988,19 @@ export function ChatOperationProposalCard({
       : libraryApi.rejectProposal(proposalId);
     request
       .then((result) => {
+        if (
+          result.proposal_type === "OP_PLAN_DELETE" &&
+          result.status === "APPLIED"
+        ) {
+          const courseId = fieldString(result.result, "course_id");
+          const planId = fieldString(result.result, "plan_id");
+          if (courseId && planId) {
+            queryClient.removeQueries({
+              queryKey: learningPlanKeys.plan(courseId, planId),
+              exact: true,
+            });
+          }
+        }
         setOverrides((current) => ({
           ...current,
           [proposalId]: {
@@ -1968,6 +2012,7 @@ export function ChatOperationProposalCard({
           queryKey: [...libraryKeys.all, "proposals"],
         });
         void queryClient.invalidateQueries({ queryKey: learningPlanKeys.all });
+        void queryClient.invalidateQueries({ queryKey: ["chat-workbench"] });
         void queryClient.invalidateQueries({
           queryKey: planDraftKey(proposalId),
         });

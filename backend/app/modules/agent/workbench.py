@@ -247,6 +247,7 @@ async def workbench_catalog(session: AsyncSession, session_id: str) -> Workbench
         .join(LearningGoal, LearningGoal.id == LearningPlan.goal_id)
         .where(
             LearningGoal.id.in_(visible_goal_ids),
+            LearningPlan.deleted_at.is_(None),
         )
         .order_by(LearningPlan.created_at)
     )

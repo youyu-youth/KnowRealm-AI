@@ -64,7 +64,11 @@ async def load_item_context(
         .join(LearningPlan, LearningPlan.id == LearningPlanItem.plan_id)
         .join(LearningGoal, LearningGoal.id == LearningPlan.goal_id)
         .join(Course, Course.id == LearningGoal.course_id)
-        .where(LearningPlanItem.id == item_id, Course.deleted_at.is_(None))
+        .where(
+            LearningPlanItem.id == item_id,
+            LearningPlan.deleted_at.is_(None),
+            Course.deleted_at.is_(None),
+        )
     )
     row = (await session.execute(statement)).one_or_none()
     return None if row is None else (row[0], row[1], row[2])
@@ -227,7 +231,7 @@ async def _record_manual_operation(
     await record_direct_execution(
         session,
         action=action,
-        level=OperationLevel.L1.value,
+        level=(OperationLevel.L3 if action == "delete_plan" else OperationLevel.L1).value,
         target=target,
         payload_json=json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
         authorization=OperationAuthorization(trigger="USER_MANUAL"),

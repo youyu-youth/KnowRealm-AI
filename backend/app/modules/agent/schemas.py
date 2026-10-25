@@ -1014,6 +1014,31 @@ class PlanItemUpdateResult(BaseModel):
     entry_path: str | None = Field(default=None, description="资料关联修改后的计划项学习入口")
 
 
+class PlanDeletePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    plan_id: str = Field(
+        pattern=_UUID_PATTERN, description="要删除的计划版本 id，由 get_plan 查询取得"
+    )
+
+
+class PlanDeleteSnapshot(BaseModel):
+    """删除批准绑定具体版本及项修订，预览后变更须重新授权。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    plan_id: str
+    goal_id: str
+    course_id: str
+    course_name: str
+    title: str
+    plan_version: int
+    status: str
+    updated_at: datetime
+    goal_updated_at: datetime
+    item_versions: dict[str, datetime]
+
+
 class PlanItemCompletePayload(BaseModel):
     """OP_PLAN_ITEM_COMPLETE 提案判别载荷（L1）：勾选完成。"""
 

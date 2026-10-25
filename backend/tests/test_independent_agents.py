@@ -108,6 +108,13 @@ async def test_legacy_migration_keeps_messages_and_defaults_general(
     "mode,auth_mode,tool_name,args,scope",
     [
         ("ASK", "REQUEST_APPROVAL", "create_course", {"name": "禁止创建"}, "FREE"),
+        (
+            "ASK",
+            "FULL_ACCESS",
+            "delete_plan",
+            {"plan_id": "70000000-0000-4000-8000-000000000001"},
+            "FREE",
+        ),
         ("ASK", "AUTO_APPROVE", "propose_memory", {"items": []}, "FREE"),
         ("ASK", "FULL_ACCESS", "write_file", {"file_path": "/forbidden", "content": "x"}, "FREE"),
         ("RESEARCH", "REQUEST_APPROVAL", "propose_ingest", {"url": "https://example.com"}, "FREE"),

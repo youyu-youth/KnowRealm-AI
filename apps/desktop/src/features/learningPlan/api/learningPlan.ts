@@ -18,6 +18,11 @@ export const learningPlanApi = {
     apiFetch<PlanVersion[]>(`/api/courses/${courseId}/plans?goal_id=${goalId}`),
   plan: (courseId: string, planId: string) =>
     apiFetch<PlanDetail>(`/api/courses/${courseId}/plans/${planId}`),
+  delete: (courseId: string, planId: string) =>
+    apiFetch<components["schemas"]["PlanDeleteOut"]>(
+      `/api/courses/${courseId}/plans/${planId}`,
+      { method: "DELETE" },
+    ),
   updateItem: (
     courseId: string,
     planId: string,
@@ -68,6 +73,27 @@ export function usePlanDetail(courseId: string, planId: string | null) {
     // enabled 已保证 planId 非空（courseBrain.ts 同款收窄）。
     queryFn: () => learningPlanApi.plan(courseId, planId as string),
     enabled: planId != null,
+  });
+}
+
+export function useDeletePlan(courseId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (planId: string) => learningPlanApi.delete(courseId, planId),
+    onSuccess: (result) => {
+      queryClient.setQueryData<PlanVersion[]>(
+        learningPlanKeys.versions(courseId, result.goal_id),
+        (versions) =>
+          versions?.filter((version) => version.id !== result.plan_id),
+      );
+      // 失效前移除详情，避免仍挂载的旧视图重查已删除版本。
+      queryClient.removeQueries({
+        queryKey: learningPlanKeys.plan(courseId, result.plan_id),
+        exact: true,
+      });
+      void queryClient.invalidateQueries({ queryKey: learningPlanKeys.all });
+      void queryClient.invalidateQueries({ queryKey: ["chat-workbench"] });
+    },
   });
 }
 

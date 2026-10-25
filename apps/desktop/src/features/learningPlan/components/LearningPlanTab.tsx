@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { StatusTag } from "@/components/common/StatusTag";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -23,6 +23,7 @@ import {
 import { useRecordStudy } from "@/features/learningPlan/api/study";
 
 import { GoalCard } from "./GoalCard";
+import { DeletePlanDialog } from "./DeletePlanDialog";
 import { PlanBody } from "./PlanBody";
 import { QueryError } from "./QueryError";
 
@@ -90,13 +91,35 @@ export function LearningPlanTab({
   }
   return (
     <div className="grid gap-6">
+      {(goals.data?.length ?? 0) > 1 ? (
+        <div className="flex justify-end">
+          <Select
+            items={(goals.data ?? []).map((goal) => goalLabel(goal, t))}
+            value={currentGoal.id}
+            onValueChange={(value) => setSelectedGoalId(String(value))}
+          >
+            <SelectTrigger
+              size="sm"
+              className="min-w-44"
+              aria-label={t("learningPlan.goalSelect.label")}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {(goals.data ?? []).map((goal) => (
+                <SelectItem key={goal.id} value={goal.id}>
+                  {goalLabel(goal, t).label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      ) : null}
       {/* key 重挂载：切换目标后版本选择状态随目标重置（各目标版本互不相干）。 */}
       <GoalWorkspace
         key={currentGoal.id}
         courseId={courseId}
         goal={currentGoal}
-        goals={goals.data ?? []}
-        onGoalChange={setSelectedGoalId}
         focusedPlanId={focus?.plan_id}
         focusItemId={focusItemId}
       />
@@ -114,15 +137,11 @@ export function LearningPlanTab({
 function GoalWorkspace({
   courseId,
   goal,
-  goals,
-  onGoalChange,
   focusedPlanId,
   focusItemId,
 }: {
   courseId: string;
   goal: LearningGoal;
-  goals: LearningGoal[];
-  onGoalChange: (goalId: string) => void;
   focusedPlanId?: string;
   focusItemId?: string;
 }) {
@@ -130,12 +149,17 @@ function GoalWorkspace({
   const versions = usePlanVersions(courseId, goal.id);
   // null = 跟随生效版本（默认视图）；切换后显式选中历史版本（只读）。
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
+  const [deletingPlan, setDeletingPlan] = useState<PlanVersion | null>(null);
 
   const activeVersion = versions.data?.find(
     (version) => version.status === "ACTIVE",
   );
-  const currentPlanId =
-    selectedPlanId ?? focusedPlanId ?? activeVersion?.id ?? null;
+  const currentVersion =
+    versions.data?.find((version) => version.id === selectedPlanId) ??
+    versions.data?.find((version) => version.id === focusedPlanId) ??
+    activeVersion ??
+    versions.data?.[0];
+  const currentPlanId = currentVersion?.id ?? null;
   const plan = usePlanDetail(courseId, currentPlanId);
 
   if (versions.isError) {
@@ -185,30 +209,6 @@ function GoalWorkspace({
 
   return (
     <div className="grid gap-6">
-      {goals.length > 1 ? (
-        <div className="flex justify-end">
-          <Select
-            items={goals.map((goal) => goalLabel(goal, t))}
-            value={goal.id}
-            onValueChange={(value) => onGoalChange(String(value))}
-          >
-            <SelectTrigger
-              size="sm"
-              className="min-w-44"
-              aria-label={t("learningPlan.goalSelect.label")}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {goals.map((goal) => (
-                <SelectItem key={goal.id} value={goal.id}>
-                  {goalLabel(goal, t).label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      ) : null}
       <GoalCard
         goal={goal}
         progress={
@@ -228,26 +228,36 @@ function GoalWorkspace({
               <StatusTag>{t("learningPlan.version.readonly")}</StatusTag>
             ) : null}
           </div>
-          <Select
-            items={versions.data.map((version) => versionLabel(version, t))}
-            value={currentPlanId ?? undefined}
-            onValueChange={(value) => setSelectedPlanId(String(value))}
-          >
-            <SelectTrigger
-              size="sm"
-              className="min-w-44"
-              aria-label={t("learningPlan.version.selectLabel")}
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              items={versions.data.map((version) => versionLabel(version, t))}
+              value={currentPlanId ?? undefined}
+              onValueChange={(value) => setSelectedPlanId(String(value))}
             >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {versions.data.map((version) => (
-                <SelectItem key={version.id} value={version.id}>
-                  {versionLabel(version, t).label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+              <SelectTrigger
+                size="sm"
+                className="min-w-44"
+                aria-label={t("learningPlan.version.selectLabel")}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {versions.data.map((version) => (
+                  <SelectItem key={version.id} value={version.id}>
+                    {versionLabel(version, t).label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={!currentVersion}
+              onClick={() => setDeletingPlan(currentVersion ?? null)}
+            >
+              {t("learningPlan.delete.action")}
+            </Button>
+          </div>
         </div>
         <PlanBody
           dailyBudget={goal.daily_minutes ?? 120}
@@ -260,6 +270,14 @@ function GoalWorkspace({
           focusItemId={focusItemId}
         />
       </section>
+      {deletingPlan ? (
+        <DeletePlanDialog
+          courseId={courseId}
+          goalTitle={goal.title}
+          plan={deletingPlan}
+          onClose={() => setDeletingPlan(null)}
+        />
+      ) : null}
     </div>
   );
 }

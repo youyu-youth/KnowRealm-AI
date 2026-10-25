@@ -702,16 +702,16 @@
     },
     "goalSelect": {
       "label": "切换学习目标",
-      "activeOption": "{{title}} · 进行中",
-      "historyOption": "{{title}} · 历史"
+      "activeOption": "{{title}}，进行中",
+      "historyOption": "{{title}}，历史"
     },
     "version": {
       "sectionLabel": "计划版本区",
       "sectionTitle": "计划项",
       "selectLabel": "切换计划版本",
-      "readonly": "历史版本 · 只读",
-      "activeOption": "第 {{version}} 版 · 生效中",
-      "historyOption": "第 {{version}} 版 · 历史"
+      "readonly": "历史版本，只读",
+      "activeOption": "第 {{version}} 版，生效中",
+      "historyOption": "第 {{version}} 版，历史"
     },
     "item": {
       "completeLabel": "完成「{{content}}」",
@@ -730,6 +730,14 @@
       "minutesPlaceholder": "分钟",
       "save": "保存",
       "cancel": "取消"
+    },
+    "delete": {
+      "action": "删除此版本",
+      "title": "删除第 {{version}} 版学习计划？",
+      "description": "将删除“{{title}}”的此版本及 {{count}} 个计划项。学习目标、资料和已有学习成果保留，旧版不会自动启用。此操作暂无恢复入口。",
+      "cancel": "取消",
+      "confirm": "确认删除",
+      "deleting": "正在删除…"
     }
   },
   "spaces": {
@@ -2769,6 +2777,16 @@
         "failed": "执行失败",
         "accept": "确认",
         "failedDetail": "执行失败：{{reason}}"
+      },
+      "planDelete": {
+        "accepted": "学习计划版本已删除。",
+        "rejected": "已取消删除，学习计划保留。",
+        "failed": "学习计划删除未完成。",
+        "failedDetail": "学习计划删除未完成（{{reason}}），请刷新后重试。",
+        "accept": "确认删除此版本",
+        "reject": "取消删除",
+        "version": "第 {{version}} 版，{{count}} 个计划项",
+        "warning": "删除此版本及其计划项，保留目标、资料和已有学习成果。旧版不会自动启用，此操作暂无恢复入口。"
       }
     },
     "authMode": {

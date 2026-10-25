@@ -225,6 +225,124 @@ async function selectOption(comboboxName: string, optionName: string) {
 }
 
 describe("学习计划 Tab", () => {
+  it.each(["current", "history"] as const)(
+    "确认后仅删除选中的 %s 版本",
+    async (target) => {
+      let available = [...versions];
+      const calls: string[] = [];
+      const deletedDetailRequests: string[] = [];
+      server.use(
+        http.get(VERSIONS_URL, () => HttpResponse.json(available)),
+        http.get(PLAN_URL, () => {
+          if (calls.includes(PLAN_ID)) deletedDetailRequests.push(PLAN_ID);
+          return HttpResponse.json(currentPlan);
+        }),
+        http.get(HISTORY_PLAN_URL, () => {
+          if (calls.includes(HISTORY_PLAN_ID))
+            deletedDetailRequests.push(HISTORY_PLAN_ID);
+          return HttpResponse.json(historyPlan);
+        }),
+        http.delete(`${DETAIL_URL}/plans/:planId`, ({ params }) => {
+          const id = String(params.planId);
+          calls.push(id);
+          available = available.filter((version) => version.id !== id);
+          return HttpResponse.json({
+            plan_id: id,
+            goal_id: GOAL_ID,
+            course_id: COURSE_ID,
+            plan_version: target === "current" ? 2 : 1,
+          });
+        }),
+      );
+      renderAt(ROUTE_PATH);
+      await screen.findByText("通读进程调度转写");
+      if (target === "history")
+        await selectOption("切换计划版本", "第 1 版，历史");
+      fireEvent.click(
+        await screen.findByRole("button", { name: "删除此版本" }),
+      );
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).getByRole("heading")).toHaveTextContent(
+        target === "current" ? "第 2 版" : "第 1 版",
+      );
+      expect(calls).toEqual([]);
+      fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+      await waitFor(() =>
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+      );
+      expect(calls).toEqual([]);
+      fireEvent.click(screen.getByRole("button", { name: "删除此版本" }));
+      fireEvent.click(
+        within(await screen.findByRole("dialog")).getByRole("button", {
+          name: "确认删除",
+        }),
+      );
+      await waitFor(() =>
+        expect(calls).toEqual([
+          target === "current" ? PLAN_ID : HISTORY_PLAN_ID,
+        ]),
+      );
+      await waitFor(() =>
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+      );
+      expect(
+        await screen.findByText(
+          target === "current" ? "旧版条目一" : "通读进程调度转写",
+        ),
+      ).toBeInTheDocument();
+      if (target === "current") {
+        expect(
+          screen.getByRole("checkbox", { name: "完成「旧版条目一」" }),
+        ).toHaveAttribute("aria-disabled", "true");
+      }
+      expect(deletedDetailRequests).toEqual([]);
+    },
+  );
+
+  it("删除失败保留版本并可重试，删除最后一版后仍能切换历史目标", async () => {
+    let attempts = 0;
+    let available = [versions[0]];
+    server.use(
+      http.get(GOALS_URL, () => HttpResponse.json([activeGoal, completedGoal])),
+      http.get(`${DETAIL_URL}/plans`, ({ request }) =>
+        HttpResponse.json(
+          new URL(request.url).searchParams.get("goal_id") === GOAL2_ID
+            ? completedGoalVersions
+            : available,
+        ),
+      ),
+      http.get(PLAN_URL, () => HttpResponse.json(currentPlan)),
+      http.get(PLAN2_URL, () => HttpResponse.json(completedGoalPlan)),
+      http.delete(PLAN_URL, () => {
+        attempts += 1;
+        if (attempts === 1)
+          return HttpResponse.json(
+            { code: "INTERNAL_ERROR", detail: "暂时无法删除" },
+            { status: 500 },
+          );
+        available = [];
+        return HttpResponse.json({
+          plan_id: PLAN_ID,
+          goal_id: GOAL_ID,
+          course_id: COURSE_ID,
+          plan_version: 2,
+        });
+      }),
+    );
+    renderAt(ROUTE_PATH);
+    await screen.findByText("通读进程调度转写");
+    fireEvent.click(await screen.findByRole("button", { name: "删除此版本" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "确认删除" }));
+    expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByText("通读进程调度转写")).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "确认删除" }));
+    expect(await screen.findByText("还没有学习计划")).toBeInTheDocument();
+    await selectOption("切换学习目标", "吃透 Linux 内核，历史");
+    expect(await screen.findByText("读完内核调度器章节")).toBeInTheDocument();
+    expect(attempts).toBe(2);
+  });
+
   it("渲染目标卡与阶段分组计划项（tab 入 URL 路由可达）", async () => {
     server.use(
       http.get(VERSIONS_URL, () => HttpResponse.json(versions)),
@@ -345,9 +463,9 @@ describe("学习计划 Tab", () => {
     renderAt(ROUTE_PATH);
     await screen.findByText("通读进程调度转写", undefined, { timeout: 5_000 });
 
-    await selectOption("切换计划版本", "第 1 版 · 历史");
+    await selectOption("切换计划版本", "第 1 版，历史");
 
-    expect(await screen.findByText("历史版本 · 只读")).toBeInTheDocument();
+    expect(await screen.findByText("历史版本，只读")).toBeInTheDocument();
     await screen.findByText("旧版条目一");
     expect(
       within(screen.getByRole("region", { name: "计划版本区" })).queryByRole(
@@ -433,7 +551,7 @@ describe("学习计划 Tab", () => {
     await waitFor(() => expect(goalTrigger).toBeEnabled());
     fireEvent.click(goalTrigger);
     const historyOption = await screen.findByRole("option", {
-      name: "吃透 Linux 内核 · 历史",
+      name: "吃透 Linux 内核，历史",
     });
     fireEvent.pointerDown(historyOption);
     fireEvent.pointerUp(historyOption);

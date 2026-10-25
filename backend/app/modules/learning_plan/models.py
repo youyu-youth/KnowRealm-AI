@@ -49,6 +49,7 @@ class LearningPlan(Base):
     daily_limit_minutes: Mapped[int | None] = mapped_column(Integer, default=None)
     created_at: Mapped[datetime] = mapped_column(ISODateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(ISODateTime, default=utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(ISODateTime, default=None)
 
 
 class LearningPlanItem(Base):

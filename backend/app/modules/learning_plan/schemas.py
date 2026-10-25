@@ -248,6 +248,15 @@ class PlanSuggestedContent(BaseModel):
         return clean_plan_text(value, "建议内容不能为空白")
 
 
+class PlanDeleteOut(BaseModel):
+    """已删除的计划版本回执，关联资料与学习成果保留。"""
+
+    plan_id: str
+    goal_id: str
+    course_id: str
+    plan_version: int
+
+
 class PlanMaterialGap(BaseModel):
     """无资料路径的资料缺口条目（引导用户补充资料后再生成正式计划）。"""
 

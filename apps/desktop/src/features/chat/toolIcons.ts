@@ -87,6 +87,7 @@ export const TOOL_ICONS: Record<string, typeof Wrench> = {
   confirm_plan: ClipboardCheck,
   update_plan_item: CalendarClock,
   complete_plan_item: CheckCheck,
+  delete_plan: Trash2,
   regenerate_plan: RefreshCw,
   create_goal: Flag,
   update_goal: SquarePen,

@@ -26,6 +26,7 @@ from app.modules.learning_plan.schemas import (
     GoalUpdate,
     PlanConfirmCore,
     PlanConfirmItem,
+    PlanDeleteOut,
     PlanItemOut,
     PlanItemStatus,
     PlanItemUpdate,
@@ -245,6 +246,7 @@ class PlanService:
             select(LearningPlan.id).where(
                 LearningPlan.goal_id == goal_id,
                 LearningPlan.status == PlanStatus.ACTIVE.value,
+                LearningPlan.deleted_at.is_(None),
             )
         )
         if existing is not None:
@@ -257,6 +259,7 @@ class PlanService:
     @staticmethod
     async def _next_version(session: AsyncSession, goal_id: str, now: datetime) -> LearningPlan:
         """新 ACTIVE 版本头（版本号 = 现有最大版本 + 1，调用方事务内 flush）。"""
+        # 包含已删除版本，避免用户和历史回执中的版本号被复用。
         next_version = 1 + (
             await session.scalar(
                 select(func.max(LearningPlan.plan_version)).where(LearningPlan.goal_id == goal_id)
@@ -379,6 +382,7 @@ class PlanService:
             .where(
                 LearningPlan.goal_id == goal_id,
                 LearningPlan.status == PlanStatus.ACTIVE.value,
+                LearningPlan.deleted_at.is_(None),
             )
             .order_by(LearningPlan.plan_version.desc())
         )
@@ -396,7 +400,11 @@ class PlanService:
             select(LearningPlan, LearningGoal)
             .join(LearningGoal, LearningGoal.id == LearningPlan.goal_id)
             .join(Course, Course.id == LearningGoal.course_id)
-            .where(LearningPlan.id == plan_id, Course.deleted_at.is_(None))
+            .where(
+                LearningPlan.id == plan_id,
+                LearningPlan.deleted_at.is_(None),
+                Course.deleted_at.is_(None),
+            )
         )
         if expected_course_id is not None:
             statement = statement.where(LearningGoal.course_id == expected_course_id)
@@ -412,12 +420,50 @@ class PlanService:
             await session.execute(
                 select(LearningPlan, func.count(LearningPlanItem.id))
                 .outerjoin(LearningPlanItem, LearningPlanItem.plan_id == LearningPlan.id)
-                .where(LearningPlan.goal_id == goal_id)
+                .where(LearningPlan.goal_id == goal_id, LearningPlan.deleted_at.is_(None))
                 .group_by(LearningPlan.id)
                 .order_by(LearningPlan.plan_version.desc())
             )
         ).all()
         return [(plan, int(count)) for plan, count in rows]
+
+    @staticmethod
+    async def soft_delete_core(
+        session: AsyncSession, plan: LearningPlan, goal: LearningGoal
+    ) -> PlanDeleteOut:
+        """调用方事务内删除版本；保留计划项完成事实、练习成果及资料。"""
+        plan.deleted_at = plan.updated_at = utcnow()
+        await session.flush()
+        return PlanDeleteOut(
+            plan_id=plan.id,
+            goal_id=goal.id,
+            course_id=goal.course_id,
+            plan_version=plan.plan_version,
+        )
+
+    @staticmethod
+    async def soft_delete(session: AsyncSession, course_id: str, plan_id: str) -> PlanDeleteOut:
+        async with session.begin():
+            # 写锁先于读取，避免并发项编辑或重复删除沿用旧快照。
+            await session.execute(
+                update(LearningPlan)
+                .where(LearningPlan.id == plan_id)
+                .values(updated_at=LearningPlan.updated_at)
+            )
+            found = await PlanService.get_with_goal(session, plan_id, expected_course_id=course_id)
+            if found is None:
+                raise CodedHTTPException(
+                    code="PLAN_NOT_FOUND", status_code=404, detail="学习计划不存在或已删除"
+                )
+            result = await PlanService.soft_delete_core(session, *found)
+            await record_manual_audit(
+                session,
+                action="delete_plan",
+                target=("plan", plan_id),
+                payload={"plan_id": plan_id},
+                result=result.model_dump(mode="json"),
+            )
+            return result
 
     @staticmethod
     async def list_items(session: AsyncSession, plan_id: str) -> list[LearningPlanItem]:
@@ -486,6 +532,10 @@ class PlanItemService:
     @staticmethod
     def require_active_plan(plan: LearningPlan) -> None:
         """编辑 / 完成 / 跳过只对 ACTIVE 版本开放（SUPERSEDED / COMPLETED 只读）。"""
+        if plan.deleted_at is not None:
+            raise CodedHTTPException(
+                code="PLAN_NOT_FOUND", status_code=404, detail="学习计划不存在或已删除"
+            )
         if plan.status != PlanStatus.ACTIVE.value:
             raise CodedHTTPException(
                 code="PLAN_VERSION_NOT_ACTIVE",

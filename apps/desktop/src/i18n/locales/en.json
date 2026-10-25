@@ -704,16 +704,16 @@
     },
     "goalSelect": {
       "label": "Switch learning goal",
-      "activeOption": "{{title}} · Active",
-      "historyOption": "{{title}} · History"
+      "activeOption": "{{title}}, Active",
+      "historyOption": "{{title}}, History"
     },
     "version": {
       "sectionLabel": "Plan versions",
       "sectionTitle": "Plan items",
       "selectLabel": "Switch plan version",
-      "readonly": "History · read-only",
-      "activeOption": "v{{version}} · active",
-      "historyOption": "v{{version}} · history"
+      "readonly": "History, read-only",
+      "activeOption": "v{{version}}, active",
+      "historyOption": "v{{version}}, history"
     },
     "item": {
       "completeLabel": "Complete \"{{content}}\"",
@@ -732,6 +732,14 @@
       "minutesPlaceholder": "min",
       "save": "Save",
       "cancel": "Cancel"
+    },
+    "delete": {
+      "action": "Delete this version",
+      "title": "Delete plan version {{version}}?",
+      "description": "Delete this version of “{{title}}” (plan items: {{count}}). The goal, materials and existing learning results are kept. Older versions stay inactive. Restoration is currently unavailable.",
+      "cancel": "Cancel",
+      "confirm": "Delete version",
+      "deleting": "Deleting…"
     }
   },
   "spaces": {
@@ -2791,6 +2799,16 @@
         "failed": "Action failed",
         "accept": "Confirm",
         "failedDetail": "Action failed: {{reason}}"
+      },
+      "planDelete": {
+        "accepted": "The learning plan version was deleted.",
+        "rejected": "Deletion cancelled. The plan was kept.",
+        "failed": "The learning plan could not be deleted.",
+        "failedDetail": "The learning plan could not be deleted ({{reason}}). Refresh and try again.",
+        "accept": "Delete this version",
+        "reject": "Cancel deletion",
+        "version": "Version {{version}}, plan items: {{count}}",
+        "warning": "Delete this version and its items while keeping the goal, materials and existing learning results. Older versions stay inactive. Restoration is currently unavailable."
       }
     },
     "authMode": {

@@ -304,6 +304,7 @@ class ProposalType(StrEnum):
     # 第三阶段工单 03：计划项编辑 / 完成与重生成（L1 就地写 + L2 换代）。
     OP_PLAN_ITEM_UPDATE = "OP_PLAN_ITEM_UPDATE"
     OP_PLAN_ITEM_COMPLETE = "OP_PLAN_ITEM_COMPLETE"
+    OP_PLAN_DELETE = "OP_PLAN_DELETE"
     OP_PLAN_REGENERATE = "OP_PLAN_REGENERATE"
     # 第三阶段工单 05：共享来源引用增删（L1 写动作；引用不触原资料）。
     OP_SHARED_REF_ADD = "OP_SHARED_REF_ADD"

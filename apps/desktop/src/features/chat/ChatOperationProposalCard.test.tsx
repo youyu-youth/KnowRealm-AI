@@ -891,6 +891,32 @@ function deleteMoveFixture(
 }
 
 describe("ChatOperationProposalCard — 删除与跨课迁移（工单 04）", () => {
+  it("计划删除预览绑定课程目标和版本，确认后展示回执", async () => {
+    const proposal = {
+      ...deleteMoveFixture(),
+      proposal_type: "OP_PLAN_DELETE",
+      payload: { plan_id: "plan-1" },
+      snapshot: {
+        course_name: "操作系统",
+        title: "掌握进程调度",
+        plan_version: 3,
+        item_versions: { "item-1": "2026-10-25T08:00:00Z" },
+      },
+    };
+    listProposals.mockResolvedValue([proposal]);
+    confirmProposal.mockResolvedValue({
+      ...proposal,
+      status: "APPLIED",
+      result: { plan_id: "plan-1", plan_version: 3 },
+    });
+    renderWithQuery(<ChatOperationProposalCard sessionId={SESSION_ID} />);
+    expect(await screen.findByText("操作系统 / 掌握进程调度")).toBeVisible();
+    expect(screen.getByText("第 3 版，1 个计划项")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "确认删除此版本" }));
+    expect(await screen.findByText("学习计划版本已删除。")).toBeVisible();
+    expect(confirmProposal).toHaveBeenCalledWith("p-d1", undefined);
+  });
+
   it("OP_RECORD_SOFT_DELETE 预览：目标记录 + 资产计数 + 不可逆警告", async () => {
     listProposals.mockResolvedValue([deleteMoveFixture()]);
     renderWithQuery(<ChatOperationProposalCard sessionId={SESSION_ID} />);
