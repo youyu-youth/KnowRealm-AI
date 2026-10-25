@@ -48,6 +48,19 @@
 - 新增两项回归：不重开视图即可读到 r2，并由下一次点击明确确认 r2；确认途中切换返回并留下保存失败的本地输入后，迟到的确认失败触发回查仍保留输入、错误状态和禁用确认。真实组件/QueryClient，MSW 控制外部 HTTP，提案查询始终返回 PENDING。
 - 相关确认卡、工作台、稿件与目标视图 69 项通过：`.pytest-tmp-runs/20261024T133727Z-f7ff912f/frontend`；范围 ESLint、Prettier、双 TypeScript 与构建通过：`.tmp/02/check-changed-confirm-conflict-final.log`。本次未重跑全量或原生桌面验收。
 
+### 生成记录入口与待确认稿查询补修（2026-10-25）
+
+- 只读核对用户截图对应的真实会话：展开的生成效果是旧 20 项结果，当前另有 3 项 `OP_PLAN_CONFIRM` PENDING 提案及修订 1 的持久编辑稿，两者内容不同。该提案并未丢失；直接生成记录没有提案关联，界面缺少从只读记录找到当前稿的入口，`get_plan` 又只查询生效计划。
+- 生成记录增加明确只读标识，将已有提案入口移到正文前；无直接关联时，提供同目标待确认稿的导航入口。仍打开原有编辑组件及确认/放弃动作，不把旧 20 项改成新 3 项，不为历史结果伪造提案关联或批准。
+- 既有 `get_plan` 通过 `PlanDraftService.pending_for_goal` 返回当前会话、当前目标的待确认/失败稿及最新已保存修订和正文；保留原 `plan` 字段，新增只读 `drafts`，排除其他会话、终态与已删除稿。旧提案没有稿件行时只读原载荷，不创建身份。查询及聊天“确认”不改变提案状态，仍需对实际预览的修订显式批准。无新 Tool、HTTP 契约、迁移、依赖或授权路径。
+- 前端 RED `.pytest-tmp-runs/20261025T005821Z-54766c21/frontend`：原回归加入旧 20 项记录和独立 3 项稿，因缺少入口失败；GREEN `.pytest-tmp-runs/20261025T005952Z-61eff29b/frontend`。后端 RED `.pytest-tmp-runs/20261025T010057Z-b0ae23ae/backend`：真实 Worker 保存修订 2 后查询缺失 `drafts`；GREEN `.pytest-tmp-runs/20261025T010214Z-22e9ac99/backend`。
+- 最终相关后端 82 项 PASS：`.pytest-tmp-runs/20261025T010552Z-971a60a2/backend`，包含学习计划、编辑稿、工作台、公共导入守卫及工具预算。相关前端与双语一致性 72 项 PASS：`.pytest-tmp-runs/20261025T010907Z-5bfde23a/frontend`。范围 ESLint、Prettier、双 TypeScript、构建、Ruff 与 Pyright PASS：`.tmp/02/check-changed-generation-entry.log`。
+- 当前源码在独立进程以 SQLite `mode=ro` 调用真实库上的 `get_plan`，返回无生效计划、1 份 PENDING 稿、修订 1、3 项，与原库事实一致：`.tmp/02/entry-recovery/live-read-result.json`。该检查不经过仍在运行的旧后端、不调用模型、不批准用户计划；桌面必须完整退出并重新启动以加载后端修复。
+- 独立 API `43148`、前端 `1448` 与数据目录 `.tmp/02/entry-recovery/data` 复现“20 项旧记录 + 3 项当前稿”。历史生成效果是固定 ORM 数据夹具，不作为真实模型生成验收；3 项稿经生产 Tool/Service 创建，界面编辑、保存、批准与重复请求使用真实 API/SQLite。Browser Use doctor 无 daemon/连接，改用已安装 Playwright，官方 Tauri mock 只替换 IPC/窗口外壳。
+- 浏览器预检、入口与 3 项编辑控件、编辑后稳定身份、切换/刷新及旧 20 项预览保留 PASS：`.tmp/02/entry-recovery/edit-result.json`。实际重启独立服务后，四主题各两组（中文 M 宽窗、英文 L 窄窗）几何、入口实际 Tab/Enter、保存恢复、确认与幂等 PASS：`resume-result.json`。8 张矩阵截图及入口/初始 3 项截图已逐张人工复核；新入口各组合的几何与键盘另有断言。
+- UI 启发式 linter 对共享 Button 未内联 focus/hover 报警；已核对 `components/ui/button.tsx` 的既有状态样式并通过实际键盘焦点验证，未添加重复 class 或放宽配置。本次未重跑全量、真实模型对话、Tauri/WebView2 或 Windows 系统缩放，不改变初版全量红灯及原生待验状态。
+- `code-review` Standards：0 项硬违规、0 项需处理异味；Spec：0 项遗漏/越界/错误实现。两轴仅只读复核，未启动测试。测试 API 与前端已关闭，端口无监听；保留证据，不提交临时脚本、数据库、日志或截图。
+
 ### 基点比较
 
 独立 detached worktree：`E:/workspace/project/my/KnowRealm-AI-baseline-workbench02-45c3292`，提交 `45c3292c754a5d6de922c35026d1787348b2b6b8`；后端通过 `uv sync --frozen --directory backend` 安装独立 `.venv`，无依赖目录链接。与当前测试顺序执行，未放宽超时或过滤全量。

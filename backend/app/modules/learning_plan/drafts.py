@@ -4,7 +4,7 @@ import json
 from typing import cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,6 +33,40 @@ def draft_conflict() -> CodedHTTPException:
 
 
 class PlanDraftService:
+    @staticmethod
+    async def pending_for_goal(
+        session: AsyncSession, goal_id: str, session_id: str
+    ) -> list[dict[str, object]]:
+        rows = await session.execute(
+            select(AgentProposal, LearningPlanDraft)
+            .outerjoin(LearningPlanDraft, LearningPlanDraft.proposal_id == AgentProposal.id)
+            .where(
+                AgentProposal.proposal_type == "OP_PLAN_CONFIRM",
+                AgentProposal.status.in_(("PENDING", "FAILED")),
+                AgentProposal.session_id == session_id,
+                func.json_extract(AgentProposal.payload_json, "$.goal_id") == goal_id,
+                LearningPlanDraft.deleted_at.is_(None),
+            )
+            .order_by(AgentProposal.created_at)
+        )
+        result: list[dict[str, object]] = []
+        for proposal, draft in rows:
+            raw = (
+                (await PlanDraftService.content(session, draft)).payload_json
+                if draft is not None
+                else proposal.payload_json
+            )
+            result.append(
+                {
+                    "proposal_id": proposal.id,
+                    "status": proposal.status,
+                    "draft_id": draft.id if draft is not None else None,
+                    "draft_revision": draft.revision if draft is not None else None,
+                    "payload": PlanDraftContent.model_validate_json(raw).model_dump(mode="json"),
+                }
+            )
+        return result
+
     @staticmethod
     async def find(session: AsyncSession, proposal_id: str) -> LearningPlanDraft | None:
         return await session.scalar(

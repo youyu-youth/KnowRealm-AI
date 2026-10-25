@@ -18,6 +18,16 @@ export function WorkbenchItemView({
 }) {
   const { t } = useTranslation();
   const workspace = useWorkbench();
+  const pendingPlans =
+    item.kind === "generation" && item.goal_id && !item.proposal_id
+      ? (workspace?.items.filter(
+          (candidate) =>
+            candidate.kind === "proposal" &&
+            candidate.proposal_type === "OP_PLAN_CONFIRM" &&
+            candidate.goal_id === item.goal_id &&
+            ["PENDING", "FAILED"].includes(candidate.status),
+        ) ?? [])
+      : [];
   switch (item.kind) {
     case "goal":
       return <WorkbenchGoalView item={item} />;
@@ -57,6 +67,37 @@ export function WorkbenchItemView({
     case "generation":
       return (
         <div className="grid gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-label text-muted-foreground">
+              {t("chat.workbench.generationReadonly")}
+            </span>
+            {pendingPlans.map((proposal, index) => (
+              <Button
+                key={proposal.id}
+                variant="outline"
+                size="sm"
+                onClick={() => workspace?.openItem(`proposal:${proposal.id}`)}
+              >
+                {t(
+                  pendingPlans.length === 1
+                    ? "chat.workbench.openPendingPlan"
+                    : "chat.workbench.openPendingPlanNumber",
+                  { index: index + 1 },
+                )}
+              </Button>
+            ))}
+            {item.proposal_id ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  workspace?.openItem(`proposal:${item.proposal_id}`)
+                }
+              >
+                {t("chat.workbench.openProposal")}
+              </Button>
+            ) : null}
+          </div>
           {item.error_code ? (
             <p role="alert">
               {t(`errors.${item.error_code}`, {
@@ -66,17 +107,6 @@ export function WorkbenchItemView({
           ) : null}
           {item.preview ? (
             <PlanPhasesPreview payload={item.preview} snapshot={null} t={t} />
-          ) : null}
-          {item.proposal_id ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                workspace?.openItem(`proposal:${item.proposal_id}`)
-              }
-            >
-              {t("chat.workbench.openProposal")}
-            </Button>
           ) : null}
           {item.run_id ? (
             <Button

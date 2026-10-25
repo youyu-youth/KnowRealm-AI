@@ -1,10 +1,12 @@
 """工作台公开 API：真实 ChatTurn/Worker/SQLite，模型只替换供应商边界。"""
 
 import asyncio
+import json
 from pathlib import Path
 from typing import Any
 
 import pytest
+from langchain_core.messages import ToolMessage
 
 from app.modules.learning_plan.scheduling import local_today
 from app.modules.llm.service import OpenAiCompatiblePlanDraftModel, StructuredModelResult
@@ -91,6 +93,65 @@ async def test_saved_plan_draft_survives_new_messages_and_rejection(
         assert (
             await client.get(f"/api/courses/{COURSE_ID}/plans", params={"goal_id": GOAL_ID})
         ).json() == []
+
+
+@pytest.mark.anyio
+async def test_agent_reads_saved_pending_draft_without_treating_chat_as_approval(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with recovery_app(
+        tmp_path,
+        monkeypatch,
+        replies=[
+            ToolCallReply("confirm_plan", packed_payload(record_ids=(None, None, None))),
+            ["等待确认"],
+            ToolCallReply("get_plan", {"goal_id": GOAL_ID}),
+            ["请在工作台审阅后确认"],
+            ToolCallReply("get_plan", {"goal_id": GOAL_ID}),
+            ["本会话没有待确认稿"],
+        ],
+    ) as (app, client, captured):
+        await seed_course(app.state.session_factory)
+        await seed_goal(app.state.session_factory)
+        chat_id = await create_session(client)
+        first = await submit(client, chat_id, "制定计划", request_id="draft-query-create")
+        assert (await wait_terminal(client, first.json()["id"]))["status"] == "COMPLETED"
+        proposals = (await client.get("/api/proposals", params={"session_id": chat_id})).json()
+        proposal = next(p for p in proposals if p["proposal_type"] == "OP_PLAN_CONFIRM")
+        url = f"/api/proposals/{proposal['id']}/plan-draft"
+        draft = (await client.get(url)).json()
+        draft["payload"]["phases"][0]["items"][0]["estimated_minutes"] = 45
+        saved = await client.put(url, json={"base_revision": 1, "payload": draft["payload"]})
+        assert saved.status_code == 200
+        second = await submit(client, chat_id, "确认", request_id="draft-query-read")
+        assert (await wait_terminal(client, second.json()["id"]))["status"] == "COMPLETED"
+        tool_result = next(
+            message
+            for message in reversed(captured[-1])
+            if isinstance(message, ToolMessage) and message.name == "get_plan"
+        )
+        assert isinstance(tool_result.content, str)
+        result = json.loads(tool_result.content)
+        assert result["plan"] is None
+        assert len(result["drafts"]) == 1
+        assert result["drafts"][0]["proposal_id"] == proposal["id"]
+        assert result["drafts"][0]["draft_id"] == draft["id"]
+        assert result["drafts"][0]["draft_revision"] == 2
+        assert result["drafts"][0]["payload"] == saved.json()["payload"]
+        assert (await client.get(url)).json()["proposal_status"] == "PENDING"
+        assert (
+            await client.get(f"/api/courses/{COURSE_ID}/plans", params={"goal_id": GOAL_ID})
+        ).json() == []
+        other_chat = await create_session(client)
+        other = await submit(client, other_chat, "查询计划", request_id="draft-query-scope")
+        assert (await wait_terminal(client, other.json()["id"]))["status"] == "COMPLETED"
+        other_result = next(
+            message
+            for message in reversed(captured[-1])
+            if isinstance(message, ToolMessage) and message.name == "get_plan"
+        )
+        assert isinstance(other_result.content, str)
+        assert json.loads(other_result.content)["drafts"] == []
 
 
 @pytest.mark.anyio

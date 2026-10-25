@@ -127,7 +127,7 @@ it("分栏键盘调宽和复位可用，新对象到达不改变阅读焦点", a
   ).not.toBeInTheDocument();
 });
 
-it("关闭待确认草案后重开保留人工编辑，确认时提交修改后的内容", async () => {
+it("生成记录可打开当前待确认稿，关闭重开保留编辑并按修订确认", async () => {
   const originalItems = ["阅读资料", "整理笔记", "完成自测"].map(
     (content, index) => ({
       draft_item_id: `draft-item-${index}`,
@@ -184,11 +184,39 @@ it("关闭待确认草案后重开保留人工编辑，确认时提交修改后�
       HttpResponse.json({
         items: [
           {
+            kind: "generation",
+            id: "old-generation",
+            title: "原始生成记录",
+            status: "SUCCEEDED",
+            goal_id: proposal.payload.goal_id,
+            preview: {
+              goal_id: proposal.payload.goal_id,
+              phases: [
+                {
+                  title: "旧方案",
+                  items: Array.from({ length: 20 }, (_, index) => ({
+                    content: `旧生成任务 ${index + 1}`,
+                    estimated_minutes: 30,
+                  })),
+                },
+              ],
+            },
+          } satisfies WorkbenchItem,
+          {
             kind: "proposal",
             id: proposal.id,
             title: "待确认草案",
             status: "PENDING",
             proposal_type: "OP_PLAN_CONFIRM",
+            goal_id: proposal.payload.goal_id,
+          } satisfies WorkbenchItem,
+          {
+            kind: "proposal",
+            id: "unrelated-draft",
+            title: "其他目标的草案",
+            status: "PENDING",
+            proposal_type: "OP_PLAN_CONFIRM",
+            goal_id: "another-goal",
           } satisfies WorkbenchItem,
         ],
         unavailable: false,
@@ -216,10 +244,21 @@ it("关闭待确认草案后重开保留人工编辑，确认时提交修改后�
   fireEvent.click(screen.getByRole("button", { name: "打开工作台" }));
   const directory = await screen.findByRole("navigation", { name: "对象目录" });
   fireEvent.click(
-    await within(directory).findByRole("button", { name: /待确认草案/ }),
+    await within(directory).findByRole("button", { name: /原始生成记录/ }),
   );
-  const draft = screen.getByRole("region", { name: "待确认草案" });
+  const generation = screen.getByRole("region", { name: "原始生成记录" });
+  expect(within(generation).getByText("生成记录，只读")).toBeVisible();
+  expect(within(generation).queryAllByRole("spinbutton")).toHaveLength(0);
+  fireEvent.click(
+    within(generation).getByRole("button", { name: "打开待确认计划" }),
+  );
+  const draft = await screen.findByRole("region", { name: "待确认草案" });
   const dates = await within(draft).findAllByLabelText("排期日期");
+  expect(dates).toHaveLength(3);
+  expect(
+    within(draft).getByRole("button", { name: "放弃学习计划" }),
+  ).toBeEnabled();
+  expect(within(generation).getByText("旧生成任务 20")).toBeVisible();
   fireEvent.change(dates[0], { target: { value: "2026-10-27" } });
   fireEvent.change(
     within(draft).getAllByRole("spinbutton", { name: "预估时长（分钟）" })[0],
