@@ -47,7 +47,7 @@ export function PlanDraftItemFields({
         value={contentInput ?? item.content}
         onChange={(event) => {
           setContentInput(event.target.value);
-          onChange({ content: event.target.value });
+          onChange({ content: event.target.value, title: event.target.value });
         }}
         onBlur={() => setContentInput(null)}
       />

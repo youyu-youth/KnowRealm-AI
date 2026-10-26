@@ -2183,6 +2183,7 @@
       "referencesTruncated": "仅显示前 50 项，请搜索缩小范围",
       "dragItem": "拖动计划项",
       "phase": "阶段名称",
+      "title": "任务名称",
       "separatePhase": "独立阶段",
       "content": "计划内容",
       "actionType": "动作类型",

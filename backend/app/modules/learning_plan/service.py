@@ -216,6 +216,7 @@ def _add_plan_item(
             plan_id=plan_id,
             action_type=item.action_type.value,
             content=item.content,
+            title=item.title,
             record_id=item.record_id,
             concept_id=item.concept_id,
             phase_title=phase_title,
@@ -789,6 +790,7 @@ def item_out(item: LearningPlanItem) -> PlanItemOut:
         id=item.id,
         action_type=item.action_type,  # type: ignore[arg-type]
         content=item.content,
+        title=item.title,
         record_id=item.record_id,
         concept_id=item.concept_id,
         phase_title=item.phase_title,

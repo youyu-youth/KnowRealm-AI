@@ -22,6 +22,7 @@ export function PlanDraftItemEditor({
   goalId,
   inherited,
   phaseLocked,
+  showPhase,
   references,
   onChange,
   onMove,
@@ -39,6 +40,7 @@ export function PlanDraftItemEditor({
   goalId: string;
   inherited: boolean;
   phaseLocked: boolean;
+  showPhase: boolean;
   references?: components["schemas"]["PlanDraftReferences"];
   onChange: (patch: Partial<DraftItem>) => void;
   onMove: (index: number) => void;
@@ -85,6 +87,23 @@ export function PlanDraftItemEditor({
         over && "ring-ring ring-2",
       )}
     >
+      {showPhase ? (
+        <label className="text-label text-muted-foreground flex items-center gap-2">
+          {t("chat.planDraft.phase")}
+          <Input
+            disabled={phaseLocked}
+            className="min-w-40 flex-1"
+            maxLength={60}
+            aria-label={t("chat.planDraft.phase")}
+            value={phaseInput ?? phaseTitle}
+            onChange={(event) => {
+              setPhaseInput(event.target.value);
+              onPhase(event.target.value);
+            }}
+            onBlur={() => setPhaseInput(null)}
+          />
+        </label>
+      ) : null}
       <div className="flex flex-wrap items-center gap-1">
         <Button
           ref={handle}
@@ -94,18 +113,6 @@ export function PlanDraftItemEditor({
         >
           <GripVertical className="size-3.5" aria-hidden="true" />
         </Button>
-        <Input
-          disabled={phaseLocked}
-          className="min-w-40 flex-1"
-          maxLength={60}
-          aria-label={t("chat.planDraft.phase")}
-          value={phaseInput ?? phaseTitle}
-          onChange={(event) => {
-            setPhaseInput(event.target.value);
-            onPhase(event.target.value);
-          }}
-          onBlur={() => setPhaseInput(null)}
-        />
         <Button
           size="sm"
           variant="ghost"

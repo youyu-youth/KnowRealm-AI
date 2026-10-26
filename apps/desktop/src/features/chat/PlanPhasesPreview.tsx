@@ -80,6 +80,11 @@ export function PlanPhasesPreview({
                       {fieldString(item, "scheduled_date")?.slice(5) ?? ""}
                     </span>
                     <span className="min-w-0 break-words">
+                      {fieldString(item, "title") ? (
+                        <span className="mr-1 font-medium">
+                          {fieldString(item, "title")}
+                        </span>
+                      ) : null}
                       {fieldString(item, "content") ?? ""}
                     </span>
                     {minutes !== null ? (

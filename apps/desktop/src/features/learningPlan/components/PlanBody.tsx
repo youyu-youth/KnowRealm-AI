@@ -7,6 +7,7 @@ import { StatusTag } from "@/components/common/StatusTag";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Spinner } from "@/components/ui/spinner";
 import {
   useCompletePlanItem,
@@ -211,8 +212,11 @@ function PlanItemRow({
               : "text-body text-ink-strong"
           }
         >
-          {item.content}
+          {item.title ?? item.content}
         </p>
+        {item.title && item.title !== item.content ? (
+          <p className="text-body text-ink-muted">{item.content}</p>
+        ) : null}
         <p className="text-label text-ink-muted mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
           <StatusTag>{itemActionLabel(item.action_type, t)}</StatusTag>
           <span>
@@ -329,14 +333,16 @@ function PlanItemEditRow({
     ...(minutes !== "" && Number(minutes) !== item.estimated_minutes
       ? { estimated_minutes: Number(minutes) }
       : {}),
-    ...(content.trim() !== item.content ? { content: content.trim() } : {}),
+    ...(content.trim() !== item.content
+      ? { content: content.trim(), title: content.trim() }
+      : {}),
     ...(locked !== item.user_locked ? { user_locked: locked } : {}),
   };
   const hasChanges = Object.keys(changes).length > 0;
 
   return (
     <div className="grid gap-2">
-      <Input
+      <Textarea
         aria-label={t("learningPlan.edit.contentLabel")}
         value={content}
         maxLength={200}

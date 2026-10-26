@@ -68,6 +68,7 @@ class LearningPlanItem(Base):
     )
     action_type: Mapped[str] = mapped_column(String(20))
     content: Mapped[str] = mapped_column(Text)
+    title: Mapped[str | None] = mapped_column(Text, default=None)
     record_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("records.id", ondelete="SET NULL"), default=None
     )

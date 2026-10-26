@@ -614,6 +614,9 @@ describe("学习计划 Tab", () => {
     });
     // 未改任何字段时保存禁用（不发会被后端拒绝的空载荷）。
     expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
+    expect(screen.queryByRole("textbox", { name: "任务名称" })).toBeNull();
+    const content = screen.getByRole("textbox", { name: "计划项内容" });
+    expect(content.tagName).toBe("TEXTAREA");
     fireEvent.change(minutes, { target: { value: "45" } });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
@@ -627,5 +630,22 @@ describe("学习计划 Tab", () => {
       ).not.toBeInTheDocument(),
     );
     expect(await screen.findByText("45 分钟")).toBeInTheDocument();
+    const savedRow = screen.getByText("通读进程调度转写").closest("li");
+    fireEvent.click(
+      within(savedRow as HTMLElement).getByRole("button", { name: "编辑" }),
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "计划项内容" }), {
+      target: { value: "重新整理进程调度\n核对关键概念" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() =>
+      expect(patchBodies[1]).toEqual({
+        content: "重新整理进程调度\n核对关键概念",
+        title: "重新整理进程调度\n核对关键概念",
+      }),
+    );
+    expect(
+      await screen.findByText("重新整理进程调度 核对关键概念"),
+    ).toBeVisible();
   });
 });

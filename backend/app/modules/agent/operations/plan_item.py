@@ -47,6 +47,7 @@ COMPLETE_PLAN_ITEM_ACTION = "complete_plan_item"
 
 # 项级可修改字段（快照 / 回执 before/after 投影的键集）。
 PLAN_ITEM_UPDATE_FIELDS = (
+    "title",
     "scheduled_date",
     "estimated_minutes",
     "content",
@@ -97,6 +98,7 @@ def item_state_snapshot(
         goal_status=goal.status,
         phase_title=item.phase_title,
         content=item.content,
+        title=item.title,
         scheduled_date=date.fromisoformat(item.scheduled_date),
         estimated_minutes=item.estimated_minutes,
         status=item.status,

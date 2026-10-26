@@ -66,6 +66,7 @@ def _locked_phase(items: list[LearningPlanItem]) -> PlanRegeneratePhase:
             PlanRegenerateItem(
                 action_type=PlanItemType(item.action_type),
                 content=item.content,
+                title=item.title,
                 estimated_minutes=item.estimated_minutes or 30,
                 reason=reason_of(item.reason_json) or _LOCKED_FALLBACK_REASON,
                 record_id=item.record_id,

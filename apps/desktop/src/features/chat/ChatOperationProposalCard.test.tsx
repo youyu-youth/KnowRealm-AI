@@ -1337,8 +1337,12 @@ describe("ChatOperationProposalCard — 学习计划确认（第三阶段工单 
       screen.getByText("共 2 项，约 90 分钟，排期 2026-01-05 ~ 2026-01-06"),
     ).toBeVisible();
     expect(screen.getAllByDisplayValue("第一阶段")[0]).toBeVisible();
-    expect(screen.getByDisplayValue("精读第 1 讲")).toBeVisible();
-    expect(screen.getByDisplayValue("整理笔记")).toBeVisible();
+    expect(screen.getAllByRole("textbox", { name: "计划内容" })[0]).toHaveValue(
+      "精读第 1 讲",
+    );
+    expect(screen.getAllByRole("textbox", { name: "计划内容" })[1]).toHaveValue(
+      "整理笔记",
+    );
     expect(screen.getByText("学资料")).toBeVisible();
     expect(screen.getByText("自由任务")).toBeVisible();
     // spec 用户故事 10：逐项生成理由在确认位置可见。
@@ -1567,7 +1571,9 @@ describe("ChatOperationProposalCard — 学习计划确认（第三阶段工单 
       render(
         <QueryClientProvider client={queryClient}>{view}</QueryClientProvider>,
       );
-      expect(await screen.findByDisplayValue("整理笔记")).toBeVisible();
+      expect(
+        (await screen.findAllByRole("textbox", { name: "计划内容" }))[0],
+      ).toHaveValue("整理笔记");
       expect(screen.queryByText("精读第 1 讲")).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: acceptLabel }));
       await waitFor(() => {
@@ -1711,7 +1717,9 @@ describe("ChatOperationProposalCard — 学习计划确认（第三阶段工单 
       }),
     ]);
     renderWithQuery(<ChatOperationProposalCard sessionId={SESSION_ID} />);
-    expect(await screen.findByDisplayValue("精读第 1 讲")).toBeVisible();
+    expect(
+      (await screen.findAllByRole("textbox", { name: "计划内容" }))[0],
+    ).toHaveValue("精读第 1 讲");
     expect(
       screen.getAllByRole("spinbutton", { name: "预估时长（分钟）" })[0],
     ).toBeVisible();
@@ -1836,7 +1844,9 @@ describe("ChatOperationProposalCard — 学习计划确认（第三阶段工单 
     ]);
     renderWithQuery(<ChatOperationProposalCard sessionId={SESSION_ID} />);
     // 超过旧截断上限（60 字）的内容全文可见（含尾部文字、无省略号截断）。
-    expect(await screen.findByDisplayValue(longContent)).toBeVisible();
+    expect(
+      (await screen.findAllByRole("textbox", { name: "计划内容" }))[0],
+    ).toHaveValue(longContent);
     expect(
       screen.getByText("理由：先建立整体框架再深入细节，避免一开始陷入局部。"),
     ).toBeVisible();

@@ -992,6 +992,7 @@ class PlanItemStateSnapshot(BaseModel):
     goal_status: str
     phase_title: str
     content: str
+    title: str | None = Field(default=None, exclude_if=lambda value: value is None)
     scheduled_date: date
     estimated_minutes: int | None = None
     status: str

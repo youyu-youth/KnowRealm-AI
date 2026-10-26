@@ -271,7 +271,8 @@ class PlanGenerationService:
             "",
             "【输出要求】",
             "1. 分 2~5 个阶段（阶段标题简短），每阶段 1~8 个计划项，按学习顺序排列；",
-            f"2. 每个计划项给出：action_type（{_ACTION_TYPE_GUIDE}）、content"
+            f"2. 每个计划项给出：action_type（{_ACTION_TYPE_GUIDE}）、"
+            "title（简短任务名称）、content"
             "（具体做什么，80 字内）、estimated_minutes（预估分钟）、reason"
             "（为什么这样安排，60 字内）；",
             "3. action_type=STUDY_RECORD 且【课程资料】中有对应资料时，"

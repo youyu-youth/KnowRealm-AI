@@ -112,6 +112,7 @@ export function PlanDraftEditor({
           client_item_id: crypto.randomUUID(),
           action_type: "CUSTOM",
           content: t("chat.planDraft.newItem"),
+          title: t("chat.planDraft.newItem"),
           reason: t("chat.planDraft.manualReason"),
           estimated_minutes: 30,
           scheduled_date: localDate,
@@ -199,6 +200,9 @@ export function PlanDraftEditor({
               `new-${index}`
             }
             entry={entry}
+            showPhase={
+              index === 0 || entries[index - 1].phaseIndex !== entry.phaseIndex
+            }
             index={index}
             canMoveUp={buildPhases(move(index, index - 1)) !== null}
             canMoveDown={buildPhases(move(index, index + 1)) !== null}

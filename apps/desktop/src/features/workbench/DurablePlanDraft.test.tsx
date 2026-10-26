@@ -89,6 +89,69 @@ function draftFixture() {
   return { proposal, draft, view };
 }
 
+it("每项只显示一个描述框，独立保存并同步名称，重开后保留修改", async () => {
+  const { proposal, draft: initial, view } = draftFixture();
+  const item = initial.payload.phases[0].items[0];
+  initial.payload.phases[0].items = ["A", "B", "C"].map((name) => ({
+    ...item,
+    content: name,
+    draft_item_id: `item-${name}`,
+  }));
+  let draft = initial;
+  server.use(
+    http.get(
+      `${TEST_SIDECAR_URL}/api/proposals/${proposal.id}/plan-draft`,
+      () => HttpResponse.json(draft),
+    ),
+    http.put(
+      `${TEST_SIDECAR_URL}/api/proposals/${proposal.id}/plan-draft`,
+      async ({ request }) => {
+        const body = (await request.json()) as {
+          payload: PlanDraft["payload"];
+        };
+        draft = {
+          ...draft,
+          payload: body.payload,
+          revision: draft.revision + 1,
+        };
+        return HttpResponse.json(draft);
+      },
+    ),
+  );
+  const { unmount, queryClient } = renderWithQuery(view);
+  const names = await screen.findAllByRole("textbox", { name: "计划内容" });
+  expect(screen.queryByRole("textbox", { name: "任务名称" })).toBeNull();
+  expect(names).toHaveLength(3);
+  expect(names.map((field) => (field as HTMLInputElement).value)).toEqual([
+    "A",
+    "B",
+    "C",
+  ]);
+  expect(screen.getAllByRole("textbox", { name: "阶段名称" })).toHaveLength(1);
+  fireEvent.change(names[0], { target: { value: "只修改 A" } });
+  await screen.findByText("已保存，修订 2");
+  expect(names[0]).toHaveValue("只修改 A");
+  expect(names[1]).toHaveValue("B");
+  expect(names[2]).toHaveValue("C");
+  expect(screen.getByRole("textbox", { name: "阶段名称" })).toHaveValue("学习");
+  expect(draft.payload.phases[0].items.map((entry) => entry.content)).toEqual([
+    "只修改 A",
+    "B",
+    "C",
+  ]);
+  expect(draft.payload.phases[0].items[0].title).toBe("只修改 A");
+  unmount();
+  render(
+    <QueryClientProvider client={queryClient}>{view}</QueryClientProvider>,
+  );
+  expect(
+    (await screen.findAllByRole("textbox", { name: "计划内容" }))[0],
+  ).toHaveValue("只修改 A");
+  expect(screen.getAllByRole("textbox", { name: "计划内容" })[1]).toHaveValue(
+    "B",
+  );
+});
+
 it("编辑内容、阶段与明确保留后保存，上限超量只提示而不丢稿", async () => {
   const { proposal, draft: initial, view } = draftFixture();
   let draft = initial;
@@ -188,6 +251,7 @@ it.each([
               items: phase.items.map((item) => ({
                 ...item,
                 content: item.content.trim(),
+                title: item.title?.trim() ?? null,
               })),
             })),
           },

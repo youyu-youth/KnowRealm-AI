@@ -7629,6 +7629,20 @@
             "title": "Scheduled Date",
             "type": "string"
           },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "该任务的独立名称；旧数据缺省",
+            "title": "Title"
+          },
           "user_locked": {
             "default": false,
             "description": "用户锁定项（原样保留不被 AI 重排）",
@@ -7939,6 +7953,17 @@
           "status": {
             "$ref": "#/components/schemas/PlanItemStatus"
           },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
           "user_locked": {
             "title": "User Locked",
             "type": "boolean"
@@ -8035,6 +8060,20 @@
             ],
             "description": "排期日期（按日）",
             "title": "Scheduled Date"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "仅该任务的独立名称",
+            "title": "Title"
           },
           "user_locked": {
             "anyOf": [

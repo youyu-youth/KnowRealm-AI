@@ -257,7 +257,7 @@ async def load_item(
             await session.execute(
                 text(
                     "SELECT content, scheduled_date, estimated_minutes, status, "
-                    "user_locked, completed_at FROM learning_plan_items WHERE id = :id"
+                    "user_locked, completed_at, title FROM learning_plan_items WHERE id = :id"
                 ),
                 {"id": item_id},
             )
@@ -269,6 +269,7 @@ async def load_item(
         "status": row[3],
         "user_locked": row[4],
         "completed_at": row[5],
+        "title": row[6],
     }
 
 
@@ -718,7 +719,7 @@ async def test_update_and_complete_plan_item_tools(tmp_path: Path) -> None:
         result = await invoke_tool(
             update_plan_item,
             session_factory,
-            {"item_id": ITEM_ID, "estimated_minutes": 120},
+            {"item_id": ITEM_ID, "estimated_minutes": 120, "title": "独立任务名称"},
         )
         assert result["ok"] is True
         proposal = result["proposals"][0]
@@ -728,10 +729,11 @@ async def test_update_and_complete_plan_item_tools(tmp_path: Path) -> None:
             confirmed = await ProposalService.confirm(session, proposal["proposal_id"])
         assert confirmed.status.value == "APPLIED"
         assert confirmed.result is not None
-        assert confirmed.result["after"] == {"estimated_minutes": 120}
+        assert confirmed.result["after"] == {"estimated_minutes": 120, "title": "独立任务名称"}
         assert confirmed.result["user_locked"] is False
         row = await load_item(session_factory, ITEM_ID)
         assert row["estimated_minutes"] == 120 and row["user_locked"] == 0
+        assert row["title"] == "独立任务名称"
         # Agent 路径同样零学习证据写入。
         assert await table_count(session_factory, "learning_events") == 0
         assert await table_count(session_factory, "user_concept_mastery") == 0
@@ -800,6 +802,11 @@ async def test_regenerate_tool_end_to_end(tmp_path: Path, monkeypatch: pytest.Mo
         # 重建生效计划（含锁定项）→ 重生成（L2 卡 → 确认 → 新版本）。
         await seed_plan(session_factory)
         await seed_item(session_factory, ITEM_ID, user_locked=True, minutes=45, content="锁定任务")
+        await run_sql(
+            "UPDATE learning_plan_items SET title = :title WHERE id = :id",
+            {"title": "需要保留的名称", "id": ITEM_ID},
+            session_factory,
+        )
         draft = PlanConfirmCore.model_validate(
             {
                 "goal_id": GOAL_ID,
@@ -835,6 +842,7 @@ async def test_regenerate_tool_end_to_end(tmp_path: Path, monkeypatch: pytest.Mo
         # 载荷：锁定项在前（原样）+ 新草案项（锁定容量感知铺排 → D2）。
         items = [item for phase in proposal["payload"]["phases"] for item in phase["items"]]
         assert items[0]["user_locked"] is True and items[0]["content"] == "锁定任务"
+        assert items[0]["title"] == "需要保留的名称"
         assert items[0]["scheduled_date"] == TODAY.isoformat()
         assert items[1]["user_locked"] is False
         assert items[1]["scheduled_date"] == (TODAY + timedelta(days=1)).isoformat()
@@ -878,6 +886,7 @@ async def test_regenerate_tool_end_to_end(tmp_path: Path, monkeypatch: pytest.Mo
         locked = [row for row in items_rows if row.user_locked]
         assert len(locked) == 1
         assert locked[0].content == "锁定任务"
+        assert locked[0].title == "需要保留的名称"
         assert locked[0].scheduled_date == TODAY.isoformat()
         assert locked[0].status == "PENDING"
 
@@ -1141,6 +1150,7 @@ async def test_durable_draft_api_preserves_identity_and_confirms_saved_revision(
                             "action_type": "STUDY_RECORD" if name == "A" else "CUSTOM",
                             "record_id": RECORD_ID if name == "A" else None,
                             "content": name,
+                            "title": f"任务{name}",
                             "estimated_minutes": 20,
                             "reason": "基础",
                             "scheduled_date": TODAY.isoformat(),
@@ -1175,11 +1185,17 @@ async def test_durable_draft_api_preserves_identity_and_confirms_saved_revision(
         a, b, c = payload["phases"][0]["items"]
         assert len({a["draft_item_id"], b["draft_item_id"], c["draft_item_id"]}) == 3
         payload["phases"][0]["items"] = [c, a]
+        a["title"] = "只改 A 的名称"
         a["estimated_minutes"] = 35
         a["scheduled_date"] = (TODAY + timedelta(days=2)).isoformat()
         saved = await client.put(url, json={"base_revision": 1, "payload": payload})
         assert saved.status_code == 200, saved.text
         assert saved.json()["revision"] == 2
+        assert [item["title"] for item in saved.json()["payload"]["phases"][0]["items"]] == [
+            "任务C",
+            "只改 A 的名称",
+        ]
+        assert saved.json()["payload"]["phases"][0]["title"] == "基础"
         stale = await client.put(url, json={"base_revision": 1, "payload": payload})
         assert stale.status_code == 409
         payload["phases"][0]["items"].append(
@@ -1234,12 +1250,30 @@ async def test_durable_draft_api_preserves_identity_and_confirms_saved_revision(
         plan_id = first.json()["result"]["plan_id"]
         plan = (await client.get(f"/api/courses/{COURSE_ID}/plans/{plan_id}")).json()
         assert [i["content"] for i in plan["items"]] == ["C", "A", "D"]
+        assert [i["title"] for i in plan["items"]] == ["任务C", "只改 A 的名称", None]
         assert [i["id"] for i in plan["items"]] == [c["draft_item_id"], a["draft_item_id"], new_id]
         assert plan["items"][1]["estimated_minutes"] == 35
         assert plan["items"][1]["scheduled_date"] == (TODAY + timedelta(days=2)).isoformat()
         assert plan["items"][1]["record_id"] == RECORD_ID
         assert all(not i["user_locked"] for i in plan["items"])
         assert plan["plan_version"] == (2 if regenerate else 1)
+        renamed = await client.patch(
+            f"/api/courses/{COURSE_ID}/plans/{plan_id}/items/{a['draft_item_id']}",
+            json={"title": "生效后只改 A"},
+        )
+        assert renamed.status_code == 200, renamed.text
+        assert renamed.json()["title"] == "生效后只改 A"
+        queried = await invoke_tool(get_plan, _factory, {"goal_id": GOAL_ID})
+        assert [item["title"] for item in queried["plan"]["items"]] == [
+            "任务C",
+            "生效后只改 A",
+            None,
+        ]
+        blank = await client.patch(
+            f"/api/courses/{COURSE_ID}/plans/{plan_id}/items/{a['draft_item_id']}",
+            json={"title": "   "},
+        )
+        assert blank.status_code == 422
         if regenerate:
             previous = (await client.get(f"/api/courses/{COURSE_ID}/plans/{PLAN_ID}")).json()
             assert previous["status"] == "SUPERSEDED"

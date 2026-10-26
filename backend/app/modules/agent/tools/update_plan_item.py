@@ -29,7 +29,7 @@ async def update_plan_item(**kwargs: Any) -> str:
 
     需要 item_id（先用 get_plan 查计划项列表取得）与至少一项变更：排期日期
     （scheduled_date，YYYY-MM-DD）、预估时长（estimated_minutes，分钟）或
-    内容（content），或学习资料项的资料关联（record_id，先 get_plan_study 查询
+    任务名称（title）、内容（content），或学习资料项的资料关联（record_id，先 get_plan_study 查询
     可见候选）。资料关联必须经人工确认卡，不能按相似标题静默绑定，不能代读或
     声称已读完。只有当前生效版本、进行中目标且未跳过的资料项可变更；确认前复述
     改动；确认后修改立即生效，手改不自动锁定。明确要求保留或解除时传

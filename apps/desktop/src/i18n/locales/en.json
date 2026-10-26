@@ -2197,6 +2197,7 @@
       "referencesTruncated": "Showing the first 50 results. Search to narrow the list.",
       "dragItem": "Drag plan item",
       "phase": "Phase name",
+      "title": "Task name",
       "separatePhase": "Separate phase",
       "content": "Plan content",
       "actionType": "Action type",

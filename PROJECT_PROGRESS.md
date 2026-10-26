@@ -1,4 +1,4 @@
-> **最后更新**：2026-10-25（修复计划草稿独立中间项导致阶段超限，结构操作按实际 8/16 上限检查，相关前端 70 项通过；修复计划草稿自动保存回执吞输入空格/换行，原文保留至失焦，相关前端 68 项通过；桌面验收新增外观请求/API/DOM 一致性检查并接入只读预检：18 项自检、3 组隔离真实 API/浏览器预检、错误字号失败报告与 Ruff/严格类型检查通过；偏好未被预检修改，隔离配置已恢复。证据 `.scratch/desktop-appearance-check/.tmp/`；真实 WebView2/系统缩放未验。Chat 工作台 03 状态见 `.scratch/chat-workbench/implementation-03.md`。）
+> **最后更新**：2026-10-25（计划任务新增独立名称，阶段名每阶段单独编辑；迁移 0061，草稿/确认/原页面/Agent/重排贯通。相关前端 87 项、后端 53 项及隔离 API/SQLite/浏览器验证通过；此前输入空白和阶段超限修复保持。真实模型/原生/系统缩放未验，全量红灯边界见 `.scratch/chat-workbench/implementation-03.md`。）
 > **用途**：任何 Agent（或人）接手开发前先读本文档，即可在不重读全部文档/代码的情况下恢复项目上下文。
 > **更新规约**：完结工单、合并分支、落定重大决策时，同步更新本文档对应小节；只保留当前有效信息，过期信息直接删除。
 
@@ -153,7 +153,7 @@ KnowRealm-AI（pnpm workspace + uv 后端，无根 package.json）
 │  ├─ app/shared/         deps/errors(带码 HTTPException)/events/prompts/schemas
 │  ├─ app/core/           data_dir/logging/loop/version
 │  ├─ app/db/             engine/base/migrations（SQL 迁移执行器，PRAGMA user_version 推进）
-│  └─ migrations/         0001~0060 手写 SQL，四位编号连续递增不可跳号
+│  └─ migrations/         0001~0061 手写 SQL，四位编号连续递增不可跳号
 ├─ packages/api-types/    OpenAPI → TS 类型生成（后端 schema 变更后必须重新 generate）
 ├─ docs/                  权威文档 + ADR + 评测 + 规则镜像（正本在 .claude/rules/）
 └─ .scratch/              工单 tracker（25 个 feature 目录）

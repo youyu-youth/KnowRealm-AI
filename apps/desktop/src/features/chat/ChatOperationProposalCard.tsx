@@ -1024,6 +1024,7 @@ const PLAN_ITEM_FIELD_LABEL_KEYS: Record<string, string> = {
   scheduled_date: "chat.operationProposal.planItemUpdate.dateField",
   estimated_minutes: "chat.operationProposal.planItemUpdate.minutesField",
   content: "chat.operationProposal.planItemUpdate.contentField",
+  title: "chat.planDraft.title",
   user_locked: "chat.planDraft.preserve",
 };
 

@@ -6147,6 +6147,11 @@ export interface components {
              */
             scheduled_date: string;
             /**
+             * Title
+             * @description 该任务的独立名称；旧数据缺省
+             */
+            title?: string | null;
+            /**
              * User Locked
              * @description 用户锁定项（原样保留不被 AI 重排）
              * @default false
@@ -6251,6 +6256,8 @@ export interface components {
              */
             scheduled_date: string;
             status: components["schemas"]["PlanItemStatus"];
+            /** Title */
+            title?: string | null;
             /** User Locked */
             user_locked: boolean;
         };
@@ -6294,6 +6301,11 @@ export interface components {
              * @description 排期日期（按日）
              */
             scheduled_date?: string | null;
+            /**
+             * Title
+             * @description 仅该任务的独立名称
+             */
+            title?: string | null;
             /**
              * User Locked
              * @description 明确保留或解除保留

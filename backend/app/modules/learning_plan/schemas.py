@@ -197,6 +197,9 @@ class PlanDraftItem(BaseModel):
 
     action_type: PlanItemType = Field(description="动作类型")
     content: str = Field(min_length=1, max_length=200, description="具体要做什么")
+    title: str | None = Field(
+        default=None, min_length=1, max_length=200, description="该任务的独立名称；旧数据缺省"
+    )
     estimated_minutes: int = Field(gt=0, le=600, description="预估投入分钟数（1~600）")
     reason: str = Field(min_length=1, max_length=300, description="逐项生成理由")
     record_id: str | None = Field(
@@ -210,6 +213,11 @@ class PlanDraftItem(BaseModel):
     @classmethod
     def _clean_text(cls, value: str) -> str:
         return clean_plan_text(value, "计划项内容与理由不能为空白")
+
+    @field_validator("title")
+    @classmethod
+    def _clean_title(cls, value: str | None) -> str | None:
+        return clean_plan_text(value, "任务名称不能为空白") if value is not None else None
 
 
 class PlanDraftPhase(BaseModel):
@@ -326,6 +334,7 @@ class PlanItemOut(BaseModel):
     id: str
     action_type: PlanItemType
     content: str
+    title: str | None = None
     record_id: str | None = None
     concept_id: str | None = None
     phase_title: str
@@ -388,6 +397,14 @@ class PlanItemUpdate(BaseModel):
     content: str | None = Field(
         default=None, min_length=1, max_length=200, description="计划项内容"
     )
+    title: str | None = Field(
+        default=None, min_length=1, max_length=200, description="仅该任务的独立名称"
+    )
+
+    @field_validator("title")
+    @classmethod
+    def _clean_title(cls, value: str | None) -> str | None:
+        return clean_plan_text(value, "任务名称不能为空白") if value is not None else None
 
     @field_validator("content")
     @classmethod
