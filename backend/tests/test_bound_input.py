@@ -330,25 +330,41 @@ async def test_bound_material_requires_current_outbound_consent(
     async with turns_app(tmp_path, monkeypatch) as (app, client, inputs):
         draft = await draft_fixture(app, client)
         sid = await create_session(client)
+        request: dict[str, Any] = {
+            "request_id": str(uuid4()),
+            "content": "解释草稿",
+            "bound_input": {"target": {"object_id": draft["id"], "revision": 1}},
+        }
+        accepted = await client.post(f"/api/chat-sessions/{sid}/turns", json=request)
+        assert accepted.status_code == 202, accepted.text
+        original = await wait_terminal(client, accepted.json()["id"])
+        assert original["status"] == "COMPLETED", original
         save_llm_provider(
             tmp_path,
             base_url="https://stub.example.com/v1",
             api_key="changed-test-key",
-            model="stub-chat-model",
+            model="changed-chat-model",
             clear_api_key=False,
         )
+        replay = await client.post(f"/api/chat-sessions/{sid}/turns", json=request)
+        assert replay.status_code == 202, replay.text
+        assert replay.json()["id"] == original["id"]
+        assert replay.json()["bound_input"] == original["bound_input"]
+        conflict = await client.post(
+            f"/api/chat-sessions/{sid}/turns", json={**request, "content": "不同请求内容"}
+        )
+        assert conflict.status_code == 409
+        assert conflict.json()["code"] == "CHAT_TURN_REQUEST_CONFLICT"
         response = await client.post(
             f"/api/chat-sessions/{sid}/turns",
-            json={
-                "request_id": str(uuid4()),
-                "content": "不得外发",
-                "bound_input": {"target": {"object_id": draft["id"], "revision": 1}},
-            },
+            json={**request, "request_id": str(uuid4())},
         )
         assert response.status_code == 409 and response.json()["code"] == "AI_CONSENT_REQUIRED", (
             response.text
         )
-        assert inputs == []
+        messages = (await client.get(f"/api/chat-sessions/{sid}/messages")).json()
+        assert sum(message["role"] == "USER" for message in messages) == 1
+        assert len(inputs) == 1
 
 
 @pytest.mark.anyio

@@ -556,12 +556,6 @@ class ChatTurnService:
         user_timezone = serialize_timezone(await asyncio.to_thread(resolve_user_timezone, data_dir))
         memory_allowed = await asyncio.to_thread(_memory_outbound_allowed, data_dir)
         _, consent_current = await asyncio.to_thread(llm_consent, data_dir)
-        if payload.bound_input and not consent_current:
-            raise CodedHTTPException(
-                code="AI_CONSENT_REQUIRED",
-                status_code=409,
-                detail="请先同意 AI 外发处理后发送本轮材料",
-            )
         fingerprint = request_fingerprint(payload)
         execution: dict[str, Any] = {
             "web_search": payload.web_search,
@@ -590,6 +584,12 @@ class ChatTurnService:
                 if existing is not None:
                     _assert_request_identity(existing, session_id, fingerprint)
                     return turn_out(existing), False
+                if payload.bound_input and not consent_current:
+                    raise CodedHTTPException(
+                        code="AI_CONSENT_REQUIRED",
+                        status_code=409,
+                        detail="请先同意 AI 外发处理后发送本轮材料",
+                    )
                 await _submit_in_transaction(
                     session,
                     session_id=session_id,

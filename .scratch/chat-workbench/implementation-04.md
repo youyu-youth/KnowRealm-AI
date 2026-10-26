@@ -77,3 +77,10 @@ uv run --frozen --directory E:/workspace/project/my/KnowRealm-AI-baseline-workbe
 - 真实模型：NOT_RUN；本票模型调用均为供应商替身，不以工具替身触发或未知 usage 声称真实模型语义/计费通过。
 - 真实 Tauri/WebView2：NOT_RUN；Windows 125%/150%/200%：分别 NOT_RUN，不修改系统缩放替用户验收。
 - 人工复现：在有效 Record 对话准备含 A/B/C 的草稿，修改 B 后选择 B 追问，附加另一课程的一段来源材料，切到第二份草稿后发送；检查输入仍指向第一稿、使用最新已保存修订、未包含 A/C、实际检索仍只在该 Record。随后验证保存失败不发送、取消/更换/持续绑定、响应丢失后切换再重试、历史定位、退出重启及来源排除/归档/课程删除。general/knowledge 各验证一次；每种主题、中英、字号、窄窗、键盘及三档真实缩放分别留证。
+
+## Review 补修：外发同意不得阻断已受理请求回查
+
+- 2026-10-26，基点 `b0e9054`。确认 P2 属实：绑定请求已受理，供应商配置变化使同意指纹失效后，同一请求回查错误返回 `AI_CONSENT_REQUIRED`，违反规格 §8。扩展现有 `test_bound_material_requires_current_outbound_consent`，公开 API、真实 SQLite/Worker、供应商替身先复现 RED：`.pytest-tmp-runs/20261026T040541Z-17aad418/backend`。
+- 最小修复仅将绑定请求的同意拒绝分支移到已有请求查询与身份/指纹校验之后。命中返回原轮次和材料；同身份参数不同仍冲突，新请求仍要求当前同意，执行与恢复端外发复验保持。
+- 单例 GREEN：`.pytest-tmp-runs/20261026T040627Z-948d9e7f/backend`。绑定输入全文件、原请求幂等、供应商变化及密钥轮换恢复共 12/12 通过：`20261026T040711Z-883bd769/backend`；断言原快照、仅一条 USER 消息及一次模型请求，确认回查不重新执行。
+- `scripts/check-changed.ps1` 的 Ruff/格式/Pyright 通过，日志 `.tmp/04/review-consent-check-changed.log`。本轮未重跑全量、真实模型或原生桌面；此前全量失败和未验项保持。
