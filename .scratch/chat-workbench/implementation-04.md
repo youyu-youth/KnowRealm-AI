@@ -84,3 +84,10 @@ uv run --frozen --directory E:/workspace/project/my/KnowRealm-AI-baseline-workbe
 - 最小修复仅将绑定请求的同意拒绝分支移到已有请求查询与身份/指纹校验之后。命中返回原轮次和材料；同身份参数不同仍冲突，新请求仍要求当前同意，执行与恢复端外发复验保持。
 - 单例 GREEN：`.pytest-tmp-runs/20261026T040627Z-948d9e7f/backend`。绑定输入全文件、原请求幂等、供应商变化及密钥轮换恢复共 12/12 通过：`20261026T040711Z-883bd769/backend`；断言原快照、仅一条 USER 消息及一次模型请求，确认回查不重新执行。
 - `scripts/check-changed.ps1` 的 Ruff/格式/Pyright 通过，日志 `.tmp/04/review-consent-check-changed.log`。本轮未重跑全量、真实模型或原生桌面；此前全量失败和未验项保持。
+
+## Review 补修：历史输入独立于当前稿保存
+
+- 2026-10-26，基点 `31478ff`。确认 P2 属实：历史入口也先等待 `savedDraftForInput`，当前稿保存失败会阻断历史 API。复用 `App` 已有 QueryClient 注入，在现有 `pages/chat.test.tsx` 放入未保存错误状态，首次直接打开指定轮次；RED `.pytest-tmp-runs/20261026T041427Z-b55fb6b2/frontend`，历史用例失败、其余 50 项通过。
+- 历史视图的请求和缓存键仅使用固定空正文、关闭联网及所选 `turn_id`，不携带当前输入/页面/绑定，不调用保存等待。下一轮预估保留当前稿保存校验及原请求参数，历史与预估使用各自缓存键。无新 API、依赖或界面文案。
+- 两个场景验证历史 API/材料可读、下一轮仍反馈保存失败、未保存状态未被清除。最终源码下 `pages/chat.test.tsx` 与 `BoundInputFlow.test.tsx` 共 56/56 通过：`.pytest-tmp-runs/20261026T042032Z-3ec70453/frontend`。该页面测试文件已在现有 CI 回归清单内。
+- `scripts/check-changed.ps1` 的 ESLint、Prettier、双 TypeScript 和 Vite 构建通过；日志 `.tmp/04/review-history-check-changed.log`。API 使用 MSW，未以组件测试声称真实后端/模型或原生桌面通过；本轮未重跑全量，原全量红灯保持。

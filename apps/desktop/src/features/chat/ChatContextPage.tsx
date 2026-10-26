@@ -69,16 +69,20 @@ export function ChatContextPage({ sessionId }: { sessionId: string }) {
     ),
   );
   const binding = useBoundInputStore((state) => state.sessions[sessionId]);
-  const preview = {
-    content: draft,
-    web_search: available && webSearch,
-    page,
-    bound_input: binding?.input,
-    turn_id: selectedTurn,
-  };
+  const historical = !!selectedTurn && view !== "next";
+  const preview = historical
+    ? { content: "", web_search: false, turn_id: selectedTurn }
+    : {
+        content: draft,
+        web_search: available && webSearch,
+        page,
+        bound_input: binding?.input,
+        turn_id: selectedTurn,
+      };
   const context = useQuery({
     queryKey: chatKeys.context(sessionId, preview),
     queryFn: async () => {
+      if (historical) return contextApi.preview(sessionId, preview);
       let boundInput = binding?.input;
       if (binding?.proposalId && boundInput?.target) {
         const saved = await savedDraftForInput(queryClient, binding.proposalId);
