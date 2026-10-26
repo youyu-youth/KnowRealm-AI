@@ -185,6 +185,108 @@ async def test_explicit_material_snapshot_does_not_expand_tools_or_retrieval(
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("selected_count", [129, 240])
+async def test_bound_selection_accepts_legal_regenerated_draft_size(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, selected_count: int
+) -> None:
+    from app.modules.agent.tools.regenerate_plan import regenerate_plan
+    from app.modules.learning_plan.generation import PlanGenerationOutcome, PlanGenerationService
+    from app.modules.learning_plan.schemas import PlanConfirmCore
+    from tests.test_plan_editing import seed_plan, seed_record
+
+    async with turns_app(tmp_path, monkeypatch) as (app, client, inputs):
+        factory = app.state.session_factory
+        await seed_course(factory)
+        await seed_goal(factory)
+        await seed_record(factory)
+        await seed_plan(factory)
+        generated = PlanConfirmCore.model_validate(
+            {
+                "goal_id": GOAL_ID,
+                "phases": [
+                    {
+                        "title": "基础",
+                        "items": [
+                            {
+                                "action_type": "CUSTOM",
+                                "content": "原草案任务",
+                                "estimated_minutes": 5,
+                                "reason": "基础",
+                                "scheduled_date": TODAY.isoformat(),
+                            }
+                        ],
+                    }
+                ],
+            }
+        )
+
+        async def generate(**kwargs: Any) -> PlanGenerationOutcome:
+            return PlanGenerationOutcome(
+                kind="DRAFT", plan=generated, total_minutes=5, materials_used=1
+            )
+
+        monkeypatch.setattr(PlanGenerationService, "generate", staticmethod(generate))
+        result = await invoke_tool(regenerate_plan, factory, {"goal_id": GOAL_ID})
+        assert result["ok"], result
+        pid = result["proposals"][0]["proposal_id"]
+        draft = (await client.get(f"/api/proposals/{pid}/plan-draft")).json()
+        payload = draft["payload"]
+        template = payload["phases"][0]["items"][0]
+        payload["daily_limit_minutes"] = 1440
+        payload["phases"] = [
+            {
+                "title": f"阶段{phase + 1}",
+                "items": [
+                    {
+                        **template,
+                        "draft_item_id": None,
+                        "client_item_id": str(uuid4()),
+                        "content": f"合法任务{phase * 15 + item + 1}",
+                    }
+                    for item in range(15)
+                ],
+            }
+            for phase in range(16)
+        ]
+        saved = await client.put(
+            f"/api/proposals/{pid}/plan-draft", json={"base_revision": 1, "payload": payload}
+        )
+        assert saved.status_code == 200, saved.text
+        draft = saved.json()
+        item_ids = [
+            item["draft_item_id"] for phase in draft["payload"]["phases"] for item in phase["items"]
+        ]
+        sid = await create_session(client)
+        target = {"object_id": draft["id"], "revision": draft["revision"]}
+        for invalid in [item_ids + [str(uuid4())], [item_ids[0], item_ids[0]]]:
+            rejected = await client.post(
+                f"/api/chat-sessions/{sid}/turns",
+                json={
+                    "request_id": str(uuid4()),
+                    "content": "非法选区不得受理",
+                    "bound_input": {"target": {**target, "item_ids": invalid}},
+                },
+            )
+            assert rejected.status_code == 422, rejected.text
+        accepted = await client.post(
+            f"/api/chat-sessions/{sid}/turns",
+            json={
+                "request_id": str(uuid4()),
+                "content": "解释所选任务",
+                "bound_input": {"target": {**target, "item_ids": item_ids[:selected_count]}},
+            },
+        )
+        assert accepted.status_code == 202, accepted.text
+        done = await wait_terminal(client, accepted.json()["id"])
+        assert done["status"] == "COMPLETED", done
+        bound = done["bound_input"]
+        assert bound["target"]["item_ids"] == item_ids[:selected_count]
+        selected = [item for phase in bound["target_content"]["phases"] for item in phase["items"]]
+        assert [item["draft_item_id"] for item in selected] == item_ids[:selected_count]
+        assert len(inputs) == 1
+
+
+@pytest.mark.anyio
 async def test_bound_snapshot_survives_restart_and_read_tool_uses_original_revision(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

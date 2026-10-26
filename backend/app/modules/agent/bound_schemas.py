@@ -15,7 +15,8 @@ class BoundObject(BaseModel):
     object_type: Literal["PLAN_DRAFT"] = "PLAN_DRAFT"
     object_id: UUID
     revision: int = Field(ge=1)
-    item_ids: list[UUID] = Field(default_factory=list[UUID], max_length=128)
+    # 覆盖编辑稿/重生成的 16 阶段 × 每阶段 15 项。
+    item_ids: list[UUID] = Field(default_factory=list[UUID], max_length=16 * 15)
 
     @model_validator(mode="after")
     def unique_items(self) -> BoundObject:

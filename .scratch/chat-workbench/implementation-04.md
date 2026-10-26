@@ -101,3 +101,11 @@ uv run --frozen --directory E:/workspace/project/my/KnowRealm-AI-baseline-workbe
 - `scripts/check-changed.ps1` 的 ESLint、Prettier、双 TypeScript 和 Vite 构建通过，日志 `.tmp/04/review-material-cursor-check-changed.log`。新增用例仍在现有 CI 的绑定流程文件内；未重跑全量，原全量红灯保持。
 - 浏览器：隔离 Chromium 组件样例，API 与 Tauri IPC 均为替身，900×720 / 18px，LIGHT_DEFAULT/zh、LIGHT_SAGE/en、DARK_DEFAULT/zh、DARK_INK/en 的续读几何及实际 Shift+Tab/Tab/Enter 通过，四张入口截图已人工复核。原生 DOM `setSelectionRange` 回放确认追加后片段内容与偏移 2401；不将其作为键盘局部选区通过。只读 Textarea 的方向键选区尝试未通过，独立原生只读框同样不移动光标，保留诊断并未扩修原语。
 - 本机浏览器记录 `.tmp/material-cursor-browser.json`、入口截图 `material-cursor-*-more.png`；初次预览缺开发预置及键盘尝试失败分别留档。按当前 AGENTS 新增要求完成 impeccable context 与既有 DESIGN/craft 检查，没有修复无关技能上下文漂移。隔离 Vite 1444 已关闭，浏览器已退出，没有改用户偏好或数据；临时样例/截图/日志不提交。真实模型、Tauri/WebView2 和 Windows 系统缩放仍未验。
+
+## Review 补修：任务选区上限对齐合法草稿规模
+
+- 2026-10-26，基点 `9946e5f`。确认 P2 属实：首次确认领域最多 8×15=120 项，编辑稿及重生成最多 16×15=240 项；绑定契约的 128 项限制误拒合法重生成稿。生产改动仅将 `BoundObject.item_ids` 上限对齐为 `16 * 15`，保留 UUID、唯一性及目标归属校验，不扩大领域本身的规模。
+- 回归复用已有重生成提案接缝，以生成结果替身构造初稿，再经真实公开 API 保存 16 阶段各 15 项的草稿。保存成功后分别绑定 129 项和 240 项，原实现均在提交入口返回 422。RED `.pytest-tmp-runs/20261026T045125Z-a2286fd0/backend`；修复后两项 GREEN `20261026T045238Z-97b8c3c7/backend`。
+- 绑定全文件及既有多阶段重生成、持久稿保存/确认共 14/14 通过，`.pytest-tmp-runs/20261026T045419Z-dc8311a6/backend`。同时验证 241 项、重复 ID 仍返回 422，冻结目标/正文含准确选区，真实 SQLite/Worker 完成且模型请求仅一次。生成阶段结果和模型均为替身，未验证真实生成质量。
+- 已重新生成 OpenAPI/TS 契约，OpenAPI 仅 `maxItems: 128 → 240`；生成 TS 数组类型未变化。`pnpm --filter @knowrealm/api-types check` 通过，日志 `.tmp/04/review-selection-contract-check.log`。
+- 范围检查的前端双 TypeScript/Vite 构建、后端 Ruff/格式/Pyright 全部通过，日志 `.tmp/04/review-selection-limit-check-changed.log`。新增用例仍位于已接入 CI 的绑定输入回归文件；本轮未重跑全量、真实模型或原生桌面，原全量红灯保持。

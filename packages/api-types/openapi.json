@@ -1167,7 +1167,7 @@
               "format": "uuid",
               "type": "string"
             },
-            "maxItems": 128,
+            "maxItems": 240,
             "title": "Item Ids",
             "type": "array"
           },
