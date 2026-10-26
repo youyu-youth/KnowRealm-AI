@@ -1,0 +1,349 @@
+"""工作台追问：公开提交、生产 SQLite/Worker，模型供应商边界替身。"""
+
+import json
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+import httpx
+import pytest
+
+from app.modules.agent.tools.confirm_plan import confirm_plan
+from tests.test_chat_turns import ToolCallReply, create_session, turns_app, wait_terminal
+from tests.test_plan_editing import GOAL_ID, TODAY, invoke_tool, seed_course, seed_goal
+
+
+@pytest.fixture
+def anyio_backend() -> str:
+    return "asyncio"
+
+
+async def draft_fixture(app: Any, client: httpx.AsyncClient) -> dict[str, Any]:
+    factory = app.state.session_factory
+    await seed_course(factory)
+    await seed_goal(factory)
+    result = await invoke_tool(
+        confirm_plan,
+        factory,
+        {
+            "goal_id": GOAL_ID,
+            "phases": [
+                {
+                    "title": "基础",
+                    "items": [
+                        {
+                            "action_type": "CUSTOM",
+                            "content": name,
+                            "title": name,
+                            "estimated_minutes": 20,
+                            "reason": "基础",
+                            "scheduled_date": TODAY.isoformat(),
+                        }
+                        for name in ["独立材料A", "独立材料B", "独立材料C"]
+                    ],
+                }
+            ],
+        },
+    )
+    assert result["ok"], result
+    pid = result["proposals"][0]["proposal_id"]
+    response = await client.get(f"/api/proposals/{pid}/plan-draft")
+    assert response.status_code == 200, response.text
+    return dict(response.json())
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("agent_id", ["general", "knowledge"])
+async def test_bound_selection_reaches_model_and_replays_frozen_revision(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, agent_id: str
+) -> None:
+    async with turns_app(tmp_path, monkeypatch) as (app, client, inputs):
+        draft = await draft_fixture(app, client)
+        sid = await create_session(client, agent_id=agent_id)
+        item = draft["payload"]["phases"][0]["items"][1]
+        body: dict[str, Any] = {
+            "request_id": str(uuid4()),
+            "content": "解释所选任务",
+            "bound_input": {
+                "target": {
+                    "object_type": "PLAN_DRAFT",
+                    "object_id": draft["id"],
+                    "revision": 1,
+                    "item_ids": [item["draft_item_id"]],
+                }
+            },
+        }
+        accepted = await client.post(f"/api/chat-sessions/{sid}/turns", json=body)
+        assert accepted.status_code == 202, accepted.text
+        tid = accepted.json()["id"]
+        done = await wait_terminal(client, tid)
+        assert done["status"] == "COMPLETED", done
+        text = "\n".join(m.text for m in inputs[0])
+        assert "独立材料B" in text and "独立材料A" not in text and "独立材料C" not in text
+        assert done["bound_input"]["target"]["revision"] == 1
+        assert done["bound_input"]["request_id"] == body["request_id"]
+        edited = draft["payload"]
+        edited["phases"][0]["items"][1]["content"] = "新修订不能偷换"
+        saved = await client.put(
+            f"/api/proposals/{draft['proposal_id']}/plan-draft",
+            json={"base_revision": 1, "payload": edited},
+        )
+        assert saved.status_code == 200, saved.text
+        replay = await client.post(f"/api/chat-sessions/{sid}/turns", json=body)
+        assert replay.status_code == 202 and replay.json()["id"] == tid
+        assert "独立材料B" in json.dumps(replay.json()["bound_input"], ensure_ascii=False)
+        assert len(inputs) == 1
+        body["bound_input"]["target"]["revision"] = 2
+        conflict = await client.post(f"/api/chat-sessions/{sid}/turns", json=body)
+        assert conflict.status_code == 409
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("agent_id", ["general", "knowledge"])
+async def test_explicit_material_snapshot_does_not_expand_tools_or_retrieval(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, agent_id: str
+) -> None:
+    from tests.test_shared_refs import REC_AGENT_NOTE, REC_ML_PAPER, seed_full_corpus
+
+    tool_name = "read_context" if agent_id == "general" else "search_library"
+    args = (
+        {"source_id": f"record:{REC_ML_PAPER}"}
+        if agent_id == "general"
+        else {"query": "变分自编码器的重参数化技巧"}
+    )
+    async with turns_app(
+        tmp_path, monkeypatch, replies=[ToolCallReply(tool_name, args), ["完成"]]
+    ) as (app, client, inputs):
+        await seed_full_corpus(app.state.session_factory)
+        sid = await create_session(
+            client, agent_id=agent_id, scope="RECORD", record_id=REC_AGENT_NOTE
+        )
+        url = f"/api/chat-sessions/{sid}/context"
+        material = await client.post(
+            url + "/materials/read", json={"source_id": f"record:{REC_ML_PAPER}", "max_chars": 100}
+        )
+        assert material.status_code == 200, material.text
+        source = material.json()
+        bound = {
+            "materials": [
+                {
+                    "source_id": source["source"]["source_id"],
+                    "source_version": source["source"]["version"],
+                    "offset": source["offset"],
+                    "content": source["content"],
+                }
+            ]
+        }
+        normal = (await client.post(url + "/estimates", json={"content": "解释片段"})).json()
+        preview = await client.post(
+            url + "/estimates", json={"content": "解释片段", "bound_input": bound}
+        )
+        assert preview.status_code == 200, preview.text
+        assert (
+            preview.json()["next_estimate"]["input_tokens"]
+            > normal["next_estimate"]["input_tokens"]
+        )
+        accepted = await client.post(
+            f"/api/chat-sessions/{sid}/turns",
+            json={"content": "解释片段", "request_id": str(uuid4()), "bound_input": bound},
+        )
+        assert accepted.status_code == 202, accepted.text
+        tid = accepted.json()["id"]
+        done = await wait_terminal(client, tid)
+        assert done["status"] == "COMPLETED", done
+        assert source["content"] in inputs[0][0].text
+        tool = next(m for m in inputs[-1] if m.type == "tool" and m.name == tool_name)
+        output = json.loads(tool.text)
+        if agent_id == "general":
+            assert output["error"] == "CONTEXT_SOURCE_UNAVAILABLE"
+        else:
+            assert output["evidence_hits"] == [] and output["asset_matches"] == []
+        assert done["bound_input"]["materials"][0]["content"] == source["content"]
+        actual = (await client.post(url + "/estimates", json={"turn_id": tid})).json()
+        assert actual["actual_bound_input"]["materials"][0]["content"] == source["content"]
+        assert len(actual["actual"]) == 2 and all(
+            r["estimate"]["tool_count"] > 0 for r in actual["actual"]
+        )
+        excluded = await client.post(
+            url + "/rules",
+            json={
+                "expected_version": actual["version"],
+                "action": "EXCLUDE_SOURCE",
+                "source_id": source["source"]["source_id"],
+                "source_version": source["source"]["version"],
+            },
+        )
+        assert excluded.status_code == 200, excluded.text
+        blocked = await client.post(
+            f"/api/chat-sessions/{sid}/turns",
+            json={"content": "不能绕过排除", "request_id": str(uuid4()), "bound_input": bound},
+        )
+        assert blocked.status_code == 409 and blocked.json()["code"] == "CONTEXT_SOURCE_EXCLUDED"
+        assert len(inputs) == 2
+
+
+@pytest.mark.anyio
+async def test_bound_snapshot_survives_restart_and_read_tool_uses_original_revision(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with turns_app(tmp_path, monkeypatch) as (app, client, _inputs):
+        draft = await draft_fixture(app, client)
+        sid = await create_session(client)
+        request = {
+            "request_id": str(uuid4()),
+            "content": "解释草稿",
+            "bound_input": {"target": {"object_id": draft["id"], "revision": 1}},
+        }
+        accepted = await client.post(f"/api/chat-sessions/{sid}/turns", json=request)
+        assert accepted.status_code == 202, accepted.text
+        tid = accepted.json()["id"]
+        assert (await wait_terminal(client, tid))["status"] == "COMPLETED"
+        original = (await client.get(f"/api/chat-turns/{tid}")).json()["bound_input"]
+        draft["payload"]["phases"][0]["items"][0]["content"] = "最新内容不替换原快照"
+        saved = await client.put(
+            f"/api/proposals/{draft['proposal_id']}/plan-draft",
+            json={"base_revision": 1, "payload": draft["payload"]},
+        )
+        assert saved.status_code == 200
+    async with turns_app(
+        tmp_path,
+        monkeypatch,
+        replies=[
+            ToolCallReply("read_context", {"source_id": f"bound:{tid}", "max_chars": 1200}),
+            ["完成"],
+        ],
+    ) as (_app, client, inputs):
+        restored = await client.get(f"/api/chat-turns/{tid}")
+        assert restored.json()["bound_input"] == original
+        replay = await client.post(f"/api/chat-sessions/{sid}/turns", json=request)
+        assert replay.status_code == 202 and replay.json()["id"] == tid
+        question = await client.post(
+            f"/api/chat-sessions/{sid}/turns",
+            json={"request_id": str(uuid4()), "content": "读取上一轮绑定材料"},
+        )
+        done = await wait_terminal(client, question.json()["id"])
+        assert done["status"] == "COMPLETED", done
+        tool = next(m for m in inputs[-1] if m.type == "tool")
+        result = json.loads(tool.text)
+        assert result["source"]["kind"] == "bound"
+        assert "独立材料A" in result["content"] and "最新内容不替换原快照" not in result["content"]
+        other = await create_session(client)
+        cross = await client.post(
+            f"/api/chat-sessions/{other}/context/sources/read", json={"source_id": f"bound:{tid}"}
+        )
+        assert cross.status_code == 404
+
+
+@pytest.mark.anyio
+async def test_invalid_draft_target_and_unknown_selection_do_not_accept_messages(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sqlalchemy import text
+
+    async with turns_app(tmp_path, monkeypatch) as (app, client, inputs):
+        draft = await draft_fixture(app, client)
+        sid = await create_session(client)
+        target = {"object_id": draft["id"], "revision": 1, "item_ids": [str(uuid4())]}
+        response = await client.post(
+            f"/api/chat-sessions/{sid}/turns",
+            json={
+                "request_id": str(uuid4()),
+                "content": "不得读取",
+                "bound_input": {"target": target},
+            },
+        )
+        assert response.status_code == 409
+        target["item_ids"] = []
+        async with app.state.session_factory() as db, db.begin():
+            await db.execute(
+                text("UPDATE learning_plan_drafts SET deleted_at = updated_at WHERE id=:id"),
+                {"id": draft["id"]},
+            )
+        response = await client.post(
+            f"/api/chat-sessions/{sid}/turns",
+            json={
+                "request_id": str(uuid4()),
+                "content": "不得读取",
+                "bound_input": {"target": target},
+            },
+        )
+        assert response.status_code == 409
+        messages = (await client.get(f"/api/chat-sessions/{sid}/messages")).json()
+        assert not any(message["role"] == "USER" for message in messages) and inputs == []
+
+
+@pytest.mark.anyio
+async def test_material_overflow_is_counted_and_blocks_model_without_truncating_snapshot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sqlalchemy import text
+
+    from tests.test_conversation_compaction import configure
+    from tests.test_shared_refs import REC_ML_PAPER, seed_full_corpus
+
+    async with turns_app(tmp_path, monkeypatch) as (app, client, inputs):
+        await seed_full_corpus(app.state.session_factory)
+        full = "不可静默裁切的关键约束" * 10000
+        async with app.state.session_factory() as db, db.begin():
+            await db.execute(
+                text("UPDATE transcripts SET content=:content WHERE record_id=:id"),
+                {"content": full, "id": REC_ML_PAPER},
+            )
+        await configure(client, 40000)
+        sid = await create_session(client)
+        material = await client.post(
+            f"/api/chat-sessions/{sid}/context/materials/read",
+            json={"source_id": f"record:{REC_ML_PAPER}"},
+        )
+        assert material.status_code == 200, material.text
+        source = material.json()["source"]
+        bound = {
+            "materials": [{"source_id": source["source_id"], "source_version": source["version"]}]
+        }
+        preview = await client.post(
+            f"/api/chat-sessions/{sid}/context/estimates",
+            json={"content": "解释约束", "bound_input": bound},
+        )
+        assert preview.json()["next_error_code"] == "MODEL_INPUT_BUDGET_EXCEEDED", preview.text
+        accepted = await client.post(
+            f"/api/chat-sessions/{sid}/turns",
+            json={"content": "解释约束", "request_id": str(uuid4()), "bound_input": bound},
+        )
+        assert accepted.status_code == 202, accepted.text
+        done = await wait_terminal(client, accepted.json()["id"])
+        assert done["status"] == "FAILED" and done["error_code"] == "MODEL_INPUT_BUDGET_EXCEEDED", (
+            done
+        )
+        assert done["bound_input"]["materials"][0]["content"] == full and inputs == []
+        view = (await client.get(f"/api/chat-sessions/{sid}/context")).json()
+        assert view["actual"][0]["status"] == "BLOCKED"
+
+
+@pytest.mark.anyio
+async def test_bound_material_requires_current_outbound_consent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.modules.settings.config import save_llm_provider
+
+    async with turns_app(tmp_path, monkeypatch) as (app, client, inputs):
+        draft = await draft_fixture(app, client)
+        sid = await create_session(client)
+        save_llm_provider(
+            tmp_path,
+            base_url="https://stub.example.com/v1",
+            api_key="changed-test-key",
+            model="stub-chat-model",
+            clear_api_key=False,
+        )
+        response = await client.post(
+            f"/api/chat-sessions/{sid}/turns",
+            json={
+                "request_id": str(uuid4()),
+                "content": "不得外发",
+                "bound_input": {"target": {"object_id": draft["id"], "revision": 1}},
+            },
+        )
+        assert response.status_code == 409 and response.json()["code"] == "AI_CONSENT_REQUIRED", (
+            response.text
+        )
+        assert inputs == []

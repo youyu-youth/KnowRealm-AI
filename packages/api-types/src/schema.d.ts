@@ -421,6 +421,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/chat-sessions/{session_id}/context/materials/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read Explicit Material */
+        post: operations["read_explicit_material_api_chat_sessions__session_id__context_materials_read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/chat-sessions/{session_id}/context/pins": {
         parameters: {
             query?: never;
@@ -3451,6 +3468,73 @@ export interface components {
             /** File */
             file: string;
         };
+        /** BoundInputRequest */
+        BoundInputRequest: {
+            /** Materials */
+            materials?: components["schemas"]["BoundMaterial"][];
+            target?: components["schemas"]["BoundObject"] | null;
+        };
+        /** BoundInputSnapshot */
+        BoundInputSnapshot: {
+            /** Materials */
+            materials?: components["schemas"]["BoundMaterialSnapshot"][];
+            /** Request Id */
+            request_id: string;
+            /** Source Ids */
+            source_ids?: string[];
+            target?: components["schemas"]["BoundObject"] | null;
+            target_content?: components["schemas"]["PlanDraftContent"] | null;
+            /** Target Title */
+            target_title?: string | null;
+        };
+        /** BoundMaterial */
+        BoundMaterial: {
+            /** Content */
+            content?: string | null;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /** Source Id */
+            source_id: string;
+            /** Source Version */
+            source_version: string;
+        };
+        /** BoundMaterialSnapshot */
+        BoundMaterialSnapshot: {
+            /** Content */
+            content: string;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /** Source Id */
+            source_id: string;
+            /** Source Version */
+            source_version: string;
+            /** Title */
+            title: string;
+        };
+        /** BoundObject */
+        BoundObject: {
+            /** Item Ids */
+            item_ids?: string[];
+            /**
+             * Object Id
+             * Format: uuid
+             */
+            object_id: string;
+            /**
+             * Object Type
+             * @default PLAN_DRAFT
+             * @constant
+             */
+            object_type: "PLAN_DRAFT";
+            /** Revision */
+            revision: number;
+        };
         /** BrainBuildAcceptedOut */
         BrainBuildAcceptedOut: {
             /**
@@ -4172,6 +4256,7 @@ export interface components {
             attempt: number;
             /** Background Tasks */
             background_tasks?: components["schemas"]["ChatTurnTaskOut"][];
+            bound_input?: components["schemas"]["BoundInputSnapshot"] | null;
             /** Cancel Requested */
             cancel_requested: boolean;
             /**
@@ -4288,6 +4373,7 @@ export interface components {
         ChatTurnSubmitRequest: {
             /** @description 会话授权档位覆盖（前端按会话内存携带）；不携带＝全局默认档 */
             auth_mode?: components["schemas"]["AuthMode"] | null;
+            bound_input?: components["schemas"]["BoundInputRequest"] | null;
             /**
              * Content
              * @description 用户消息文本
@@ -4693,12 +4779,15 @@ export interface components {
         };
         /** ContextPreviewRequest */
         ContextPreviewRequest: {
+            bound_input?: components["schemas"]["BoundInputRequest"] | null;
             /**
              * Content
              * @default
              */
             content: string;
             page?: components["schemas"]["ChatPageSnapshot"] | null;
+            /** Turn Id */
+            turn_id?: string | null;
             /**
              * Web Search
              * @default false
@@ -4812,7 +4901,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "message" | "output" | "record" | "library";
+            kind: "message" | "output" | "record" | "library" | "bound";
             /** Locator */
             locator?: {
                 [key: string]: string | number | null;
@@ -4831,6 +4920,7 @@ export interface components {
             active_summary?: components["schemas"]["CompactionOut"] | null;
             /** Actual */
             actual: components["schemas"]["ModelRequestOut"][];
+            actual_bound_input?: components["schemas"]["BoundInputSnapshot"] | null;
             /** Actual Pins */
             actual_pins?: components["schemas"]["ContextPinOut"][];
             actual_rules?: components["schemas"]["ContextRules"] | null;
@@ -4840,6 +4930,7 @@ export interface components {
             actual_turn_id: string | null;
             /** Compactions */
             compactions?: components["schemas"]["CompactionOut"][];
+            next_bound_input?: components["schemas"]["BoundInputSnapshot"] | null;
             /** Next Error Code */
             next_error_code: string | null;
             next_estimate: components["schemas"]["InputEstimate"] | null;
@@ -10098,6 +10189,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContextHistoryOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_explicit_material_api_chat_sessions__session_id__context_materials_read_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContextReadRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContextReadOut"];
                 };
             };
             /** @description Forbidden */

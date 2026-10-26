@@ -60,6 +60,7 @@ import { useWebSearchAvailability } from "@/features/chat/useWebSearchAvailabili
 import { cn } from "@/lib/utils";
 import { ProviderSetupGuide } from "@/components/common/ProviderSetupGuide";
 import { useWorkbench } from "@/features/workbench/WorkbenchContext";
+import { BoundInputBar } from "@/features/chat/BoundInputBar";
 
 type ChatConversationViewProps = {
   aiAvailable?: boolean;
@@ -441,6 +442,10 @@ export function ChatConversationView({
             <ProviderSetupGuide />
           </div>
         ) : null}
+        <BoundInputBar
+          sessionId={sessionId}
+          disabled={isStreaming || scopeUnavailable || !aiAvailable}
+        />
         <ChatComposer
           value={composerValue}
           disabled={messages.isPending || scopeUnavailable || !aiAvailable}
@@ -462,9 +467,7 @@ export function ChatConversationView({
           }
           onToggleWebSearch={(next) => setWebSearchEnabled(sessionId, next)}
           onValueChange={setComposerValue}
-          onSend={(content) =>
-            void send(content, webSearchEnabled, sessionAuthMode)
-          }
+          onSend={(content) => send(content, webSearchEnabled, sessionAuthMode)}
           onStop={stop}
         />
       </div>

@@ -17,6 +17,11 @@ import { useChatUiStore } from "@/features/chat/chatUiStore";
 import { apiErrorMessage } from "@/services/http/apiErrorMessage";
 import { ApiError } from "@/services/http/client";
 import { derivePageSnapshot } from "@/features/chat/pageSnapshot";
+import {
+  useBoundInputStore,
+  type PreparedInput,
+} from "@/features/chat/boundInputStore";
+import { savedDraftForInput } from "@/features/workbench/usePlanDraft";
 
 /** 轮次终态判定（QUEUED、RUNNING、WAITING 系、INTERRUPTED 均为在途或可处理）。 */
 const TERMINAL_STATUSES = new Set(["COMPLETED", "FAILED", "CANCELLED"]);
@@ -79,7 +84,11 @@ export function useChatTurns(sessionId: string) {
   const baselineRef = useRef("");
   const abortRef = useRef<AbortController | null>(null);
   // 一次逻辑提交的稳定受理身份：确认受理（202）前网络重试复用。
-  const pendingRequestIdRef = useRef<string | null>(null);
+  const pendingSubmissionRef = useRef<
+    Parameters<typeof chatApi.submitTurn>[1] | null
+  >(null);
+  const submittingRef = useRef(false);
+  const pendingBindingRef = useRef<PreparedInput | undefined>(undefined);
   // 当前订阅的轮次身份：防止迟到的旧订阅写回新轮次状态。
   const activeTurnIdRef = useRef<string | null>(null);
   const decisionRef = useRef<{ key: string; id: string } | null>(null);
@@ -402,7 +411,9 @@ export function useChatTurns(sessionId: string) {
 
   const send = useCallback(
     async (content: string, webSearch: boolean, authMode?: AuthMode) => {
-      if (turn !== null && !isTerminal(turn.status)) return;
+      if (submittingRef.current || (turn !== null && !isTerminal(turn.status)))
+        return false;
+      submittingRef.current = true;
       const controller = new AbortController();
       abortRef.current?.abort();
       abortRef.current = controller;
@@ -410,17 +421,52 @@ export function useChatTurns(sessionId: string) {
       setResponseProcess(null);
       restoreFromSnapshot("");
       clearTurnMemory(sessionId);
-      const requestId = pendingRequestIdRef.current ?? crypto.randomUUID();
-      pendingRequestIdRef.current = requestId;
+      let binding = useBoundInputStore.getState().sessions[sessionId];
+      if (
+        pendingSubmissionRef.current &&
+        (pendingSubmissionRef.current.content !== content ||
+          pendingBindingRef.current !== binding)
+      ) {
+        pendingSubmissionRef.current = null;
+      }
       try {
-        const snapshot = await chatApi.submitTurn(sessionId, {
+        let boundInput = binding?.input;
+        if (
+          !pendingSubmissionRef.current &&
+          binding?.proposalId &&
+          boundInput?.target
+        ) {
+          const saved = await savedDraftForInput(
+            queryClient,
+            binding.proposalId,
+          );
+          boundInput = {
+            ...boundInput,
+            target: { ...boundInput.target, revision: saved.revision },
+          };
+          if (useBoundInputStore.getState().sessions[sessionId] === binding) {
+            binding = { ...binding, input: boundInput };
+            useBoundInputStore.getState().set(sessionId, binding);
+          }
+        }
+        const body = pendingSubmissionRef.current ?? {
           content,
           webSearch,
-          requestId,
+          requestId: crypto.randomUUID(),
           page: derivePageSnapshot(),
           authMode,
-        });
-        pendingRequestIdRef.current = null;
+          boundInput,
+        };
+        pendingSubmissionRef.current = body;
+        pendingBindingRef.current = binding;
+        const snapshot = await chatApi.submitTurn(sessionId, body);
+        pendingSubmissionRef.current = null;
+        if (
+          !binding?.persistent &&
+          useBoundInputStore.getState().sessions[sessionId] === binding
+        ) {
+          useBoundInputStore.getState().set(sessionId, undefined);
+        }
         activeTurnIdRef.current = snapshot.id;
         hydrateSnapshot(snapshot);
         // 受理即失效消息查询：服务端已落 user 行（生成开始就显示提问，
@@ -429,17 +475,19 @@ export function useChatTurns(sessionId: string) {
           queryKey: chatKeys.messages(sessionId),
         });
         startObservation(snapshot.id, snapshot.last_seq);
+        return true;
       } catch (error) {
         // 受理结果未确认（网络失败，无 HTTP 响应）保留 request_id：同身份
         // 重试幂等返回原轮次（规格 §4）；拿到任何服务端裁决（含 409/422）
         // 即清除，避免用户改内容后撞旧身份指纹冲突。
-        if (!(error instanceof ApiError)) {
-          pendingRequestIdRef.current = requestId;
-        } else {
-          pendingRequestIdRef.current = null;
+        if (error instanceof ApiError) {
+          pendingSubmissionRef.current = null;
         }
         clearTransientState();
         setStreamError(error instanceof Error ? error.message : String(error));
+        return false;
+      } finally {
+        submittingRef.current = false;
       }
     },
     [

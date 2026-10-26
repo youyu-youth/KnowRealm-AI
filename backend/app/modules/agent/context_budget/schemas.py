@@ -3,9 +3,11 @@ from __future__ import annotations
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.modules.agent.bound_schemas import BoundInputRequest, BoundInputSnapshot
 from app.modules.agent.schemas import ChatPageSnapshot
 from app.modules.agent.turns.schemas import ChatTurnStatus
 from app.modules.settings.model_budget import ModelCapabilityOut
@@ -98,17 +100,21 @@ class ContextViewOut(BaseModel):
     rules: ContextRules = Field(default_factory=lambda: ContextRules())
     actual_rules: ContextRules | None = None
     actual_segment: int | None = None
+    actual_bound_input: BoundInputSnapshot | None = None
+    next_bound_input: BoundInputSnapshot | None = None
 
 
 class ContextPreviewRequest(BaseModel):
     content: str = Field(default="", max_length=8000)
     web_search: bool = False
     page: ChatPageSnapshot | None = None
+    bound_input: BoundInputRequest | None = None
+    turn_id: UUID | None = None
 
 
 class ContextSourceOut(BaseModel):
     source_id: str
-    kind: Literal["message", "output", "record", "library"]
+    kind: Literal["message", "output", "record", "library", "bound"]
     title: str
     version: str
     turn_id: str | None = None

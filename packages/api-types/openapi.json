@@ -1001,6 +1001,200 @@
         "title": "Body_ingest_library_file_api_library_ingest_file_post",
         "type": "object"
       },
+      "BoundInputRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "materials": {
+            "items": {
+              "$ref": "#/components/schemas/BoundMaterial"
+            },
+            "maxItems": 8,
+            "title": "Materials",
+            "type": "array"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoundObject"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "BoundInputRequest",
+        "type": "object"
+      },
+      "BoundInputSnapshot": {
+        "properties": {
+          "materials": {
+            "items": {
+              "$ref": "#/components/schemas/BoundMaterialSnapshot"
+            },
+            "title": "Materials",
+            "type": "array"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "source_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Source Ids",
+            "type": "array"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoundObject"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target_content": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanDraftContent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Title"
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "title": "BoundInputSnapshot",
+        "type": "object"
+      },
+      "BoundMaterial": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "anyOf": [
+              {
+                "maxLength": 16000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "source_id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Source Id",
+            "type": "string"
+          },
+          "source_version": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Source Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_id",
+          "source_version"
+        ],
+        "title": "BoundMaterial",
+        "type": "object"
+      },
+      "BoundMaterialSnapshot": {
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "offset": {
+            "default": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "string"
+          },
+          "source_version": {
+            "title": "Source Version",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_id",
+          "source_version",
+          "title",
+          "content"
+        ],
+        "title": "BoundMaterialSnapshot",
+        "type": "object"
+      },
+      "BoundObject": {
+        "additionalProperties": false,
+        "properties": {
+          "item_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 128,
+            "title": "Item Ids",
+            "type": "array"
+          },
+          "object_id": {
+            "format": "uuid",
+            "title": "Object Id",
+            "type": "string"
+          },
+          "object_type": {
+            "const": "PLAN_DRAFT",
+            "default": "PLAN_DRAFT",
+            "title": "Object Type",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "object_id",
+          "revision"
+        ],
+        "title": "BoundObject",
+        "type": "object"
+      },
       "BrainBuildAcceptedOut": {
         "properties": {
           "job_id": {
@@ -2444,6 +2638,16 @@
             "title": "Background Tasks",
             "type": "array"
           },
+          "bound_input": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoundInputSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "cancel_requested": {
             "title": "Cancel Requested",
             "type": "boolean"
@@ -2748,6 +2952,16 @@
               }
             ],
             "description": "会话授权档位覆盖（前端按会话内存携带）；不携带＝全局默认档"
+          },
+          "bound_input": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoundInputRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "content": {
             "description": "用户消息文本",
@@ -3745,6 +3959,16 @@
       },
       "ContextPreviewRequest": {
         "properties": {
+          "bound_input": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoundInputRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "content": {
             "default": "",
             "maxLength": 8000,
@@ -3760,6 +3984,18 @@
                 "type": "null"
               }
             ]
+          },
+          "turn_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turn Id"
           },
           "web_search": {
             "default": false,
@@ -4073,7 +4309,8 @@
               "message",
               "output",
               "record",
-              "library"
+              "library",
+              "bound"
             ],
             "title": "Kind",
             "type": "string"
@@ -4147,6 +4384,16 @@
             "title": "Actual",
             "type": "array"
           },
+          "actual_bound_input": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoundInputSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "actual_pins": {
             "items": {
               "$ref": "#/components/schemas/ContextPinOut"
@@ -4192,6 +4439,16 @@
             },
             "title": "Compactions",
             "type": "array"
+          },
+          "next_bound_input": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoundInputSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "next_error_code": {
             "anyOf": [
@@ -16348,6 +16605,95 @@
           }
         },
         "summary": "Get History",
+        "tags": [
+          "chat-context"
+        ]
+      }
+    },
+    "/api/chat-sessions/{session_id}/context/materials/read": {
+      "post": {
+        "operationId": "read_explicit_material_api_chat_sessions__session_id__context_materials_read_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContextReadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContextReadOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Read Explicit Material",
         "tags": [
           "chat-context"
         ]

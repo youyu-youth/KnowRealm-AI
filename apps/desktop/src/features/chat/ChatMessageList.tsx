@@ -17,6 +17,7 @@ import { SaveKnowledgePointDialog } from "@/features/chat/SaveKnowledgePointDial
 import { ChatResponseProcess } from "@/features/chat/ChatResponseProcess";
 import { ChatTurnPartialOutput } from "@/features/chat/ChatTurnPartialOutput";
 import { ChatTurnRevisions } from "@/features/chat/ChatTurnRevisions";
+import { Link } from "@tanstack/react-router";
 
 type ChatMessageListProps = {
   messages: ChatMessage[];
@@ -212,6 +213,16 @@ export function ChatMessageList({
                           new Date(message.created_at),
                         )}
                       </time>
+                      {message.turn ? (
+                        <Link
+                          to="/chat-context/$sessionId"
+                          params={{ sessionId }}
+                          search={{ turn: message.turn.id }}
+                          className="text-label text-muted-foreground underline underline-offset-2"
+                        >
+                          {t("chat.bound.inspect")}
+                        </Link>
+                      ) : null}
                     </div>
                     {(() => {
                       const processes = [...(message.response_processes ?? [])];

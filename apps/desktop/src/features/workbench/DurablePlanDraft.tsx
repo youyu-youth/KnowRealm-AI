@@ -13,6 +13,7 @@ import {
   type DraftApproval,
 } from "@/features/workbench/planDraftApi";
 import { usePlanDraft } from "@/features/workbench/usePlanDraft";
+import { DraftQuestionActions } from "@/features/workbench/DraftQuestionActions";
 
 export function DurablePlanDraft({
   proposal,
@@ -211,6 +212,15 @@ export function DurablePlanDraft({
           )}
         </p>
       ) : null}
+      <DraftQuestionActions
+        draft={saved.data}
+        payload={payload}
+        title={
+          typeof proposal.snapshot?.title === "string"
+            ? proposal.snapshot.title
+            : undefined
+        }
+      />
       <PlanDraftHistory
         draft={saved.data}
         snapshot={proposal.snapshot ?? null}

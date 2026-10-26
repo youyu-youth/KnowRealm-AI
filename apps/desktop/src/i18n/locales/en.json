@@ -2169,6 +2169,29 @@
     "error": "Courses could not be loaded; close this and try again."
   },
   "chat": {
+    "bound": {
+      "title": "Turn input",
+      "askObject": "Ask about this draft",
+      "askSelection": "Ask about selected tasks",
+      "bindSelection": "Use selected tasks",
+      "target": "Draft {{id}}, revision {{revision}}, {{count}} tasks",
+      "targetAll": "Draft {{id}}, revision {{revision}}, full text",
+      "removeTarget": "Remove target",
+      "clear": "Clear binding",
+      "addMaterial": "Add turn material",
+      "removeMaterial": "Remove material {{index}}",
+      "remove": "Remove",
+      "keep": "Keep for following messages",
+      "searchMaterial": "Search materials and learning records",
+      "materialPreview": "Material preview",
+      "addWhole": "Use full text",
+      "addSnippet": "Use selected text",
+      "materialLimit": "Up to 8 materials per turn",
+      "snapshot": "Turn material snapshot",
+      "inspect": "View turn input",
+      "all": "Full text",
+      "saving": "Preparing to send…"
+    },
     "planDraft": {
       "loading": "Loading draft…",
       "saving": "Saving…",

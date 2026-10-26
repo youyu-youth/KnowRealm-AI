@@ -1,4 +1,5 @@
 import { createParser } from "eventsource-parser";
+import type { components } from "@knowrealm/api-types";
 import { z } from "zod";
 import type { AuthMode } from "@/features/agent/api/authMode";
 import type {
@@ -431,6 +432,7 @@ export const chatApi = {
       requestId: string;
       page?: ChatPageSnapshot;
       authMode?: AuthMode;
+      boundInput?: components["schemas"]["BoundInputRequest"];
     },
   ) => {
     const payload: Record<string, unknown> = {
@@ -440,6 +442,7 @@ export const chatApi = {
     };
     if (body.page) payload.page = body.page;
     if (body.authMode) payload.auth_mode = body.authMode;
+    if (body.boundInput) payload.bound_input = body.boundInput;
     return apiFetch<ChatTurn>(`/api/chat-sessions/${sessionId}/turns`, {
       method: "POST",
       body: JSON.stringify(payload),

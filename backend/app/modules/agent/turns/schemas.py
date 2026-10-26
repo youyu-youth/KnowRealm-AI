@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
 
+from app.modules.agent.bound_schemas import BoundInputRequest, BoundInputSnapshot
 from app.modules.agent.delegations.schemas import DelegationSelection
 from app.modules.agent.runs.schemas import AuthMode
 from app.modules.agent.schemas import (
@@ -145,6 +146,7 @@ class ChatTurnSubmitRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     content: str = Field(min_length=1, max_length=8000, description="用户消息文本")
+    bound_input: BoundInputRequest | None = None
     web_search: bool = Field(
         default=False, description="本轮是否允许联网搜索；无 key 时后端强制忽略"
     )
@@ -198,6 +200,7 @@ class ChatTurnOut(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: str
+    bound_input: BoundInputSnapshot | None = None
     session_id: str
     user_message_id: str
     final_message_id: str | None = None

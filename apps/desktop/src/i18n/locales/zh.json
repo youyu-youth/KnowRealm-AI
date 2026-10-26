@@ -2155,6 +2155,29 @@
     "error": "课程暂时无法读取，请关闭后重试。"
   },
   "chat": {
+    "bound": {
+      "title": "本轮输入",
+      "askObject": "追问此草稿",
+      "askSelection": "追问所选任务",
+      "bindSelection": "使用所选任务",
+      "target": "草稿 {{id}}，修订 {{revision}}，{{count}} 项",
+      "targetAll": "草稿 {{id}}，修订 {{revision}}，全文",
+      "removeTarget": "取消目标",
+      "clear": "清除绑定",
+      "addMaterial": "添加本轮材料",
+      "removeMaterial": "移除材料 {{index}}",
+      "remove": "移除",
+      "keep": "后续消息继续使用",
+      "searchMaterial": "搜索资料与学习记录",
+      "materialPreview": "材料预览",
+      "addWhole": "使用全文",
+      "addSnippet": "使用所选片段",
+      "materialLimit": "本轮最多添加 8 份材料",
+      "snapshot": "本轮材料快照",
+      "inspect": "查看本轮输入",
+      "all": "全文",
+      "saving": "正在准备发送…"
+    },
     "planDraft": {
       "loading": "正在读取编辑稿…",
       "saving": "保存中…",

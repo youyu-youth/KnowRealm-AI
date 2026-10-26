@@ -2,6 +2,7 @@ import { createContext, useContext } from "react";
 import type { WorkbenchItem } from "@/features/workbench/api";
 
 export const WorkbenchContext = createContext<{
+  sessionId?: string;
   items: WorkbenchItem[];
   openItem: (key: string) => void;
   sendMessage: (text: string) => void;

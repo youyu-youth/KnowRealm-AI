@@ -90,3 +90,14 @@ async def read_source(
     session_id: UUID, body: ContextReadRequest, request: Request
 ) -> ContextReadOut:
     return await read_context(request.app.state.session_factory, str(session_id), body)
+
+
+@router.post(
+    "/api/chat-sessions/{session_id}/context/materials/read", response_model=ContextReadOut
+)
+async def read_explicit_material(
+    session_id: UUID, body: ContextReadRequest, request: Request
+) -> ContextReadOut:
+    return await read_context(
+        request.app.state.session_factory, str(session_id), body, explicit_material=True
+    )

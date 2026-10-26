@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { useState } from "react";
 import {
   planDraftApi,
@@ -12,6 +17,40 @@ type PendingEdit = {
   base: PlanDraft;
   error: string | null;
 };
+
+export async function savedDraftForInput(
+  client: QueryClient,
+  proposalId: string,
+) {
+  const cache = client.getMutationCache();
+  await new Promise<void>((resolve) => {
+    const check = () => {
+      if (
+        cache
+          .getAll()
+          .some(
+            (m) =>
+              m.options.scope?.id === `plan-draft:${proposalId}` &&
+              m.state.status === "pending",
+          )
+      )
+        return;
+      unsubscribe();
+      resolve();
+    };
+    const unsubscribe = cache.subscribe(check);
+    check();
+  });
+  const key = planDraftKey(proposalId);
+  const pending = client.getQueryData<PendingEdit | null>([...key, "unsaved"]);
+  if (pending) throw new Error(pending.error ?? "PLAN_DRAFT_REVISION_CONFLICT");
+  const result = await planDraftApi.get(proposalId);
+  await client.cancelQueries({ queryKey: key, exact: true });
+  if (client.getQueryData([...key, "unsaved"]))
+    throw new Error("PLAN_DRAFT_REVISION_CONFLICT");
+  client.setQueryData(key, result);
+  return result;
+}
 
 export function usePlanDraft(proposalId: string) {
   const client = useQueryClient();

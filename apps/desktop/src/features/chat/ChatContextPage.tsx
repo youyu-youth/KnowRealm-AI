@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -30,11 +30,17 @@ import { useWebSearchAvailability } from "@/features/chat/useWebSearchAvailabili
 import { derivePageSnapshot } from "@/features/chat/pageSnapshot";
 import { ContextPinsView } from "@/features/chat/ContextPinsView";
 import { ContextRulesView } from "@/features/chat/ContextRulesView";
+import { BoundInputPreview } from "@/features/chat/BoundInputPreview";
+import { useBoundInputStore } from "@/features/chat/boundInputStore";
+import { savedDraftForInput } from "@/features/workbench/usePlanDraft";
 
 export function ChatContextPage({ sessionId }: { sessionId: string }) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const { view } = useSearch({ from: "/chat-context/$sessionId" });
+  const { view, turn: selectedTurn } = useSearch({
+    from: "/chat-context/$sessionId",
+  });
   const readSource = (source: string) =>
     void navigate({
       to: "/chat-context/$sessionId",
@@ -62,10 +68,30 @@ export function ChatContextPage({ sessionId }: { sessionId: string }) {
       detail.data?.mode === "RESEARCH",
     ),
   );
-  const preview = { content: draft, web_search: available && webSearch, page };
+  const binding = useBoundInputStore((state) => state.sessions[sessionId]);
+  const preview = {
+    content: draft,
+    web_search: available && webSearch,
+    page,
+    bound_input: binding?.input,
+    turn_id: selectedTurn,
+  };
   const context = useQuery({
     queryKey: chatKeys.context(sessionId, preview),
-    queryFn: () => contextApi.preview(sessionId, preview),
+    queryFn: async () => {
+      let boundInput = binding?.input;
+      if (binding?.proposalId && boundInput?.target) {
+        const saved = await savedDraftForInput(queryClient, binding.proposalId);
+        boundInput = {
+          ...boundInput,
+          target: { ...boundInput.target, revision: saved.revision },
+        };
+      }
+      return contextApi.preview(sessionId, {
+        ...preview,
+        bound_input: boundInput,
+      });
+    },
     enabled: detail.isSuccess,
     staleTime: 0,
     refetchInterval: 2000,
@@ -174,7 +200,10 @@ export function ChatContextPage({ sessionId }: { sessionId: string }) {
               void navigate({
                 to: "/chat-context/$sessionId",
                 params: { sessionId },
-                search: { view: value === "actual" ? undefined : value },
+                search: {
+                  view: value === "actual" ? undefined : value,
+                  turn: selectedTurn,
+                },
               });
           }}
           className="min-h-0 flex-1 gap-0"
@@ -197,6 +226,7 @@ export function ChatContextPage({ sessionId }: { sessionId: string }) {
               {t("chat.contextView.actualHint")}
             </p>
             <ContextRequestList requests={context.data.actual} />
+            <BoundInputPreview input={context.data.actual_bound_input} />
             {context.data.actual_rules ? (
               <ContextRulesView
                 key={`actual:${sessionId}`}
@@ -237,6 +267,7 @@ export function ChatContextPage({ sessionId }: { sessionId: string }) {
             {context.data.next_estimate ? (
               <ContextBudgetDetails estimate={context.data.next_estimate} />
             ) : null}
+            <BoundInputPreview input={context.data.next_bound_input} />
             <ContextPinsView
               sessionId={sessionId}
               version={context.data.version}

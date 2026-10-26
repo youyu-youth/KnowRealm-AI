@@ -528,9 +528,14 @@ async def read_context(
     body: ContextReadRequest,
     *,
     _cache: _ReadCache | None = None,
+    explicit_material: bool = False,
 ) -> ContextReadOut:
     async with factory() as session:
         chat, segment, version = await _scope(session, session_id)
+        if explicit_material:
+            from app.modules.agent.message_service import validate_sendable_chat
+
+            await validate_sendable_chat(session, chat)
         from app.modules.agent.context_budget.rules import require_source_allowed
 
         await require_source_allowed(session, session_id, body.source_id)
@@ -563,15 +568,31 @@ async def read_context(
                 )
                 source, content = _output_source(row_output), row_output.content
         elif kind in ("record", "library"):
-            title, content, source_version = await _read_material(
-                session, chat, kind, target, _cache
-            )
+            if explicit_material:
+                title, content, source_version = await LibraryRetrievalService.read_source(
+                    session, RetrievalScope(ChatScope.ALL), kind, target
+                )
+            else:
+                title, content, source_version = await _read_material(
+                    session, chat, kind, target, _cache
+                )
             source = ContextSourceOut(
                 source_id=body.source_id,
                 kind=kind,
                 title=title[:120],
                 version=source_version,
                 locator={f"{kind}_id": target},
+            )
+        elif kind == "bound":
+            title, content, source_version = await read_pin_source(
+                session, chat, body.source_id, segment
+            )
+            source = ContextSourceOut(
+                source_id=body.source_id,
+                kind="bound",
+                title=title,
+                version=source_version,
+                turn_id=target,
             )
         if source is None and kind == "message":
             # 压缩来源中的工具消息由已计量请求重建；不存在正文时绝不伪造。
@@ -953,6 +974,33 @@ async def read_pin_source(
     kind, sep, target = source_id.partition(":")
     if not sep:
         kind, target = "message", source_id
+    if kind == "bound":
+        from app.modules.agent.bound_input import snapshot_for, validate_snapshot
+        from app.modules.agent.context_budget.rules import turn_allowed
+
+        turn = await session.get(ChatTurn, target)
+        bound = await session.get(ChatContextInput, target)
+        if rules is None:
+            from app.modules.agent.context_budget.rules import context_rules
+
+            _, rules = await context_rules(session, chat.id)
+        if (
+            not turn
+            or turn.session_id != chat.id
+            or not bound
+            or not turn_allowed(rules, segment, target, bound.segment)
+        ):
+            raise CodedHTTPException(
+                code="CONTEXT_SOURCE_UNAVAILABLE", status_code=404, detail="本轮材料不可用"
+            )
+        snapshot = snapshot_for(turn)
+        if snapshot is None:
+            raise CodedHTTPException(
+                code="CONTEXT_SOURCE_UNAVAILABLE", status_code=404, detail="本轮无绑定材料"
+            )
+        await validate_snapshot(session, chat.id, snapshot)
+        content = snapshot.model_dump_json()
+        return "本轮绑定材料", content, digest(content)
     if kind in ("record", "library"):
         return await LibraryRetrievalService.read_source(
             session, _material_scope(chat), kind, target

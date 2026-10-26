@@ -29,6 +29,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.base import utcnow
+from app.modules.agent.bound_input import snapshot_for
 from app.modules.agent.budget.policy import POLICY_VERSION
 from app.modules.agent.budget.service import cleanup
 from app.modules.agent.context_budget.policy import policy_for
@@ -105,6 +106,8 @@ def request_fingerprint(payload: ChatTurnSubmitRequest) -> str:
         "page": payload.page.model_dump(mode="json") if payload.page is not None else None,
         "auth_mode": payload.auth_mode.value if payload.auth_mode is not None else None,
     }
+    if payload.bound_input:
+        normalized["bound_input"] = payload.bound_input.model_dump(mode="json")
     return sha256(
         json.dumps(normalized, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode(
             "utf-8"
@@ -211,6 +214,7 @@ def turn_out(turn: ChatTurn, events: list[ChatTurnEvent] | None = None) -> ChatT
         return ChatTurnOut.model_validate(json.loads(turn.snapshot_json)["turn"])
     return ChatTurnOut(
         id=turn.id,
+        bound_input=snapshot_for(turn),
         session_id=turn.session_id,
         user_message_id=turn.user_message_id,
         final_message_id=turn.final_message_id,
@@ -266,6 +270,12 @@ async def _submit_in_transaction(
             code="CHAT_SESSION_NOT_FOUND", status_code=404, detail="对话不存在或已删除"
         )
     await validate_sendable_chat(session, chat)
+    if payload.bound_input:
+        from app.modules.agent.bound_input import freeze_input
+
+        execution["bound_input"] = (
+            await freeze_input(session, session_id, payload.request_id, payload.bound_input)
+        ).model_dump(mode="json")
     execution["agent_id"] = chat.agent_id
     if chat.agent_id == AgentId.KNOWLEDGE:
         execution["web_search"] = False
@@ -546,6 +556,12 @@ class ChatTurnService:
         user_timezone = serialize_timezone(await asyncio.to_thread(resolve_user_timezone, data_dir))
         memory_allowed = await asyncio.to_thread(_memory_outbound_allowed, data_dir)
         _, consent_current = await asyncio.to_thread(llm_consent, data_dir)
+        if payload.bound_input and not consent_current:
+            raise CodedHTTPException(
+                code="AI_CONSENT_REQUIRED",
+                status_code=409,
+                detail="请先同意 AI 外发处理后发送本轮材料",
+            )
         fingerprint = request_fingerprint(payload)
         execution: dict[str, Any] = {
             "web_search": payload.web_search,

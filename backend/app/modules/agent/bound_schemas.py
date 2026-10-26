@@ -1,0 +1,55 @@
+"""单轮对象目标与显式材料；材料不授予关联读取或业务写权限。"""
+
+from __future__ import annotations
+
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.modules.learning_plan.draft_schemas import PlanDraftContent
+
+
+class BoundObject(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    object_type: Literal["PLAN_DRAFT"] = "PLAN_DRAFT"
+    object_id: UUID
+    revision: int = Field(ge=1)
+    item_ids: list[UUID] = Field(default_factory=list[UUID], max_length=128)
+
+    @model_validator(mode="after")
+    def unique_items(self) -> BoundObject:
+        if len(set(self.item_ids)) != len(self.item_ids):
+            raise ValueError("duplicate items")
+        return self
+
+
+class BoundMaterial(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source_id: str = Field(min_length=1, max_length=200)
+    source_version: str = Field(min_length=1, max_length=128)
+    offset: int = Field(default=0, ge=0)
+    content: str | None = Field(default=None, min_length=1, max_length=16000)
+
+
+class BoundInputRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    target: BoundObject | None = None
+    materials: list[BoundMaterial] = Field(default_factory=list[BoundMaterial], max_length=8)
+
+
+class BoundMaterialSnapshot(BaseModel):
+    source_id: str
+    source_version: str
+    offset: int = 0
+    title: str
+    content: str
+
+
+class BoundInputSnapshot(BaseModel):
+    request_id: str
+    target: BoundObject | None = None
+    target_title: str | None = None
+    target_content: PlanDraftContent | None = None
+    source_ids: list[str] = Field(default_factory=list[str])
+    materials: list[BoundMaterialSnapshot] = Field(default_factory=list[BoundMaterialSnapshot])

@@ -1,0 +1,112 @@
+import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { useBoundInputStore } from "@/features/chat/boundInputStore";
+import { BoundMaterialPicker } from "@/features/chat/BoundMaterialPicker";
+
+export function BoundInputBar({
+  sessionId,
+  disabled,
+}: {
+  sessionId: string;
+  disabled: boolean;
+}) {
+  const { t } = useTranslation();
+  const binding = useBoundInputStore((state) => state.sessions[sessionId]);
+  const set = useBoundInputStore((state) => state.set);
+  return (
+    <div
+      className="text-label flex flex-col gap-2 pt-2"
+      aria-label={t("chat.bound.title")}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        {binding?.input.target ? (
+          <>
+            <span role="status" className="min-w-0 break-all">
+              {t(
+                binding.input.target.item_ids?.length
+                  ? "chat.bound.target"
+                  : "chat.bound.targetAll",
+                {
+                  id:
+                    binding.targetTitle ??
+                    binding.input.target.object_id.slice(0, 8),
+                  revision: binding.input.target.revision,
+                  count: binding.input.target.item_ids?.length ?? 0,
+                },
+              )}
+            </span>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={disabled}
+              onClick={() =>
+                set(sessionId, {
+                  ...binding,
+                  proposalId: undefined,
+                  input: { ...binding.input, target: null },
+                })
+              }
+            >
+              {t("chat.bound.removeTarget")}
+            </Button>
+          </>
+        ) : null}
+        <BoundMaterialPicker sessionId={sessionId} disabled={disabled} />
+        {binding ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={disabled}
+            onClick={() => set(sessionId, undefined)}
+          >
+            {t("chat.bound.clear")}
+          </Button>
+        ) : null}
+      </div>
+      {(binding?.input.materials ?? []).map((material, index) => (
+        <div
+          key={material.source_id}
+          className="flex min-w-0 items-center gap-2"
+        >
+          <span className="min-w-0 flex-1 truncate">
+            {binding?.materialTitles?.[material.source_id] ??
+              material.source_id}
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={disabled}
+            aria-label={t("chat.bound.removeMaterial", { index: index + 1 })}
+            onClick={() =>
+              binding &&
+              set(sessionId, {
+                ...binding,
+                input: {
+                  ...binding.input,
+                  materials: (binding.input.materials ?? []).filter(
+                    (_, i) => index !== i,
+                  ),
+                },
+              })
+            }
+          >
+            {t("chat.bound.remove")}
+          </Button>
+        </div>
+      ))}
+      {binding ? (
+        <label className="flex items-center gap-2">
+          <Checkbox
+            disabled={disabled}
+            checked={binding.persistent}
+            onCheckedChange={(persistent) =>
+              set(sessionId, { ...binding, persistent })
+            }
+          />
+          {t("chat.bound.keep")}
+        </label>
+      ) : null}
+    </div>
+  );
+}

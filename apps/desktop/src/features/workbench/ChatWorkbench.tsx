@@ -212,13 +212,14 @@ export function ChatWorkbench({
   );
   const context = useMemo(
     () => ({
+      sessionId,
       items,
       openItem,
       sendMessage: dispatchMessage,
       registerSend,
       canSend,
     }),
-    [items, openItem, dispatchMessage, registerSend, canSend],
+    [sessionId, items, openItem, dispatchMessage, registerSend, canSend],
   );
   const chatMax =
     width === null
