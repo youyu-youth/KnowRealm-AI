@@ -28,9 +28,7 @@ export function BoundInputBar({
                   ? "chat.bound.target"
                   : "chat.bound.targetAll",
                 {
-                  id:
-                    binding.targetTitle ??
-                    binding.input.target.object_id.slice(0, 8),
+                  id: binding.targetTitle ?? t("chat.bound.draft"),
                   revision: binding.input.target.revision,
                   count: binding.input.target.item_ids?.length ?? 0,
                 },

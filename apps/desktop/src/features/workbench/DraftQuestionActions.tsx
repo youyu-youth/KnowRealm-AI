@@ -69,7 +69,7 @@ export function DraftQuestionActions({
         </Button>
       </div>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
+        <DialogContent className="bg-surface-overlay [&_[data-slot=dialog-close]]:bg-secondary [&_button]:border-0 [&_button]:disabled:opacity-100">
           <DialogHeader>
             <DialogTitle>{t("chat.bound.askSelection")}</DialogTitle>
           </DialogHeader>
@@ -98,7 +98,7 @@ export function DraftQuestionActions({
                 </label>
               ))}
           </div>
-          <DialogFooter>
+          <DialogFooter className="m-0 border-0 bg-transparent p-0 pt-2">
             <Button disabled={!selected.length} onClick={() => bind(selected)}>
               {t("chat.bound.bindSelection")}
             </Button>

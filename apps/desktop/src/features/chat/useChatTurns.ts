@@ -17,10 +17,7 @@ import { useChatUiStore } from "@/features/chat/chatUiStore";
 import { apiErrorMessage } from "@/services/http/apiErrorMessage";
 import { ApiError } from "@/services/http/client";
 import { derivePageSnapshot } from "@/features/chat/pageSnapshot";
-import {
-  useBoundInputStore,
-  type PreparedInput,
-} from "@/features/chat/boundInputStore";
+import { useBoundInputStore } from "@/features/chat/boundInputStore";
 import { savedDraftForInput } from "@/features/workbench/usePlanDraft";
 
 /** 轮次终态判定（QUEUED、RUNNING、WAITING 系、INTERRUPTED 均为在途或可处理）。 */
@@ -84,11 +81,7 @@ export function useChatTurns(sessionId: string) {
   const baselineRef = useRef("");
   const abortRef = useRef<AbortController | null>(null);
   // 一次逻辑提交的稳定受理身份：确认受理（202）前网络重试复用。
-  const pendingSubmissionRef = useRef<
-    Parameters<typeof chatApi.submitTurn>[1] | null
-  >(null);
   const submittingRef = useRef(false);
-  const pendingBindingRef = useRef<PreparedInput | undefined>(undefined);
   // 当前订阅的轮次身份：防止迟到的旧订阅写回新轮次状态。
   const activeTurnIdRef = useRef<string | null>(null);
   const decisionRef = useRef<{ key: string; id: string } | null>(null);
@@ -422,20 +415,17 @@ export function useChatTurns(sessionId: string) {
       restoreFromSnapshot("");
       clearTurnMemory(sessionId);
       let binding = useBoundInputStore.getState().sessions[sessionId];
+      let pending = useBoundInputStore.getState().pending[sessionId];
       if (
-        pendingSubmissionRef.current &&
-        (pendingSubmissionRef.current.content !== content ||
-          pendingBindingRef.current !== binding)
+        pending &&
+        (pending.body.content !== content || pending.binding !== binding)
       ) {
-        pendingSubmissionRef.current = null;
+        pending = undefined;
+        useBoundInputStore.getState().setPending(sessionId, undefined);
       }
       try {
         let boundInput = binding?.input;
-        if (
-          !pendingSubmissionRef.current &&
-          binding?.proposalId &&
-          boundInput?.target
-        ) {
+        if (!pending && binding?.proposalId && boundInput?.target) {
           const saved = await savedDraftForInput(
             queryClient,
             binding.proposalId,
@@ -449,7 +439,7 @@ export function useChatTurns(sessionId: string) {
             useBoundInputStore.getState().set(sessionId, binding);
           }
         }
-        const body = pendingSubmissionRef.current ?? {
+        const body = pending?.body ?? {
           content,
           webSearch,
           requestId: crypto.randomUUID(),
@@ -457,10 +447,14 @@ export function useChatTurns(sessionId: string) {
           authMode,
           boundInput,
         };
-        pendingSubmissionRef.current = body;
-        pendingBindingRef.current = binding;
+        useBoundInputStore.getState().setPending(sessionId, { body, binding });
         const snapshot = await chatApi.submitTurn(sessionId, body);
-        pendingSubmissionRef.current = null;
+        if (
+          useBoundInputStore.getState().pending[sessionId]?.body.requestId ===
+          body.requestId
+        ) {
+          useBoundInputStore.getState().setPending(sessionId, undefined);
+        }
         if (
           !binding?.persistent &&
           useBoundInputStore.getState().sessions[sessionId] === binding
@@ -481,7 +475,7 @@ export function useChatTurns(sessionId: string) {
         // 重试幂等返回原轮次（规格 §4）；拿到任何服务端裁决（含 409/422）
         // 即清除，避免用户改内容后撞旧身份指纹冲突。
         if (error instanceof ApiError) {
-          pendingSubmissionRef.current = null;
+          useBoundInputStore.getState().setPending(sessionId, undefined);
         }
         clearTransientState();
         setStreamError(error instanceof Error ? error.message : String(error));

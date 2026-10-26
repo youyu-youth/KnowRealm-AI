@@ -5,6 +5,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import { useState } from "react";
+import { apiErrorMessage } from "@/services/http/apiErrorMessage";
 import {
   planDraftApi,
   planDraftKey,
@@ -43,11 +44,17 @@ export async function savedDraftForInput(
   });
   const key = planDraftKey(proposalId);
   const pending = client.getQueryData<PendingEdit | null>([...key, "unsaved"]);
-  if (pending) throw new Error(pending.error ?? "PLAN_DRAFT_REVISION_CONFLICT");
+  if (pending)
+    throw new Error(
+      pending.error ??
+        apiErrorMessage("PLAN_DRAFT_REVISION_CONFLICT", "", undefined),
+    );
   const result = await planDraftApi.get(proposalId);
   await client.cancelQueries({ queryKey: key, exact: true });
   if (client.getQueryData([...key, "unsaved"]))
-    throw new Error("PLAN_DRAFT_REVISION_CONFLICT");
+    throw new Error(
+      apiErrorMessage("PLAN_DRAFT_REVISION_CONFLICT", "", undefined),
+    );
   client.setQueryData(key, result);
   return result;
 }

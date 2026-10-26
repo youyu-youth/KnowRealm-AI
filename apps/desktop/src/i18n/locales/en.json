@@ -2170,12 +2170,13 @@
   },
   "chat": {
     "bound": {
+      "draft": "Learning draft",
       "title": "Turn input",
       "askObject": "Ask about this draft",
       "askSelection": "Ask about selected tasks",
       "bindSelection": "Use selected tasks",
-      "target": "Draft {{id}}, revision {{revision}}, {{count}} tasks",
-      "targetAll": "Draft {{id}}, revision {{revision}}, full text",
+      "target": "{{id}}, revision {{revision}}, {{count}} selected",
+      "targetAll": "{{id}}, revision {{revision}}, full text",
       "removeTarget": "Remove target",
       "clear": "Clear binding",
       "addMaterial": "Add turn material",

@@ -104,7 +104,7 @@ export function BoundMaterialPicker({
         {t("chat.bound.addMaterial")}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
+        <DialogContent className="bg-surface-overlay [&_[data-slot=dialog-close]]:bg-secondary [&_button]:border-0 [&_button]:disabled:opacity-100">
           <DialogHeader>
             <DialogTitle>{t("chat.bound.addMaterial")}</DialogTitle>
           </DialogHeader>
@@ -118,7 +118,7 @@ export function BoundMaterialPicker({
             {(items.data?.items ?? []).map((item) => (
               <Button
                 key={item.id}
-                variant="ghost"
+                variant="secondary"
                 className="h-auto justify-start text-left whitespace-normal"
                 onClick={() => {
                   setSelected(null);
@@ -136,7 +136,7 @@ export function BoundMaterialPicker({
               .map((record) => (
                 <Button
                   key={record.id}
-                  variant="ghost"
+                  variant="secondary"
                   className="h-auto justify-start text-left whitespace-normal"
                   onClick={() => {
                     setSelected(null);
@@ -156,7 +156,7 @@ export function BoundMaterialPicker({
             </p>
           ) : null}
           {original.isError ? (
-            <Button variant="outline" onClick={() => void original.refetch()}>
+            <Button variant="secondary" onClick={() => void original.refetch()}>
               {t("chat.retry")}
             </Button>
           ) : null}
@@ -194,7 +194,7 @@ export function BoundMaterialPicker({
                   {t("chat.bound.addWhole")}
                 </Button>
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   disabled={!selected}
                   onClick={() => add(true)}
                 >

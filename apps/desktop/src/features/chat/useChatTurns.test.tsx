@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { libraryKeys } from "@/features/library/api/keys";
 import { chatKeys } from "@/features/chat/api/keys";
 import { ApiError } from "@/services/http/client";
+import { useBoundInputStore } from "@/features/chat/boundInputStore";
 import type { ChatResponseProcess, ChatTurn } from "./api/types";
 import { useChatTurns } from "./useChatTurns";
 
@@ -97,6 +98,7 @@ async function setup(impl: (handlers: StreamHandlers) => Promise<void>) {
 beforeEach(() => {
   // resetAllMocks 连实现一起清：对账/快照 mock 不跨用例泄漏。
   vi.resetAllMocks();
+  useBoundInputStore.setState({ sessions: {}, pending: {} });
 });
 
 describe("useChatTurns 订阅与失效", () => {

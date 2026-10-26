@@ -128,7 +128,7 @@ function Flow({ proposal }: { proposal: AgentProposalOut }) {
 }
 
 beforeEach(() => {
-  useBoundInputStore.setState({ sessions: {} });
+  useBoundInputStore.setState({ sessions: {}, pending: {} });
 });
 
 function mount(proposal: AgentProposalOut) {
@@ -287,6 +287,38 @@ it("网络重试复用原始修订及请求身份，明确持续绑定在受理�
   await waitFor(() => expect(requests).toHaveLength(2));
   expect(requests[1]).toEqual(requests[0]);
   expect(screen.getByRole("button", { name: "取消目标" })).toBeVisible();
+});
+
+it("受理响应丢失后离开聊天再返回，仍用原请求身份回查", async () => {
+  const { draft, proposal } = fixture();
+  handlers(() => draft);
+  const requests: Record<string, unknown>[] = [];
+  server.use(
+    http.post(
+      `${TEST_SIDECAR_URL}/api/chat-sessions/${sessionId}/turns`,
+      async ({ request }) => {
+        requests.push((await request.json()) as Record<string, unknown>);
+        if (requests.length === 1) return HttpResponse.error();
+        return HttpResponse.json(
+          { id: turnId, status: "COMPLETED", last_seq: 0 },
+          { status: 202 },
+        );
+      },
+    ),
+  );
+  const first = mount(proposal);
+  fireEvent.click(await screen.findByRole("button", { name: "追问此草稿" }));
+  fireEvent.click(screen.getByRole("button", { name: "发送" }));
+  await waitFor(() => expect(requests).toHaveLength(1));
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "发送" })).toBeEnabled(),
+  );
+  first.unmount();
+  mount(proposal);
+  await screen.findByRole("button", { name: "追问此草稿" });
+  fireEvent.click(screen.getByRole("button", { name: "发送" }));
+  await waitFor(() => expect(requests).toHaveLength(2));
+  expect(requests[1]).toEqual(requests[0]);
 });
 
 it("附加材料选区支持文本框选择，emoji 前缀不会改变服务端偏移", async () => {

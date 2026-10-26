@@ -1,6 +1,8 @@
 """工作台追问：公开提交、生产 SQLite/Worker，模型供应商边界替身。"""
 
+import asyncio
 import json
+from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -347,3 +349,58 @@ async def test_bound_material_requires_current_outbound_consent(
             response.text
         )
         assert inputs == []
+
+
+@pytest.mark.anyio
+async def test_course_deletion_blocks_next_model_request_using_library_snapshot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.modules.llm import service as llm_service
+    from tests.test_shared_refs import COURSE_ML, ITEM_ML_TEXT, seed_full_corpus
+
+    entered, release = asyncio.Event(), asyncio.Event()
+    async with turns_app(
+        tmp_path, monkeypatch, replies=[ToolCallReply("get_current_time", {}), ["不得再次调用模型"]]
+    ) as (app, client, inputs):
+        original = llm_service.ChatOpenAI._astream  # pyright: ignore[reportPrivateUsage]
+
+        async def gated_model(
+            self: Any, messages: Any, stop: Any = None, run_manager: Any = None, **kwargs: Any
+        ) -> AsyncIterator[Any]:
+            if not entered.is_set():
+                entered.set()
+                await release.wait()
+            async for chunk in original(self, messages, stop, run_manager, **kwargs):
+                yield chunk
+
+        monkeypatch.setattr(llm_service.ChatOpenAI, "_astream", gated_model)
+        await seed_full_corpus(app.state.session_factory)
+        sid = await create_session(client)
+        source = (
+            await client.post(
+                f"/api/chat-sessions/{sid}/context/materials/read",
+                json={"source_id": f"library:{ITEM_ML_TEXT}"},
+            )
+        ).json()["source"]
+        accepted = await client.post(
+            f"/api/chat-sessions/{sid}/turns",
+            json={
+                "request_id": str(uuid4()),
+                "content": "读取补充材料后获取时间",
+                "bound_input": {
+                    "materials": [
+                        {"source_id": source["source_id"], "source_version": source["version"]}
+                    ]
+                },
+            },
+        )
+        assert accepted.status_code == 202, accepted.text
+        await asyncio.wait_for(entered.wait(), 10)
+        deleted = await client.delete(f"/api/courses/{COURSE_ML}")
+        assert deleted.status_code == 204, deleted.text
+        release.set()
+        done = await wait_terminal(client, accepted.json()["id"])
+        assert done["status"] == "FAILED" and done["error_code"] == "CONTEXT_SOURCE_UNAVAILABLE", (
+            done
+        )
+        assert len(inputs) == 1

@@ -22,7 +22,7 @@ export function BoundInputPreview({
               ? "chat.bound.target"
               : "chat.bound.targetAll",
             {
-              id: input.target_title ?? input.target.object_id,
+              id: input.target_title ?? t("chat.bound.draft"),
               revision: input.target.revision,
               count: input.target.item_ids?.length ?? 0,
             },
@@ -32,7 +32,7 @@ export function BoundInputPreview({
       {input.target_content ? (
         <PlanPhasesPreview
           payload={input.target_content}
-          snapshot={{ title: input.target_title ?? t("chat.bound.askObject") }}
+          snapshot={{ title: input.target_title ?? t("chat.bound.draft") }}
           t={t}
         />
       ) : null}

@@ -2156,12 +2156,13 @@
   },
   "chat": {
     "bound": {
+      "draft": "学习草稿",
       "title": "本轮输入",
       "askObject": "追问此草稿",
       "askSelection": "追问所选任务",
       "bindSelection": "使用所选任务",
-      "target": "草稿 {{id}}，修订 {{revision}}，{{count}} 项",
-      "targetAll": "草稿 {{id}}，修订 {{revision}}，全文",
+      "target": "{{id}}，修订 {{revision}}，已选 {{count}} 项",
+      "targetAll": "{{id}}，修订 {{revision}}，全文",
       "removeTarget": "取消目标",
       "clear": "清除绑定",
       "addMaterial": "添加本轮材料",
