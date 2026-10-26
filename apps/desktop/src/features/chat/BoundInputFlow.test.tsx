@@ -321,59 +321,104 @@ it("受理响应丢失后离开聊天再返回，仍用原请求身份回查", a
   expect(requests[1]).toEqual(requests[0]);
 });
 
-it("附加材料选区支持文本框选择，emoji 前缀不会改变服务端偏移", async () => {
-  const { draft, proposal } = fixture();
-  handlers(() => draft);
-  const requests: Record<string, unknown>[] = [];
-  server.use(
-    http.get(`${TEST_SIDECAR_URL}/api/library/items`, () =>
-      HttpResponse.json({
-        items: [{ id: "material-1", title: "补充资料" }],
-        total: 1,
-      }),
-    ),
-    http.get(`${TEST_SIDECAR_URL}/api/library/records`, () =>
-      HttpResponse.json([]),
-    ),
-    http.post(
-      `${TEST_SIDECAR_URL}/api/chat-sessions/${sessionId}/context/materials/read`,
-      () =>
+it.each([false, true])(
+  "长材料续读重试后可选择后半段或跨段片段，跨段=%s",
+  async (crossPage) => {
+    const { draft, proposal } = fixture();
+    handlers(() => draft);
+    const requests: Record<string, unknown>[] = [];
+    const firstPage = "😀" + "前".repeat(2399);
+    const nextPage = "😀所选片段额外内容";
+    const reads: Record<string, unknown>[] = [];
+    let nextAttempts = 0;
+    server.use(
+      http.get(`${TEST_SIDECAR_URL}/api/library/items`, () =>
         HttpResponse.json({
-          source: {
-            source_id: "library:material-1",
-            kind: "library",
-            title: "补充资料",
-            version: "v1",
-            locator: {},
-          },
-          content: "😀所选片段额外内容",
-          offset: 0,
-          next_cursor: null,
-          remaining: 0,
+          items: [{ id: "material-1", title: "补充资料" }],
+          total: 1,
         }),
-    ),
-    http.post(
-      `${TEST_SIDECAR_URL}/api/chat-sessions/${sessionId}/turns`,
-      async ({ request }) => {
-        requests.push((await request.json()) as Record<string, unknown>);
-        return HttpResponse.json(
-          { id: turnId, status: "COMPLETED", last_seq: 0 },
-          { status: 202 },
-        );
+      ),
+      http.get(`${TEST_SIDECAR_URL}/api/library/records`, () =>
+        HttpResponse.json([]),
+      ),
+      http.post(
+        `${TEST_SIDECAR_URL}/api/chat-sessions/${sessionId}/context/materials/read`,
+        async ({ request }) => {
+          const body = (await request.json()) as Record<string, unknown>;
+          reads.push(body);
+          if (body.cursor && ++nextAttempts === 1) {
+            return HttpResponse.json(
+              {
+                code: "INTERNAL_ERROR",
+                detail: "后续材料读取失败",
+                params: { request_id: "read-more-test" },
+              },
+              { status: 500 },
+            );
+          }
+          return HttpResponse.json({
+            source: {
+              source_id: "library:material-1",
+              kind: "library",
+              title: "补充资料",
+              version: "v1",
+              locator: {},
+            },
+            content: body.cursor ? nextPage : firstPage,
+            offset: body.cursor ? 2400 : 0,
+            next_cursor: body.cursor ? null : "next-v1-2400",
+            remaining: body.cursor ? 0 : [...nextPage].length,
+          });
+        },
+      ),
+      http.post(
+        `${TEST_SIDECAR_URL}/api/chat-sessions/${sessionId}/turns`,
+        async ({ request }) => {
+          requests.push((await request.json()) as Record<string, unknown>);
+          return HttpResponse.json(
+            { id: turnId, status: "COMPLETED", last_seq: 0 },
+            { status: 202 },
+          );
+        },
+      ),
+    );
+    mount(proposal);
+    fireEvent.click(screen.getByRole("button", { name: "添加本轮材料" }));
+    fireEvent.click(await screen.findByRole("button", { name: "补充资料" }));
+    const text = await screen.findByRole("textbox", { name: "材料预览" });
+    expect(text).toHaveValue(firstPage);
+    fireEvent.click(screen.getByRole("button", { name: /继续读取/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "服务器内部错误",
+    );
+    expect(text).toHaveValue(firstPage);
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    await waitFor(() => expect(text).toHaveValue(firstPage + nextPage));
+    expect(reads.map((body) => body.cursor)).toEqual([
+      undefined,
+      "next-v1-2400",
+      "next-v1-2400",
+    ]);
+    expect(
+      screen.queryByRole("button", { name: /继续读取/ }),
+    ).not.toBeInTheDocument();
+    fireEvent.select(text, {
+      target: {
+        selectionStart: firstPage.length + (crossPage ? -1 : 2),
+        selectionEnd: firstPage.length + 6,
       },
-    ),
-  );
-  mount(proposal);
-  fireEvent.click(screen.getByRole("button", { name: "添加本轮材料" }));
-  fireEvent.click(await screen.findByRole("button", { name: "补充资料" }));
-  const text = await screen.findByRole("textbox", { name: "材料预览" });
-  fireEvent.select(text, { target: { selectionStart: 2, selectionEnd: 6 } });
-  fireEvent.click(screen.getByRole("button", { name: "使用所选片段" }));
-  fireEvent.click(screen.getByRole("button", { name: "发送" }));
-  await waitFor(() => expect(requests).toHaveLength(1));
-  expect(requests[0].bound_input).toMatchObject({
-    materials: [
-      { source_id: "library:material-1", content: "所选片段", offset: 1 },
-    ],
-  });
-});
+    });
+    fireEvent.click(screen.getByRole("button", { name: "使用所选片段" }));
+    fireEvent.click(screen.getByRole("button", { name: "发送" }));
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0].bound_input).toMatchObject({
+      materials: [
+        {
+          source_id: "library:material-1",
+          content: crossPage ? "前😀所选片段" : "所选片段",
+          offset: crossPage ? 2399 : 2401,
+        },
+      ],
+    });
+  },
+);

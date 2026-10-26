@@ -2185,6 +2185,8 @@
       "keep": "Keep for following messages",
       "searchMaterial": "Search materials and learning records",
       "materialPreview": "Material preview",
+      "readMore_one": "Read more ({{count}} character left)",
+      "readMore_other": "Read more ({{count}} characters left)",
       "addWhole": "Use full text",
       "addSnippet": "Use selected text",
       "materialLimit": "Up to 8 materials per turn",

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { components } from "@knowrealm/api-types";
 import { Button } from "@/components/ui/button";
@@ -42,19 +42,25 @@ export function BoundMaterialPicker({
     queryFn: libraryApi.listRecords,
     enabled: open,
   });
-  const original = useQuery({
+  const original = useInfiniteQuery({
     queryKey: ["bound-material", sessionId, sourceId],
-    queryFn: () =>
+    queryFn: ({ pageParam }) =>
       contextApi.readMaterial(sessionId, {
         source_id: sourceId ?? "",
         max_chars: 2400,
+        cursor: pageParam || undefined,
       }),
+    initialPageParam: "",
+    getNextPageParam: (lastPage) => lastPage.next_cursor,
     enabled: open && sourceId !== null,
     staleTime: 0,
     retry: false,
   });
+  const pages = original.data?.pages ?? [];
+  const result = pages[0];
+  const content = pages.map((page) => page.content).join("");
+  const remaining = pages[pages.length - 1]?.remaining ?? 0;
   const add = (snippet: boolean) => {
-    const result = original.data;
     if (!result || (snippet && !selected)) return;
     const previous = useBoundInputStore.getState().sessions[sessionId];
     const material: components["schemas"]["BoundMaterial"] = {
@@ -156,19 +162,27 @@ export function BoundMaterialPicker({
             </p>
           ) : null}
           {original.isError ? (
-            <Button variant="secondary" onClick={() => void original.refetch()}>
+            <Button
+              variant="secondary"
+              disabled={original.isFetching}
+              onClick={() =>
+                void (original.isFetchNextPageError
+                  ? original.fetchNextPage()
+                  : original.refetch())
+              }
+            >
               {t("chat.retry")}
             </Button>
           ) : null}
           {sourceId && original.isPending ? (
             <p role="status">{t("chat.loading")}</p>
           ) : null}
-          {original.data && sourceId ? (
+          {result && sourceId ? (
             <>
               <Textarea
                 readOnly
                 rows={6}
-                value={original.data.content}
+                value={content}
                 aria-label={t("chat.bound.materialPreview")}
                 className="text-body bg-surface-subtle max-h-56 overflow-y-auto p-3 break-words whitespace-pre-wrap"
                 onSelect={(event) => {
@@ -182,13 +196,23 @@ export function BoundMaterialPicker({
                       ? {
                           content: value.slice(start, end),
                           offset:
-                            original.data.offset +
-                            [...value.slice(0, start)].length,
+                            result.offset + [...value.slice(0, start)].length,
                         }
                       : null,
                   );
                 }}
               />
+              {original.hasNextPage && !original.isError ? (
+                <Button
+                  variant="secondary"
+                  disabled={original.isFetching}
+                  onClick={() => void original.fetchNextPage()}
+                >
+                  {original.isFetchingNextPage
+                    ? t("chat.loading")
+                    : t("chat.bound.readMore", { count: remaining })}
+                </Button>
+              ) : null}
               <div className="flex flex-wrap gap-2">
                 <Button onClick={() => add(false)}>
                   {t("chat.bound.addWhole")}

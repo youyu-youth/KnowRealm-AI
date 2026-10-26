@@ -91,3 +91,13 @@ uv run --frozen --directory E:/workspace/project/my/KnowRealm-AI-baseline-workbe
 - 历史视图的请求和缓存键仅使用固定空正文、关闭联网及所选 `turn_id`，不携带当前输入/页面/绑定，不调用保存等待。下一轮预估保留当前稿保存校验及原请求参数，历史与预估使用各自缓存键。无新 API、依赖或界面文案。
 - 两个场景验证历史 API/材料可读、下一轮仍反馈保存失败、未保存状态未被清除。最终源码下 `pages/chat.test.tsx` 与 `BoundInputFlow.test.tsx` 共 56/56 通过：`.pytest-tmp-runs/20261026T042032Z-3ec70453/frontend`。该页面测试文件已在现有 CI 回归清单内。
 - `scripts/check-changed.ps1` 的 ESLint、Prettier、双 TypeScript 和 Vite 构建通过；日志 `.tmp/04/review-history-check-changed.log`。API 使用 MSW，未以组件测试声称真实后端/模型或原生桌面通过；本轮未重跑全量，原全量红灯保持。
+
+## Review 补修：长材料续读与绝对选区
+
+- 2026-10-26，基点 `fe7b7be`。确认 P2 属实：选择器固定读取首 2400 字，没有游标入口。扩展既有 `BoundInputFlow.test.tsx` 的选区用例：首段 2400 个 Unicode 字符、前后段均含 emoji，分别选择后半段与跨段片段。RED `.pytest-tmp-runs/20261026T042548Z-20449abc/frontend`，两个用例均因找不到续读入口失败，其余 4 项通过。
+- 复用 TanStack `useInfiniteQuery` 和原 `readMaterial` 游标 API，按原顺序追加内容；显示剩余字数，读取中禁用续读，末页隐藏入口。续读失败保留已读内容，重试沿用失败游标。片段仍由首段绝对 offset 加 Unicode 选区起点计算，不按页重新归零，全文附加语义保持。
+- 无新增依赖/后端/迁移，沿用原 Textarea、Button、Dialog 和主题令牌。新增 zh/en 文案，英文复数沿现有 i18next 约定成对提供；不新增解释段落。
+- 最终相关回归：绑定流程、聊天页和双语共 60/60 通过，`.pytest-tmp-runs/20261026T043827Z-e67fd9bf/frontend`；英文单复数补齐后双语 3/3 再验通过，`20261026T044022Z-b578f960/frontend`。断言失败后继续读同一游标、旧内容未丢失、结束后入口消失，实际提交片段的绝对偏移为 2401 或 2399。
+- `scripts/check-changed.ps1` 的 ESLint、Prettier、双 TypeScript 和 Vite 构建通过，日志 `.tmp/04/review-material-cursor-check-changed.log`。新增用例仍在现有 CI 的绑定流程文件内；未重跑全量，原全量红灯保持。
+- 浏览器：隔离 Chromium 组件样例，API 与 Tauri IPC 均为替身，900×720 / 18px，LIGHT_DEFAULT/zh、LIGHT_SAGE/en、DARK_DEFAULT/zh、DARK_INK/en 的续读几何及实际 Shift+Tab/Tab/Enter 通过，四张入口截图已人工复核。原生 DOM `setSelectionRange` 回放确认追加后片段内容与偏移 2401；不将其作为键盘局部选区通过。只读 Textarea 的方向键选区尝试未通过，独立原生只读框同样不移动光标，保留诊断并未扩修原语。
+- 本机浏览器记录 `.tmp/material-cursor-browser.json`、入口截图 `material-cursor-*-more.png`；初次预览缺开发预置及键盘尝试失败分别留档。按当前 AGENTS 新增要求完成 impeccable context 与既有 DESIGN/craft 检查，没有修复无关技能上下文漂移。隔离 Vite 1444 已关闭，浏览器已退出，没有改用户偏好或数据；临时样例/截图/日志不提交。真实模型、Tauri/WebView2 和 Windows 系统缩放仍未验。

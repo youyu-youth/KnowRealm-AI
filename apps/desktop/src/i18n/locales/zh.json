@@ -2171,6 +2171,7 @@
       "keep": "后续消息继续使用",
       "searchMaterial": "搜索资料与学习记录",
       "materialPreview": "材料预览",
+      "readMore": "继续读取（剩余 {{count}} 字）",
       "addWhole": "使用全文",
       "addSnippet": "使用所选片段",
       "materialLimit": "本轮最多添加 8 份材料",
