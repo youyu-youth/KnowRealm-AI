@@ -2,9 +2,16 @@
 
 import "@testing-library/jest-dom/vitest";
 import { QueryClientProvider } from "@tanstack/react-query";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterContextProvider,
+} from "@tanstack/react-router";
 import { fireEvent, screen, within } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { renderWithQuery } from "@/test/test-utils";
+import { renderWithQuery as renderWithQueryClient } from "@/test/test-utils";
 import { ChatMessageList } from "@/features/chat/ChatMessageList";
 import type {
   ChatMessage,
@@ -15,6 +22,25 @@ import type {
 vi.mock("@/features/chat/SaveKnowledgePointDialog", () => ({
   SaveKnowledgePointDialog: () => null,
 }));
+
+function renderWithQuery(element: ReactElement) {
+  const router = createRouter({
+    routeTree: createRootRoute(),
+    history: createMemoryHistory({ initialEntries: ["/"] }),
+  });
+  const view = renderWithQueryClient(
+    <RouterContextProvider router={router}>{element}</RouterContextProvider>,
+  );
+  return {
+    ...view,
+    rerender: (next: ReactElement) =>
+      view.rerender(
+        <QueryClientProvider client={view.queryClient}>
+          <RouterContextProvider router={router}>{next}</RouterContextProvider>
+        </QueryClientProvider>,
+      ),
+  };
+}
 
 const BASE = {
   sessionId: "session-1",
@@ -209,6 +235,9 @@ describe("ChatMessageList 紧凑过程", () => {
           isStreaming={status === "RUNNING"}
         />,
       );
+      expect(
+        screen.getByRole("link", { name: "查看本轮输入" }),
+      ).toHaveAttribute("href", "/chat-context/session-1?turn=turn-revision");
       const trigger = screen.getByRole("button", {
         name: "部分正文已重新生成 · 查看旧片段（1）",
       });
@@ -251,14 +280,12 @@ describe("ChatMessageList 紧凑过程", () => {
       assistant_message_id: "m-1",
     };
     view.rerender(
-      <QueryClientProvider client={view.queryClient}>
-        <ChatMessageList
-          {...BASE}
-          messages={[userWithProcess(completed), assistantMessage("课程回答")]}
-          streamingText={null}
-          responseProcess={completed}
-        />
-      </QueryClientProvider>,
+      <ChatMessageList
+        {...BASE}
+        messages={[userWithProcess(completed), assistantMessage("课程回答")]}
+        streamingText={null}
+        responseProcess={completed}
+      />,
     );
     expect(
       screen.getByRole("button", { name: /已完成.*12 次工具调用/ }),
@@ -315,14 +342,12 @@ describe("ChatMessageList 紧凑过程", () => {
     fireEvent.wheel(scroll, { deltaY: -240 });
     fireEvent.scroll(scroll);
     view.rerender(
-      <QueryClientProvider client={view.queryClient}>
-        <ChatMessageList
-          {...BASE}
-          messages={[userWithProcess()]}
-          streamingText="开始继续"
-          isStreaming
-        />
-      </QueryClientProvider>,
+      <ChatMessageList
+        {...BASE}
+        messages={[userWithProcess()]}
+        streamingText="开始继续"
+        isStreaming
+      />,
     );
     expect(scroll.scrollTop).toBe(100);
     fireEvent.click(screen.getByRole("button", { name: "回到最新" }));
@@ -396,15 +421,13 @@ describe("ChatMessageList 跟随底部（切回会话恢复，10-09 修复）", 
       fireEvent.scroll(scroll);
       // 过程卡条目增多等异步增高不改变消息数与流式文本：仍不抢滚动位置。
       view.rerender(
-        <QueryClientProvider client={view.queryClient}>
-          <ChatMessageList
-            {...BASE}
-            messages={[userWithProcess()]}
-            streamingText="开始"
-            responseProcess={process}
-            isStreaming
-          />
-        </QueryClientProvider>,
+        <ChatMessageList
+          {...BASE}
+          messages={[userWithProcess()]}
+          streamingText="开始"
+          responseProcess={process}
+          isStreaming
+        />,
       );
       fireGrowth();
       expect(scroll.scrollTop).toBe(100);
