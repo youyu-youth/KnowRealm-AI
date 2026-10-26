@@ -80,8 +80,11 @@ export function DurablePlanDraft({
   const blocked =
     busy || Boolean(pending) || restore.isPending || settled || stale;
   return (
-    <li className="bg-surface-subtle flex flex-col gap-2 rounded-md px-2.5 py-1.5">
-      <p role="status" className="text-label text-muted-foreground">
+    <li className="flex min-w-0 flex-col gap-4 py-2">
+      <p
+        role="status"
+        className="text-label text-muted-foreground bg-surface-subtle w-fit max-w-full rounded-md px-2.5 py-1.5 tabular-nums"
+      >
         {settled
           ? t(
               proposal.status === "APPLIED"
@@ -118,6 +121,7 @@ export function DurablePlanDraft({
           payload={saved.data.payload}
           snapshot={proposal.snapshot ?? null}
           lockedBadge={regenerate}
+          variant="workbench"
           t={t}
         />
       ) : (
@@ -162,7 +166,7 @@ export function DurablePlanDraft({
         </p>
       ) : null}
       {!settled ? (
-        <div className="flex flex-wrap gap-2">
+        <div className="border-border-subtle flex flex-wrap gap-2 border-t pt-4">
           <Button
             size="sm"
             disabled={blocked || planDraftItemCount(payload) === 0}

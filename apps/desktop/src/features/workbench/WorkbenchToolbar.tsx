@@ -9,6 +9,8 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AppTooltip } from "@/components/common/AppTooltip";
+import { Separator } from "@/components/ui/separator";
 import type { WorkbenchLayout } from "@/features/workbench/workbenchStore";
 
 export function WorkbenchToolbar({
@@ -34,7 +36,7 @@ export function WorkbenchToolbar({
 }) {
   const { t } = useTranslation();
   return (
-    <header className="border-border-subtle flex shrink-0 flex-wrap items-center gap-1 border-b px-3 py-2">
+    <header className="border-border-subtle bg-paper flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2">
       <Button
         size="sm"
         variant={layout.open ? "secondary" : "ghost"}
@@ -49,7 +51,8 @@ export function WorkbenchToolbar({
         {t(layout.open ? "chat.workbench.close" : "chat.workbench.open")}
       </Button>
       {layout.open ? (
-        <>
+        <div className="flex items-center gap-1">
+          <Separator orientation="vertical" className="mr-2 h-4 self-center" />
           {single ? (
             <Button
               size="sm"
@@ -66,65 +69,88 @@ export function WorkbenchToolbar({
               )}
             </Button>
           ) : null}
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label={t(
+          <AppTooltip
+            side="bottom"
+            label={t(
               layout.directory
                 ? "chat.workbench.hideDirectory"
                 : "chat.workbench.showDirectory",
             )}
-            aria-pressed={layout.directory}
-            onClick={() => patch({ directory: !layout.directory })}
           >
-            <ListTree aria-hidden="true" />
-          </Button>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label={t("chat.workbench.compare")}
-            aria-pressed={layout.compare}
-            onClick={() => patch({ compare: !layout.compare })}
-          >
-            <Columns2 aria-hidden="true" />
-          </Button>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label={t(
+            <Button
+              size="icon-sm"
+              variant={layout.directory ? "secondary" : "ghost"}
+              aria-label={t(
+                layout.directory
+                  ? "chat.workbench.hideDirectory"
+                  : "chat.workbench.showDirectory",
+              )}
+              aria-pressed={layout.directory}
+              onClick={() => patch({ directory: !layout.directory })}
+            >
+              <ListTree aria-hidden="true" />
+            </Button>
+          </AppTooltip>
+          <AppTooltip side="bottom" label={t("chat.workbench.compare")}>
+            <Button
+              size="icon-sm"
+              variant={layout.compare ? "secondary" : "ghost"}
+              aria-label={t("chat.workbench.compare")}
+              aria-pressed={layout.compare}
+              onClick={() => patch({ compare: !layout.compare })}
+            >
+              <Columns2 aria-hidden="true" />
+            </Button>
+          </AppTooltip>
+          <AppTooltip
+            side="bottom"
+            label={t(
               maximized ? "chat.workbench.restore" : "chat.workbench.maximize",
             )}
-            onClick={() => setMaximized(!maximized)}
           >
-            {maximized ? (
-              <Minimize2 aria-hidden="true" />
-            ) : (
-              <Maximize2 aria-hidden="true" />
-            )}
-          </Button>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label={t("chat.workbench.reset")}
-            onClick={() => {
-              patch({
-                chatWidth: 28,
-                directoryWidth: 12,
-                toolsWidth: 18,
-                directory: true,
-                tools: true,
-                compare: false,
-              });
-              setMaximized(false);
-            }}
-          >
-            <RotateCcw aria-hidden="true" />
-          </Button>
-        </>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label={t(
+                maximized
+                  ? "chat.workbench.restore"
+                  : "chat.workbench.maximize",
+              )}
+              onClick={() => setMaximized(!maximized)}
+            >
+              {maximized ? (
+                <Minimize2 aria-hidden="true" />
+              ) : (
+                <Maximize2 aria-hidden="true" />
+              )}
+            </Button>
+          </AppTooltip>
+          <AppTooltip side="bottom" label={t("chat.workbench.reset")}>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label={t("chat.workbench.reset")}
+              onClick={() => {
+                patch({
+                  chatWidth: 28,
+                  directoryWidth: 12,
+                  toolsWidth: 18,
+                  directory: true,
+                  tools: true,
+                  compare: false,
+                });
+                setMaximized(false);
+              }}
+            >
+              <RotateCcw aria-hidden="true" />
+            </Button>
+          </AppTooltip>
+        </div>
       ) : null}
       <Button
         size="sm"
-        variant="ghost"
+        variant={showTools ? "secondary" : "ghost"}
+        className="ml-auto"
         aria-pressed={showTools}
         onClick={() => {
           patch({ tools: !showTools });

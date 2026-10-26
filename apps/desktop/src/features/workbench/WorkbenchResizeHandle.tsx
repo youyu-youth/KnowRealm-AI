@@ -69,7 +69,7 @@ export function WorkbenchResizeHandle({
       aria-valuemin={min}
       aria-valuemax={max}
       aria-valuenow={value}
-      className="border-border-subtle hover:bg-surface-strong h-full w-1 shrink-0 cursor-col-resize touch-none rounded-none border-l p-0 transition-none"
+      className="border-border-subtle hover:bg-border-strong focus-visible:bg-border-strong bg-surface-subtle h-full w-1 shrink-0 cursor-col-resize touch-none rounded-none border-l p-0 transition-none"
       onDoubleClick={() => onCommit(clamp(defaultValue))}
       onPointerDown={(event) => {
         if (event.button !== 0 || event.isPrimary === false) return;

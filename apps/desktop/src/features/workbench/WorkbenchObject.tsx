@@ -7,6 +7,7 @@ import {
 import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
 import { ChevronDown, GripVertical, X, ArrowUp, ArrowDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { StatusTag } from "@/components/common/StatusTag";
 import { cn } from "@/lib/utils";
 import type { WorkbenchItem } from "@/features/workbench/api";
 import { itemKey } from "@/features/workbench/api";
@@ -75,15 +76,17 @@ export function WorkbenchObject({
       role="region"
       data-workbench-key={key}
       className={cn(
-        "bg-surface-raised border-border-subtle focus-visible:ring-ring min-w-0 rounded-md border focus-visible:ring-2",
-        (focused || over) && "border-ring",
+        "bg-surface-raised border-border-subtle focus-visible:ring-ring focus-visible:ring-offset-canvas min-w-0 scroll-mt-4 rounded-xl border focus-visible:ring-2 focus-visible:ring-offset-2",
+        focused && "border-border-strong",
+        over && "ring-ring ring-2",
       )}
     >
-      <header className="bg-surface-subtle flex min-w-0 flex-wrap items-center gap-1 rounded-t-md px-2 py-2">
+      <header className="border-border-subtle flex min-w-0 flex-wrap items-center gap-1 rounded-t-xl border-b px-3 py-2">
         <Button
           ref={handle}
           size="icon-xs"
           variant="ghost"
+          className="text-muted-foreground cursor-grab active:cursor-grabbing"
           aria-label={t("chat.workbench.reorder", { title })}
         >
           <GripVertical aria-hidden="true" />
@@ -93,45 +96,50 @@ export function WorkbenchObject({
           size="sm"
           onClick={onCollapse}
           aria-expanded={!collapsed}
-          className="min-w-0 flex-1 justify-start"
+          className="h-auto min-h-8 min-w-0 flex-1 justify-start gap-2 py-1.5 text-left aria-expanded:bg-transparent"
         >
           <ChevronDown
             aria-hidden="true"
             className={cn(collapsed && "-rotate-90")}
           />
-          <span className="truncate">{title}</span>
+          <span
+            className="text-body text-ink-strong line-clamp-2 break-words whitespace-normal"
+            title={title}
+          >
+            {title}
+          </span>
         </Button>
-        <span className="text-label text-muted-foreground">
-          {itemStatus(item, t)}
-        </span>
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          disabled={index === 0}
-          aria-label={t("chat.workbench.moveUp", { title })}
-          onClick={() => onMove(key, index - 1)}
-        >
-          <ArrowUp aria-hidden="true" />
-        </Button>
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          disabled={index === count - 1}
-          aria-label={t("chat.workbench.moveDown", { title })}
-          onClick={() => onMove(key, index + 1)}
-        >
-          <ArrowDown aria-hidden="true" />
-        </Button>
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          onClick={onClose}
-          aria-label={t("chat.workbench.closeItem", { title })}
-        >
-          <X aria-hidden="true" />
-        </Button>
+        <StatusTag className="ml-auto text-xs">{itemStatus(item, t)}</StatusTag>
+        <div className="ml-1 flex shrink-0 items-center gap-0.5">
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            disabled={index === 0}
+            aria-label={t("chat.workbench.moveUp", { title })}
+            onClick={() => onMove(key, index - 1)}
+          >
+            <ArrowUp aria-hidden="true" />
+          </Button>
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            disabled={index === count - 1}
+            aria-label={t("chat.workbench.moveDown", { title })}
+            onClick={() => onMove(key, index + 1)}
+          >
+            <ArrowDown aria-hidden="true" />
+          </Button>
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            onClick={onClose}
+            aria-label={t("chat.workbench.closeItem", { title })}
+          >
+            <X aria-hidden="true" />
+          </Button>
+        </div>
       </header>
-      <div hidden={collapsed} className="min-w-0 p-4">
+      <div hidden={collapsed} className="min-w-0 p-5">
         <WorkbenchItemView item={item} sessionId={sessionId} />
       </div>
     </section>

@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next";
+import { cn } from "@/lib/utils";
 import {
   PLAN_ITEM_TYPE_KEYS,
   isPlanItemType,
@@ -20,7 +21,12 @@ export function PlanPhasesPreview({
   snapshot,
   t,
   lockedBadge = false,
-}: PreviewFieldsProps & { lockedBadge?: boolean }) {
+  variant = "compact",
+}: PreviewFieldsProps & {
+  lockedBadge?: boolean;
+  variant?: "compact" | "workbench";
+}) {
+  const workbench = variant === "workbench";
   const phases = arrayField(payload, "phases");
   const items = phases.flatMap((phase) => arrayField(phase, "items"));
   const dates = items
@@ -33,7 +39,12 @@ export function PlanPhasesPreview({
   );
   const dailyLimit = fieldNumber(payload, "daily_limit_minutes");
   return (
-    <div className="flex w-full flex-col gap-1.5">
+    <div
+      className={cn(
+        "flex w-full flex-col gap-1.5",
+        workbench && "min-w-0 gap-3",
+      )}
+    >
       <div className="flex flex-wrap gap-x-3 gap-y-1">
         <span className="text-label text-ink min-w-0 font-medium break-words">
           {excerpt(fieldString(snapshot, "title") ?? "", 60) ||
@@ -59,12 +70,29 @@ export function PlanPhasesPreview({
         </p>
       ) : null}
       {phases.map((phase, phaseIndex) => (
-        <div key={phaseIndex} className="flex flex-col gap-1">
-          <p className="text-label text-ink-muted font-medium">
+        <div
+          key={phaseIndex}
+          className={cn(
+            "flex flex-col gap-1",
+            workbench && "border-border-subtle min-w-0 gap-2 border-t pt-3",
+          )}
+        >
+          <p
+            className={
+              workbench
+                ? "text-body text-ink-strong font-medium"
+                : "text-label text-ink-muted font-medium"
+            }
+          >
             {excerpt(fieldString(phase, "title") ?? "", 40) ||
               t("chat.operationProposal.planConfirm.unnamedPhase")}
           </p>
-          <ul className="flex flex-col gap-1">
+          <ul
+            className={cn(
+              "flex flex-col gap-1",
+              workbench && "divide-border-subtle gap-0 divide-y",
+            )}
+          >
             {arrayField(phase, "items").map((item, itemIndex) => {
               const itemType = fieldString(item, "action_type");
               const minutes = fieldNumber(item, "estimated_minutes");
@@ -73,29 +101,64 @@ export function PlanPhasesPreview({
               return (
                 <li
                   key={itemIndex}
-                  className="text-label text-ink-muted flex flex-col gap-0.5"
+                  className={
+                    workbench
+                      ? "text-label text-ink-muted flex min-w-0 flex-col gap-1.5 py-2 first:pt-1 last:pb-0"
+                      : "text-label text-ink-muted flex flex-col gap-0.5"
+                  }
                 >
-                  <span className="flex flex-wrap items-baseline gap-x-1.5">
-                    <span className="text-ink-faint tabular-nums">
+                  <span
+                    className={cn(
+                      "flex flex-wrap items-baseline gap-x-1.5",
+                      workbench && "items-start gap-x-3 gap-y-1",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "text-ink-faint tabular-nums",
+                        workbench && "text-muted-foreground",
+                      )}
+                    >
                       {fieldString(item, "scheduled_date")?.slice(5) ?? ""}
                     </span>
-                    <span className="min-w-0 break-words">
+                    <span
+                      className={
+                        workbench
+                          ? "text-body text-ink min-w-0 flex-1 basis-48 break-words"
+                          : "min-w-0 break-words"
+                      }
+                    >
                       {fieldString(item, "title") ? (
-                        <span className="mr-1 font-medium">
+                        <span
+                          className={cn(
+                            "mr-1 font-medium",
+                            workbench && "text-ink-strong mb-1 block",
+                          )}
+                        >
                           {fieldString(item, "title")}
                         </span>
                       ) : null}
                       {fieldString(item, "content") ?? ""}
                     </span>
                     {minutes !== null ? (
-                      <span className="text-ink-faint shrink-0">
+                      <span
+                        className={cn(
+                          "text-ink-faint shrink-0",
+                          workbench && "text-muted-foreground tabular-nums",
+                        )}
+                      >
                         {t("chat.operationProposal.planFields.minutesValue", {
                           count: minutes,
                         })}
                       </span>
                     ) : null}
                     {itemType !== null && isPlanItemType(itemType) ? (
-                      <span className="text-ink-faint shrink-0">
+                      <span
+                        className={cn(
+                          "text-ink-faint shrink-0",
+                          workbench && "text-muted-foreground",
+                        )}
+                      >
                         {t(PLAN_ITEM_TYPE_KEYS[itemType])}
                       </span>
                     ) : null}
@@ -106,7 +169,12 @@ export function PlanPhasesPreview({
                     ) : null}
                   </span>
                   {reason !== null ? (
-                    <span className="text-ink-faint break-words">
+                    <span
+                      className={cn(
+                        "text-ink-faint break-words",
+                        workbench && "text-muted-foreground leading-relaxed",
+                      )}
+                    >
                       {t("chat.operationProposal.planFields.reasonLabel") +
                         reason}
                     </span>

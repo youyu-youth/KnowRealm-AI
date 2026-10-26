@@ -108,7 +108,12 @@ export function WorkbenchItemView({
             </p>
           ) : null}
           {item.preview ? (
-            <PlanPhasesPreview payload={item.preview} snapshot={null} t={t} />
+            <PlanPhasesPreview
+              payload={item.preview}
+              snapshot={null}
+              t={t}
+              variant="workbench"
+            />
           ) : null}
           {item.run_id ? (
             <Button

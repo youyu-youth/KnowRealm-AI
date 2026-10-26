@@ -30,11 +30,11 @@ export function PlanDraftHistory({
   });
   return (
     <details
-      className="w-full"
+      className="border-border-subtle w-full border-t pt-3"
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary className="text-label cursor-pointer">
+      <summary className="text-label text-muted-foreground hover:text-ink focus-visible:ring-ring w-fit cursor-pointer rounded-sm py-1 font-medium focus-visible:ring-2">
         {t("chat.planDraft.history")}
       </summary>
       <div className="flex flex-col gap-2 pt-2">
@@ -85,6 +85,7 @@ export function PlanDraftHistory({
             payload={history.data.payload}
             snapshot={snapshot}
             t={t}
+            variant="workbench"
           />
         ) : (
           <p role="status">{t("chat.planDraft.loading")}</p>

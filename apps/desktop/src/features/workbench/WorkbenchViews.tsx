@@ -1,7 +1,13 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { X } from "lucide-react";
+import { PanelsTopLeft, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  Empty,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyDescription,
+} from "@/components/ui/empty";
 import { itemKey, type WorkbenchItem } from "@/features/workbench/api";
 import { WorkbenchObject } from "@/features/workbench/WorkbenchObject";
 import type { WorkbenchLayout } from "@/features/workbench/workbenchStore";
@@ -38,9 +44,14 @@ export function WorkbenchViews({
   return (
     <>
       {!layout.keys.length ? (
-        <p className="text-body text-muted-foreground py-6">
-          {t("chat.workbench.empty")}
-        </p>
+        <Empty className="min-h-64 border-0">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <PanelsTopLeft aria-hidden="true" />
+            </EmptyMedia>
+            <EmptyDescription>{t("chat.workbench.empty")}</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : null}
       <div
         className="grid items-start gap-4"
@@ -101,7 +112,7 @@ export function WorkbenchViews({
               key={viewKeys[index]}
               hidden={!layout.keys.includes(viewKeys[index])}
               role="status"
-              className="border-border-subtle rounded-md border p-3"
+              className="bg-surface-raised text-body text-muted-foreground flex items-center justify-between gap-3 rounded-xl p-4"
             >
               {t("chat.workbench.unavailable")}
               <Button

@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { FileText, ListTree } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
@@ -309,13 +310,21 @@ export function ChatWorkbench({
                 <nav
                   aria-label={t("chat.workbench.directory")}
                   className={cn(
-                    "bg-surface-subtle min-h-0 shrink-0 overflow-y-auto p-2",
+                    "bg-surface-subtle min-h-0 shrink-0 overflow-y-auto overscroll-contain p-3",
                     !directoryVisible && "hidden",
                   )}
                   style={{
                     width: `${preview.directoryWidth ?? layout.directoryWidth}rem`,
                   }}
                 >
+                  <div className="text-label text-muted-foreground mb-3 flex items-center gap-2 px-2 pt-1 font-medium">
+                    <ListTree
+                      className="size-3.5 shrink-0"
+                      aria-hidden="true"
+                    />
+                    {t("chat.workbench.directory")}
+                    <span className="ml-auto tabular-nums">{items.length}</span>
+                  </div>
                   {items.map((item) => (
                     <Button
                       key={itemKey(item)}
@@ -323,14 +332,25 @@ export function ChatWorkbench({
                         layout.focused === itemKey(item) ? "secondary" : "ghost"
                       }
                       size="sm"
-                      className="mb-1 h-auto w-full flex-col items-start py-2 text-left"
+                      className="aria-current:border-border-strong aria-current:bg-surface-raised mb-1 h-auto w-full items-start justify-start gap-2 px-2 py-2.5 text-left"
+                      aria-current={
+                        layout.focused === itemKey(item) ? "true" : undefined
+                      }
+                      title={itemTitle(item, t)}
                       onClick={() => openItem(itemKey(item))}
                     >
-                      <span className="w-full truncate">
-                        {itemTitle(item, t)}
-                      </span>
-                      <span className="text-label text-muted-foreground">
-                        {itemStatus(item, t)}
+                      <FileText
+                        className="mt-0.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span className="flex min-w-0 flex-1 flex-col gap-1">
+                        <span className="line-clamp-2 w-full break-words whitespace-normal">
+                          {itemTitle(item, t)}
+                        </span>
+                        <span className="text-label text-muted-foreground flex flex-wrap gap-x-2 gap-y-1 font-normal">
+                          <span>{t(`chat.workbench.kind.${item.kind}`)}</span>
+                          <span>{itemStatus(item, t)}</span>
+                        </span>
                       </span>
                     </Button>
                   ))}
@@ -355,13 +375,18 @@ export function ChatWorkbench({
             ) : null}
             <div
               ref={surface}
-              className="bg-paper min-h-0 min-w-0 flex-1 overflow-y-auto p-4"
+              className="bg-canvas min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4"
             >
               <div ref={content}>
                 {query.isPending ? (
-                  <Spinner aria-label={t("chat.loading")} />
+                  <div className="text-muted-foreground flex min-h-40 items-center justify-center">
+                    <Spinner aria-label={t("chat.loading")} />
+                  </div>
                 ) : query.isError ? (
-                  <div role="alert">
+                  <div
+                    role="alert"
+                    className="bg-surface-raised text-body text-destructive flex flex-wrap items-center gap-3 rounded-xl p-5"
+                  >
                     {query.error.message}
                     <Button
                       variant="outline"
@@ -372,19 +397,34 @@ export function ChatWorkbench({
                     </Button>
                   </div>
                 ) : !available ? (
-                  <p role="status">{t("chat.workbench.unavailable")}</p>
+                  <p
+                    role="status"
+                    className="text-body text-muted-foreground py-8 text-center"
+                  >
+                    {t("chat.workbench.unavailable")}
+                  </p>
                 ) : (
                   <>
                     {!directoryVisible ? (
-                      <div className="mb-4 flex flex-wrap gap-2">
+                      <div className="border-border-subtle mb-4 flex flex-wrap gap-2 border-b pb-4">
                         {items.map((item) => (
                           <Button
                             key={itemKey(item)}
                             size="sm"
                             variant="outline"
+                            className="max-w-full"
+                            aria-current={
+                              layout.focused === itemKey(item)
+                                ? "true"
+                                : undefined
+                            }
+                            title={itemTitle(item, t)}
                             onClick={() => openItem(itemKey(item))}
                           >
-                            {itemTitle(item, t)}
+                            <FileText aria-hidden="true" />
+                            <span className="truncate">
+                              {itemTitle(item, t)}
+                            </span>
                           </Button>
                         ))}
                       </div>

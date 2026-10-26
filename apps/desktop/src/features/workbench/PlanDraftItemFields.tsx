@@ -41,6 +41,7 @@ export function PlanDraftItemFields({
   return (
     <>
       <Textarea
+        className="bg-surface-raised min-h-16"
         disabled={inherited}
         aria-label={t("chat.planDraft.content")}
         maxLength={200}
@@ -51,14 +52,14 @@ export function PlanDraftItemFields({
         }}
         onBlur={() => setContentInput(null)}
       />
-      <p className="text-label text-ink-faint break-words">
+      <p className="text-label text-muted-foreground leading-relaxed break-words">
         {t("chat.operationProposal.planFields.reasonLabel") + item.reason}
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <Input
           disabled={inherited}
           type="date"
-          className="w-40"
+          className="bg-surface-raised w-40 max-w-full min-w-0"
           aria-label={t("chat.operationProposal.planEdit.dateAria")}
           value={item.scheduled_date}
           onChange={(event) => onChange({ scheduled_date: event.target.value })}
@@ -68,7 +69,7 @@ export function PlanDraftItemFields({
           type="number"
           min={1}
           max={600}
-          className="w-24"
+          className="bg-surface-raised w-24 max-w-full tabular-nums"
           aria-label={t("chat.operationProposal.planEdit.minutesAria")}
           value={item.estimated_minutes}
           onChange={(event) => {
@@ -88,7 +89,10 @@ export function PlanDraftItemFields({
               });
           }}
         >
-          <SelectTrigger aria-label={t("chat.planDraft.actionType")}>
+          <SelectTrigger
+            className="bg-surface-raised max-w-full"
+            aria-label={t("chat.planDraft.actionType")}
+          >
             <SelectValue>
               {t(PLAN_ITEM_TYPE_KEYS[item.action_type])}
             </SelectValue>
@@ -103,7 +107,7 @@ export function PlanDraftItemFields({
             </SelectGroup>
           </SelectContent>
         </Select>
-        <label className="text-label flex items-center gap-2">
+        <label className="text-label text-muted-foreground ml-auto flex items-center gap-2 py-1">
           <Checkbox
             disabled={inherited}
             checked={item.user_locked ?? false}
@@ -126,7 +130,7 @@ export function PlanDraftItemFields({
           }
         >
           <SelectTrigger
-            className="max-w-full"
+            className="bg-surface-raised max-w-full"
             aria-label={t(
               item.action_type === "REVIEW_CONCEPT"
                 ? "chat.planDraft.concept"

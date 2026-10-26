@@ -83,16 +83,16 @@ export function PlanDraftItemEditor({
     <li
       ref={element}
       className={cn(
-        "border-border-subtle flex min-w-0 flex-col gap-2 rounded-md border p-3",
+        "bg-paper border-border-subtle flex min-w-0 flex-col gap-3 rounded-lg border p-4",
         over && "ring-ring ring-2",
       )}
     >
       {showPhase ? (
-        <label className="text-label text-muted-foreground flex items-center gap-2">
+        <label className="text-label text-muted-foreground border-border-subtle flex flex-wrap items-center gap-2 border-b pb-3 font-medium">
           {t("chat.planDraft.phase")}
           <Input
             disabled={phaseLocked}
-            className="min-w-40 flex-1"
+            className="min-w-0 flex-1 basis-40"
             maxLength={60}
             aria-label={t("chat.planDraft.phase")}
             value={phaseInput ?? phaseTitle}
@@ -109,6 +109,7 @@ export function PlanDraftItemEditor({
           ref={handle}
           size="icon-xs"
           variant="ghost"
+          className="text-muted-foreground cursor-grab active:cursor-grabbing"
           aria-label={t("chat.planDraft.dragItem")}
         >
           <GripVertical className="size-3.5" aria-hidden="true" />
@@ -117,6 +118,7 @@ export function PlanDraftItemEditor({
           size="sm"
           variant="ghost"
           disabled={inherited || !canSeparate}
+          className="mr-auto"
           onClick={onNewPhase}
         >
           {t("chat.planDraft.separatePhase")}
