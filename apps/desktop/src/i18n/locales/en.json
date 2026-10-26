@@ -3268,6 +3268,10 @@
       }
     },
     "planChanges": {
+      "preserved": "Preserved",
+      "notPreserved": "Not preserved",
+      "recordReference": "Linked record: {{title}}",
+      "conceptReference": "Linked concept: {{title}}",
       "title": "AI plan draft changes",
       "compare": "Compare changes",
       "before": "Before",

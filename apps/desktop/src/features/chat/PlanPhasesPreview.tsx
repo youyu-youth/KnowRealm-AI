@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next";
+import type { components } from "@knowrealm/api-types";
 import { cn } from "@/lib/utils";
 import {
   PLAN_ITEM_TYPE_KEYS,
@@ -21,9 +22,13 @@ export function PlanPhasesPreview({
   snapshot,
   t,
   lockedBadge = false,
+  showItemDetails = false,
+  references,
   variant = "compact",
 }: PreviewFieldsProps & {
   lockedBadge?: boolean;
+  showItemDetails?: boolean;
+  references?: components["schemas"]["PlanDraftReferences"];
   variant?: "compact" | "workbench";
 }) {
   const workbench = variant === "workbench";
@@ -98,6 +103,8 @@ export function PlanPhasesPreview({
               const minutes = fieldNumber(item, "estimated_minutes");
               const reason = fieldString(item, "reason");
               const locked = item.user_locked === true;
+              const recordId = fieldString(item, "record_id");
+              const conceptId = fieldString(item, "concept_id");
               return (
                 <li
                   key={itemIndex}
@@ -168,6 +175,46 @@ export function PlanPhasesPreview({
                       </span>
                     ) : null}
                   </span>
+                  {showItemDetails ? (
+                    <div className="text-label text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 break-words">
+                      <span>
+                        {t(
+                          locked
+                            ? "chat.planChanges.preserved"
+                            : "chat.planChanges.notPreserved",
+                        )}
+                      </span>
+                      {recordId ? (
+                        <details className="max-w-full min-w-0">
+                          <summary className="cursor-pointer break-words">
+                            {t("chat.planChanges.recordReference", {
+                              title:
+                                references?.records.find(
+                                  (record) => record.id === recordId,
+                                )?.title ?? recordId,
+                            })}
+                          </summary>
+                          <p className="break-all">{recordId}</p>
+                        </details>
+                      ) : null}
+                      {conceptId ? (
+                        <details className="max-w-full min-w-0">
+                          <summary className="cursor-pointer break-words">
+                            {t("chat.planChanges.conceptReference", {
+                              title:
+                                references?.concepts.find(
+                                  (concept) => concept.id === conceptId,
+                                )?.title ?? conceptId,
+                            })}
+                          </summary>
+                          <p className="break-all">{conceptId}</p>
+                        </details>
+                      ) : null}
+                      {!recordId && !conceptId ? (
+                        <span>{t("chat.planDraft.noReference")}</span>
+                      ) : null}
+                    </div>
+                  ) : null}
                   {reason !== null ? (
                     <span
                       className={cn(

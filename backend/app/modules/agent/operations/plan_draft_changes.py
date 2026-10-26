@@ -175,9 +175,7 @@ async def submit_draft_change(
         return submitted
     spec = get_operation(action)
     assert spec is not None
-    mode = effective_session_auth_mode(runtime.session_id, runtime.auth_mode)
-    if not should_execute_directly(mode, spec.level):
-        return submitted
+    # 已完成结果先于授权分流恢复，降档只阻止尚未执行的修改。
     proposal_id = str(submitted["proposals"][0]["proposal_id"])
     try:
         async with runtime.session_factory() as session, session.begin():
@@ -200,7 +198,7 @@ async def submit_draft_change(
                 return submitted
             mode = effective_session_auth_mode(runtime.session_id, runtime.auth_mode)
             if not should_execute_directly(mode, spec.level):
-                return {**submitted, "ok": False, "error": "OPERATION_APPROVAL_REQUIRED"}
+                return submitted
             result = await run_operation_applier(session, spec, payload, proposal.id)
             if not should_execute_directly(
                 effective_session_auth_mode(runtime.session_id, runtime.auth_mode), spec.level

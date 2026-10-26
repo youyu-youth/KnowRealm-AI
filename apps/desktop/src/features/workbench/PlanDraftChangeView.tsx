@@ -38,6 +38,13 @@ export function PlanDraftChangeView({
     refetchInterval: 3000,
   });
   const current = suggestion.data?.current;
+  const referenceProposalId = current?.proposal_id;
+  const references = useQuery({
+    queryKey: ["plan-draft-references", referenceProposalId, ""],
+    queryFn: referenceProposalId
+      ? () => planDraftApi.references(referenceProposalId, "")
+      : skipToken,
+  });
   const targetKey = planDraftKey(current?.proposal_id ?? "");
   const unsaved = useQuery<unknown>({
     queryKey: [...targetKey, "unsaved"],
@@ -117,7 +124,21 @@ export function PlanDraftChangeView({
           {apiErrorMessage(data.error_code, data.error_code, undefined)}
         </p>
       ) : null}
-      <Tabs defaultValue="suggestion">
+      {references.isError ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="alert" className="text-label text-destructive">
+            {references.error.message}
+          </p>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => void references.refetch()}
+          >
+            {t("chat.retry")}
+          </Button>
+        </div>
+      ) : null}
+      <Tabs defaultValue="suggestion" className="min-w-0">
         <TabsList variant="line" aria-label={t("chat.planChanges.compare")}>
           <TabsTrigger value="base">{t("chat.planChanges.before")}</TabsTrigger>
           <TabsTrigger value="suggestion">
@@ -130,6 +151,8 @@ export function PlanDraftChangeView({
         <TabsContent value="base">
           <PlanPhasesPreview
             payload={data.base}
+            showItemDetails
+            references={references.data}
             snapshot={{ title: data.title ?? t("chat.planChanges.title") }}
             variant="workbench"
             t={t}
@@ -138,6 +161,8 @@ export function PlanDraftChangeView({
         <TabsContent value="suggestion">
           <PlanPhasesPreview
             payload={data.change.payload}
+            showItemDetails
+            references={references.data}
             snapshot={{ title: data.title ?? t("chat.planChanges.title") }}
             variant="workbench"
             t={t}
@@ -147,6 +172,8 @@ export function PlanDraftChangeView({
           {current ? (
             <PlanPhasesPreview
               payload={current.payload}
+              showItemDetails
+              references={references.data}
               snapshot={{ title: data.title ?? t("chat.planChanges.title") }}
               variant="workbench"
               t={t}

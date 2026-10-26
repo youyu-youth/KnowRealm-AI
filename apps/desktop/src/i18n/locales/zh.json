@@ -3245,6 +3245,10 @@
       }
     },
     "planChanges": {
+      "preserved": "已保留",
+      "notPreserved": "未保留",
+      "recordReference": "关联资料：{{title}}",
+      "conceptReference": "关联概念：{{title}}",
       "title": "AI 学习稿修改",
       "compare": "对照修改",
       "before": "修改前",

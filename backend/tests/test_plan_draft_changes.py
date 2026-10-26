@@ -162,6 +162,115 @@ async def test_authorization_matrix_and_request_replay(
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("rewrite", [False, True])
+async def test_applied_change_replay_after_downgrade_returns_original_receipt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rewrite: bool
+) -> None:
+    import asyncio
+
+    from sqlalchemy import select
+
+    from app.modules.agent.operations.plan_draft_changes import submit_draft_change
+    from app.modules.agent.runs.schemas import AuthMode
+    from app.modules.agent.runtime import AgentRuntimeContext
+    from app.modules.agent.turns.effects import (
+        ToolCallIdentity,
+        bind_tool_call_identity,
+        reset_tool_call_identity,
+    )
+    from app.modules.agent.turns.models import ChatTurn, ChatTurnToolEffect
+    from app.modules.learning_plan.draft_schemas import PlanDraftChangePayload
+    from app.modules.llm import service as llm_service
+    from tests.test_chat_turns import GatedReply
+
+    release = asyncio.Event()
+    async with turns_app(tmp_path, monkeypatch, replies=[]) as (app, client, inputs):
+        draft = await draft_fixture(app, client)
+        item = draft["payload"]["phases"][0]["items"][1]
+        action = "rewrite_plan_draft" if rewrite else "update_plan_draft"
+        if rewrite:
+            item["content"] = "整稿修改只应用一次"
+            args = {"payload": draft["payload"]}
+        else:
+            args = {"changes": [{"draft_item_id": item["draft_item_id"], "content": "只改任务B"}]}
+        cast(type[StubChatModel], llm_service.ChatOpenAI).replies.extend(
+            [ToolCallReply(action, args), GatedReply(("修改已保存",), release)]
+        )
+        sid = await create_session(client)
+        accepted = await client.post(
+            f"/api/chat-sessions/{sid}/turns",
+            json={
+                "request_id": str(uuid4()),
+                "content": "重写整稿" if rewrite else "修改所选任务B",
+                "auth_mode": "FULL_ACCESS",
+                "bound_input": {
+                    "target": {
+                        "object_id": draft["id"],
+                        "revision": 1,
+                        "item_ids": [] if rewrite else [item["draft_item_id"]],
+                    }
+                },
+            },
+        )
+        assert accepted.status_code == 202, accepted.text
+        tid = accepted.json()["id"]
+        try:
+            proposals: list[dict[str, Any]] = []
+            for _ in range(100):
+                proposals = (await client.get("/api/proposals", params={"session_id": sid})).json()
+                if proposals and proposals[0]["status"] == "APPLIED":
+                    break
+                await asyncio.sleep(0.1)
+            assert len(proposals) == 1 and proposals[0]["status"] == "APPLIED", proposals
+            operations = (
+                await client.get("/api/agent/operations", params={"session_id": sid})
+            ).json()
+            assert len(operations) == 1
+            async with app.state.session_factory() as session:
+                turn = await session.get(ChatTurn, tid)
+                effect = await session.scalar(
+                    select(ChatTurnToolEffect).where(
+                        ChatTurnToolEffect.turn_id == tid, ChatTurnToolEffect.tool_name == action
+                    )
+                )
+                assert turn is not None and effect is not None
+            # 复用已提交效果身份，以恢复后收紧的运行时重放，不经过已完成工具结果缓存。
+            runtime = AgentRuntimeContext(
+                session_factory=app.state.session_factory,
+                session_id=sid,
+                turn_id=tid,
+                turn_claim_token=turn.claim_token,
+                auth_mode=AuthMode.REQUEST_APPROVAL,
+            )
+            identity_token = bind_tool_call_identity(
+                ToolCallIdentity(namespace=effect.namespace, logical_call_id=effect.logical_call_id)
+            )
+            try:
+                replayed = await submit_draft_change(
+                    runtime, action, PlanDraftChangePayload.model_validate(proposals[0]["payload"])
+                )
+            finally:
+                reset_tool_call_identity(identity_token)
+            assert replayed.get("ok") is True, replayed
+            assert replayed["proposals"][0]["status"] == "APPLIED", replayed
+            assert replayed["proposals"][0]["proposal_id"] == proposals[0]["id"]
+            assert replayed["result"] == proposals[0]["result"]
+            assert replayed["operation_id"] == operations[0]["id"]
+            path = f"/api/proposals/{draft['proposal_id']}/plan-draft"
+            assert (await client.get(path)).json()["revision"] == 2
+            assert (
+                await client.get("/api/proposals", params={"session_id": sid})
+            ).json() == proposals
+            assert (
+                await client.get("/api/agent/operations", params={"session_id": sid})
+            ).json() == operations
+        finally:
+            release.set()
+        assert (await wait_terminal(client, tid))["status"] == "COMPLETED"
+        assert len(inputs) == 2
+
+
+@pytest.mark.anyio
 @pytest.mark.parametrize("mode", ["REQUEST_APPROVAL", "AUTO_APPROVE", "FULL_ACCESS"])
 @pytest.mark.parametrize("mutation", ["reorder", "delete", "replace"])
 async def test_late_suggestions_preserve_current_draft_without_mapping_positions(
