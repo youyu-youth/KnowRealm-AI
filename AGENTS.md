@@ -117,7 +117,7 @@ If there is no `.codegraph/` directory, skip CodeGraph entirely — indexing is 
 7. desktop端界面的修改都需要考虑到多主题的适配和兼容
 8. 新增 HTTP 错误码时，同步登记 `docs/后端错误码清单.md` 与 `zh.json`、`en.json` 的 `errors`；三方登记防线见 `backend/tests/test_error_code_guard.py`
 9. 实现工单产生的临时测试文件或者日志文件不要git commit 或者 git add
-
+10. **设计或创建对应的桌面端ui时，使用 impeccable skill 进行设计 的并遵循相关的规范要求**
 
 
 ## 项目交接原则(遵循)
@@ -137,7 +137,6 @@ If there is no `.codegraph/` directory, skip CodeGraph entirely — indexing is 
 
 - 聊天当前契约是 POST 提交轮次、GET 订阅持久事件、显式 cancel；切换会话或卸载只关闭订阅。`.claude/rules/desktop-state.md`、`fastapi.md` 的 POST 执行流描述尚未对齐；涉及聊天时以本段及 `useChatTurns.ts`、`agent/turns/routes.py` 的现行契约为准，不据旧描述恢复 POST 执行流。
 - `.claude/rules/data-layer.md` 要求迁移只写 DDL，但 `backend/migrations/0040_web_fetch_plan_draft_recovery_budget.sql` 已使用 UPDATE 回填存量任务。此处仅登记冲突；涉及同类迁移时明确提出处理方案，不自行扩大例外范围。
-
 
 
 ## DESIGN.md
