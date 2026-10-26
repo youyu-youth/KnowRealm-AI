@@ -62,7 +62,7 @@ async def generate_learning_plan(
     把草案原样（逐字段不加改动）传给 confirm_plan 的参数
     提交确认卡。**草案 JSON 只进 confirm_plan 的工具参数，严禁把 JSON 或
     代码块原文输出到回复正文**——正文里用户只需要可读的中文复述；用户想
-    调整就按新要求重新生成。
+    调整已保存编辑稿时改用 update_plan_draft / rewrite_plan_draft；明确另做一份方案才重新生成。
 
     用户明确说“每天最多/不得超过”时传 daily_limit_minutes；它仅约束本计划，
     不代表所有计划的总上限。普通每日投入仍是建议预算。

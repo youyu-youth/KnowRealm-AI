@@ -115,6 +115,8 @@ export const libraryApi = {
     apiFetch<OrganizeProposeOut>("/api/library/organize/propose", {
       method: "POST",
     }),
+  getProposal: (id: string) =>
+    apiFetch<AgentProposalOut>(`/api/proposals/${id}`),
   listProposals: (
     params: { status?: ProposalStatus; session_id?: string } = {},
   ) => {

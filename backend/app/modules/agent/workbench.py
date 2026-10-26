@@ -13,6 +13,7 @@ from app.modules.agent.schemas import ChatScope
 from app.modules.agent.session_service import ChatSessionService
 from app.modules.agent.turns.models import ChatTurn, ChatTurnRun, ChatTurnToolEffect
 from app.modules.jobs.models import ProcessingJob
+from app.modules.learning_plan.draft_models import LearningPlanDraft
 from app.modules.learning_plan.models import LearningGoal, LearningPlan
 from app.modules.learning_plan.service import GoalService
 from app.modules.library.models import AgentProposal
@@ -20,6 +21,8 @@ from app.shared.errors import CodedHTTPException
 
 PLAN_PROPOSAL_TYPES = frozenset(
     {
+        "OP_PLAN_DRAFT_UPDATE",
+        "OP_PLAN_DRAFT_REWRITE",
         "OP_GOAL_CREATE",
         "OP_GOAL_UPDATE",
         "OP_PLAN_CONFIRM",
@@ -78,10 +81,19 @@ async def workbench_catalog(session: AsyncSession, session_id: str) -> Workbench
     assert chat is not None
     items: list[WorkbenchItemOut] = []
     goal_ids: set[str] = set()
+    target_proposals = select(LearningPlanDraft.proposal_id).where(
+        LearningPlanDraft.id.in_(
+            select(AgentProposal.target_id).where(
+                AgentProposal.session_id == session_id,
+                AgentProposal.proposal_type.in_(("OP_PLAN_DRAFT_UPDATE", "OP_PLAN_DRAFT_REWRITE")),
+            )
+        ),
+        LearningPlanDraft.deleted_at.is_(None),
+    )
     proposals = await session.scalars(
         select(AgentProposal)
         .where(
-            AgentProposal.session_id == session_id,
+            or_(AgentProposal.session_id == session_id, AgentProposal.id.in_(target_proposals)),
             AgentProposal.proposal_type.in_(PLAN_PROPOSAL_TYPES),
         )
         .order_by(AgentProposal.created_at)

@@ -2866,7 +2866,9 @@
         "add_text_record_to_course": "Save text record",
         "change_context_pin": "Change pinned context",
         "change_context_rules": "Change context settings",
-        "list_context_history": "List history turn identities"
+        "list_context_history": "List history turn identities",
+        "update_plan_draft": "Update plan draft tasks",
+        "rewrite_plan_draft": "Rewrite plan draft"
       }
     },
     "coursePicker": {
@@ -2939,7 +2941,9 @@
         "get_context_settings": "View pinned settings",
         "change_context_pin": "Change pinned context",
         "change_context_rules": "Change context settings",
-        "list_context_history": "List history turn identities"
+        "list_context_history": "List history turn identities",
+        "update_plan_draft": "Update plan draft tasks",
+        "rewrite_plan_draft": "Rewrite plan draft"
       }
     },
     "turn": {
@@ -3262,6 +3266,22 @@
         "PAUSED": "Paused",
         "PARTIAL_COMPLETED": "Partially completed"
       }
+    },
+    "planChanges": {
+      "title": "AI plan draft changes",
+      "compare": "Compare changes",
+      "before": "Before",
+      "suggestion": "AI suggestion",
+      "current": "Current draft",
+      "pending": "Review changes based on revision {{base}}",
+      "applied": "AI changes applied as revision {{revision}}",
+      "rejected": "Suggestion rejected",
+      "conflict": "Compare changes: the draft has changed. Make a new request using the current revision.",
+      "cancelled": "This turn was stopped. The suggestion is preserved.",
+      "failed": "AI changes were not applied. Your draft is preserved.",
+      "apply": "Apply to draft",
+      "reject": "Reject suggestion",
+      "openDraft": "Open draft"
     }
   },
   "settings": {
@@ -3509,7 +3529,9 @@
         "confirm_practice_requirements": "Confirm practice requirements",
         "prepare_plan_practice": "Prepare plan practice",
         "retry_plan_practice_grading": "Retry unscored plan practice questions",
-        "cancel_practice_preparation": "Cancel practice matching"
+        "cancel_practice_preparation": "Cancel practice matching",
+        "update_plan_draft": "Update plan draft tasks",
+        "rewrite_plan_draft": "Rewrite plan draft"
       },
       "operationStatus": {
         "PLANNED": "Planned",

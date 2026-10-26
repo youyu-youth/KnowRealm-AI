@@ -22,6 +22,8 @@ describe("过程行图标映射", () => {
       "web_search",
       "list_course_records",
       "create_course",
+      "update_plan_draft",
+      "rewrite_plan_draft",
     ]) {
       expect(TOOL_ICONS[tool]).toBeDefined();
     }

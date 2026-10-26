@@ -1911,6 +1911,15 @@ export function ChatOperationProposalCard({
     queryFn: () => libraryApi.listProposals({ session_id: sessionId }),
     staleTime: 0,
   });
+  const { data: selectedProposal } = useQuery({
+    queryKey: [...libraryKeys.all, "proposals", "detail", proposalId],
+    queryFn: () => libraryApi.getProposal(proposalId ?? ""),
+    enabled:
+      proposalId !== undefined &&
+      sessionProposals !== undefined &&
+      !sessionProposals.some((proposal) => proposal.id === proposalId),
+    staleTime: 0,
+  });
 
   // 确认路径回写的 operation 行（proposal_id 关联，工单 06 补充：提案回执行的
   // 撤销入口）。与直执行回执卡共用同一查询键（缓存一致，撤销后一次失效双卡同步）。
@@ -1946,14 +1955,18 @@ export function ChatOperationProposalCard({
 
   const proposals = useMemo(
     () =>
-      (sessionProposals ?? []).filter(
+      (selectedProposal &&
+      !sessionProposals?.some((proposal) => proposal.id === proposalId)
+        ? [selectedProposal]
+        : (sessionProposals ?? [])
+      ).filter(
         (proposal: AgentProposalOut) =>
           OPERATION_PROPOSAL_TYPES.has(proposal.proposal_type) &&
-          proposal.session_id === sessionId &&
+          (proposal.session_id === sessionId || proposal.id === proposalId) &&
           (proposalId === undefined || proposal.id === proposalId) &&
           (!excludePlans || !PLAN_PROPOSAL_TYPES.has(proposal.proposal_type)),
       ),
-    [sessionProposals, sessionId, proposalId, excludePlans],
+    [sessionProposals, selectedProposal, sessionId, proposalId, excludePlans],
   );
 
   if (proposals.length === 0) {

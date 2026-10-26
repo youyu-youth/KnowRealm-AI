@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.agent.message_service import ChatMessageService
+from app.modules.agent.operations.plan_draft_changes import read_draft_change
 from app.modules.agent.schemas import (
     ChatKnowledgePointSaveRequest,
     ChatMessageOut,
@@ -17,6 +18,7 @@ from app.modules.agent.session_service import ChatSessionService
 from app.modules.agent.workbench import WorkbenchOut, workbench_catalog
 from app.modules.knowledge_point.schemas import KnowledgePointOut
 from app.modules.knowledge_point.service import KnowledgePointService
+from app.modules.learning_plan.draft_schemas import PlanDraftChangeOut
 from app.shared.deps import get_db, require_launch_token
 from app.shared.errors import CodedHTTPException
 from app.shared.schemas import ErrorResponse
@@ -56,6 +58,15 @@ async def create_chat_session(
     )
     # 创建时挂载记录/课程/资料已校验存活，失效态恒为 False。
     return ChatSessionService.to_out(chat)
+
+
+@router.get(
+    "/{session_id}/workbench/plan-draft-changes/{proposal_id}", response_model=PlanDraftChangeOut
+)
+async def get_plan_draft_change(
+    session_id: UUID, proposal_id: UUID, session: AsyncSession = Depends(get_db)
+) -> PlanDraftChangeOut:
+    return await read_draft_change(session, str(proposal_id), str(session_id))
 
 
 @router.get("", response_model=list[ChatSessionOut])

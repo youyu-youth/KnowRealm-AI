@@ -8,6 +8,7 @@ import type { WorkbenchItem } from "@/features/workbench/api";
 import { useWorkbench } from "@/features/workbench/WorkbenchContext";
 import { WorkbenchGoalView } from "@/features/workbench/WorkbenchGoalView";
 import { WorkbenchPlanView } from "@/features/workbench/WorkbenchPlanView";
+import { PlanDraftChangeView } from "@/features/workbench/PlanDraftChangeView";
 
 export function WorkbenchItemView({
   item,
@@ -38,6 +39,14 @@ export function WorkbenchItemView({
     case "run":
       return <AgentRunProgress runId={item.id} />;
     case "proposal":
+      if (
+        ["OP_PLAN_DRAFT_UPDATE", "OP_PLAN_DRAFT_REWRITE"].includes(
+          item.proposal_type ?? "",
+        )
+      )
+        return (
+          <PlanDraftChangeView proposalId={item.id} sessionId={sessionId} />
+        );
       return (
         <>
           {item.proposal_type === "OP_BATCH" ? (

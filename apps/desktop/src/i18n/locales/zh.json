@@ -2843,7 +2843,9 @@
         "add_text_record_to_course": "保存文本记录",
         "change_context_pin": "修改固定上下文",
         "change_context_rules": "修改上下文设置",
-        "list_context_history": "查看历史轮次身份"
+        "list_context_history": "查看历史轮次身份",
+        "update_plan_draft": "修改学习稿任务",
+        "rewrite_plan_draft": "重写学习计划编辑稿"
       }
     },
     "coursePicker": {
@@ -2916,7 +2918,9 @@
         "get_context_settings": "查看固定设置",
         "change_context_pin": "修改固定内容",
         "change_context_rules": "修改上下文设置",
-        "list_context_history": "查看历史轮次身份"
+        "list_context_history": "查看历史轮次身份",
+        "update_plan_draft": "修改学习稿任务",
+        "rewrite_plan_draft": "重写学习计划编辑稿"
       }
     },
     "turn": {
@@ -3239,6 +3243,22 @@
         "PAUSED": "已暂停",
         "PARTIAL_COMPLETED": "部分完成"
       }
+    },
+    "planChanges": {
+      "title": "AI 学习稿修改",
+      "compare": "对照修改",
+      "before": "修改前",
+      "suggestion": "AI 建议",
+      "current": "当前稿",
+      "pending": "待审阅，基于修订 {{base}}",
+      "applied": "AI 修改已应用，修订 {{revision}}",
+      "rejected": "已拒绝修改建议",
+      "conflict": "待比较，当前稿已变化。请基于当前修订重新提出要求。",
+      "cancelled": "本轮已停止，建议已保留",
+      "failed": "AI 修改未应用，当前稿已保留",
+      "apply": "应用到编辑稿",
+      "reject": "拒绝建议",
+      "openDraft": "打开编辑稿"
     }
   },
   "settings": {
@@ -3486,7 +3506,9 @@
         "confirm_practice_requirements": "确认练习要求",
         "prepare_plan_practice": "准备计划练习",
         "retry_plan_practice_grading": "重试计划练习未评分题",
-        "cancel_practice_preparation": "取消练习匹配"
+        "cancel_practice_preparation": "取消练习匹配",
+        "update_plan_draft": "修改学习稿任务",
+        "rewrite_plan_draft": "重写学习计划编辑稿"
       },
       "operationStatus": {
         "PLANNED": "待执行",

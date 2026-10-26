@@ -1,6 +1,6 @@
 """人工计划编辑稿的公开契约；稳定身份只存在于编辑稿，不扩大模型工具参数。"""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
@@ -11,6 +11,7 @@ from app.modules.learning_plan.schemas import (
     clean_plan_text,
     serialize_plan_time,
 )
+from app.modules.library.schemas import ProposalStatus
 
 
 class PlanDraftEditItem(PlanRegenerateItem):
@@ -94,3 +95,44 @@ class PlanDraftReferences(BaseModel):
     records: list[PlanDraftReference]
     concepts: list[PlanDraftReference]
     truncated: bool
+
+
+class PlanDraftItemChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    draft_item_id: UUID = Field(description="本轮目标中任务的稳定身份，不能使用数组位置")
+    title: str | None = Field(default=None, min_length=1, max_length=200, description="任务名称")
+    content: str | None = Field(default=None, min_length=1, max_length=200, description="任务内容")
+    scheduled_date: date | None = Field(default=None, description="新的安排日期")
+    estimated_minutes: int | None = Field(default=None, ge=1, le=600, description="任务分钟数")
+    reason: str | None = Field(default=None, min_length=1, max_length=300, description="安排理由")
+
+
+class PlanDraftChangePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    turn_id: UUID
+    draft_id: UUID
+    base_revision: int = Field(ge=1)
+    item_ids: list[UUID]
+    payload: PlanDraftContent
+
+
+class PlanDraftChangeResult(BaseModel):
+    draft_id: str
+    proposal_id: str
+    goal_id: str
+    base_revision: int
+    revision: int
+
+
+class PlanDraftChangeOut(BaseModel):
+    id: str
+    title: str | None = None
+    status: ProposalStatus
+    error_code: str | None
+    change: PlanDraftChangePayload
+    base: PlanDraftContent
+    current: PlanDraftOut | None
+    cancelled: bool
+    result: PlanDraftChangeResult | None

@@ -476,6 +476,10 @@ async def test_provider_overflow_retries_model_once_without_replaying_business_t
         ) -> AsyncIterator[ChatGenerationChunk]:
             nonlocal attempts
             attempts += 1
+            if len(overflow_attempts) > 1 and attempts == overflow_attempts[0] + 1:
+                assert sum(isinstance(m, HumanMessage) for m in messages) > 1, (
+                    "首次超限重试后须保留历史，以验收下一模型请求的独立重试"
+                )
             if attempts >= 3:
                 runtime = current_agent_runtime()
                 assert runtime is not None
@@ -517,8 +521,16 @@ async def test_provider_overflow_retries_model_once_without_replaying_business_t
 
         monkeypatch.setattr("app.modules.agent.graph.build_chat_model", build)
         sid = await create_session(client)
-        await seed_history(app, sid, 16, 1000)
+        # 保持窗口不变，以较细历史粒度给两次独立超限留下可压缩的完整往返。
+        await seed_history(app, sid, 16, 200)
         await configure(client, 128000)
+        preview = await client.post(
+            f"/api/chat-sessions/{sid}/context/estimates", json={"content": "创建压缩课程"}
+        )
+        assert preview.status_code == 200, preview.text
+        estimate = preview.json()["next_estimate"]
+        assert estimate["tool_count"] > 0, estimate
+        assert estimate["input_tokens"] < estimate["usable_budget"] * 0.8, estimate
         turn_id = (
             await submit(
                 client,

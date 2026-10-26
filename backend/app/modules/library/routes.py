@@ -325,6 +325,13 @@ async def confirm_proposal(
     )
 
 
+@proposals_router.get("/{proposal_id}", response_model=AgentProposalOut)
+async def get_proposal(
+    proposal_id: UUID, session: Annotated[AsyncSession, Depends(get_db)]
+) -> AgentProposalOut:
+    return await ProposalService.read(session, str(proposal_id))
+
+
 @proposals_router.post("/{proposal_id}/reject", response_model=AgentProposalOut)
 async def reject_proposal(
     proposal_id: UUID,

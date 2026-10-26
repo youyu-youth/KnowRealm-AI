@@ -154,6 +154,10 @@ def _as_dict(raw: str) -> dict[str, Any]:
 
 class ProposalService:
     @staticmethod
+    async def read(session: AsyncSession, proposal_id: str) -> AgentProposalOut:
+        return _proposal_out(await ProposalService.get(session, proposal_id))
+
+    @staticmethod
     async def list_proposals(
         session: AsyncSession, query: ProposalListQuery
     ) -> list[AgentProposalOut]:
@@ -215,6 +219,15 @@ class ProposalService:
                 if not isinstance(claimed, CursorResult) or claimed.rowcount != 1:
                     # 不存在 → 404；存在但已是终态或正被并发请求处理 → 409。
                     existing = await ProposalService.get(session, proposal_id)
+                    if (
+                        existing.status == ProposalStatus.APPLIED.value
+                        and existing.proposal_type
+                        in ("OP_PLAN_DRAFT_UPDATE", "OP_PLAN_DRAFT_REWRITE")
+                        and edited_payload is None
+                        and draft_id is None
+                        and draft_revision is None
+                    ):
+                        return _proposal_out(existing)
                     lifecycle = _DRAFT_LIFECYCLES.get(existing.proposal_type)
                     if (
                         existing.status == ProposalStatus.APPLIED.value
