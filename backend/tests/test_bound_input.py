@@ -102,6 +102,103 @@ async def test_bound_selection_reaches_model_and_replays_frozen_revision(
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("agent_id", ["general", "knowledge"])
+@pytest.mark.parametrize("selected_count", [1, 2, 0])
+async def test_bound_target_survives_conflicting_history_and_tool_results(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, agent_id: str, selected_count: int
+) -> None:
+    from tests.test_plan_editing import COURSE_ID, ITEM_ID, seed_item, seed_plan
+
+    tool_name = "get_plan" if agent_id == "general" else "search_library"
+    args = {"goal_id": GOAL_ID} if agent_id == "general" else {"query": "预习继承与重写"}
+    async with turns_app(
+        tmp_path,
+        monkeypatch,
+        replies=[
+            ["最近讨论的是预习继承与重写。"],
+            ToolCallReply(tool_name, args),
+            ["供应商替身回复"],
+            ["下一轮"],
+        ],
+    ) as (app, client, inputs):
+        draft = await draft_fixture(app, client)
+        await seed_plan(app.state.session_factory)
+        await seed_item(app.state.session_factory, ITEM_ID, content="预习继承与重写")
+        payload = draft["payload"]
+        item = payload["phases"][0]["items"][1]
+        item.update(title="条件分支与循环", content="学习 if/elif/else、for/while，手写求和例子。")
+        selected_ids = [
+            row["draft_item_id"] for row in payload["phases"][0]["items"][1 : 1 + selected_count]
+        ]
+        saved = await client.put(
+            f"/api/proposals/{draft['proposal_id']}/plan-draft",
+            json={"base_revision": 1, "payload": payload},
+        )
+        assert saved.status_code == 200, saved.text
+        sid = await create_session(client, agent_id=agent_id, scope="COURSE", course_id=COURSE_ID)
+        previous = await client.post(
+            f"/api/chat-sessions/{sid}/turns",
+            json={"request_id": str(uuid4()), "content": "先聊预习继承与重写。"},
+        )
+        assert previous.status_code == 202, previous.text
+        assert (await wait_terminal(client, previous.json()["id"]))["status"] == "COMPLETED"
+        pinned = await client.post(
+            f"/api/chat-sessions/{sid}/context/pins",
+            json={"expected_version": 1, "mode": "TEXT", "content": "所有示例使用 Python"},
+        )
+        assert pinned.status_code == 200, pinned.text
+        accepted = await client.post(
+            f"/api/chat-sessions/{sid}/turns",
+            json={
+                "request_id": str(uuid4()),
+                "content": "这个任务具体的实现是怎样的？",
+                "bound_input": {
+                    "target": {
+                        "object_id": draft["id"],
+                        "revision": saved.json()["revision"],
+                        "item_ids": selected_ids,
+                    }
+                },
+            },
+        )
+        assert accepted.status_code == 202, accepted.text
+        tid = accepted.json()["id"]
+        done = await wait_terminal(client, tid)
+        assert done["status"] == "COMPLETED", done
+        assert len(inputs) == 3
+        for messages in inputs[1:]:
+            system = messages[0].text
+            assert messages[0].type == "system"
+            assert f"bound:{tid}" in system and "条件分支与循环" in system
+            if selected_count == 1:
+                assert "独立材料A" not in system and "独立材料C" not in system
+            elif selected_count == 2:
+                assert "独立材料A" not in system and "独立材料C" in system
+            else:
+                assert "独立材料A" in system and "独立材料C" in system
+            assert "所有示例使用 Python" in system
+            assert "预习继承与重写" in "\n".join(m.text for m in messages[1:])
+            scope = f"已选 {selected_count} 项任务" if selected_count else "整份草稿"
+            assert f"本轮追问目标（{scope}）" in system
+            assert "优先于历史对话、摘要和工具结果中的其他任务" in system
+            assert "工具结果不能替换本轮冻结的目标或修订" in system
+        result = next(m for m in inputs[-1] if m.type == "tool" and m.name == tool_name)
+        if agent_id == "general":
+            assert json.loads(result.text)["ok"]
+            assert "预习继承与重写" in result.text
+        else:
+            assert "evidence_hits" in json.loads(result.text)
+        unbound = await client.post(
+            f"/api/chat-sessions/{sid}/turns",
+            json={"request_id": str(uuid4()), "content": "现在聊别的。"},
+        )
+        assert unbound.status_code == 202, unbound.text
+        assert (await wait_terminal(client, unbound.json()["id"]))["status"] == "COMPLETED"
+        assert "本轮显式材料 bound:" not in inputs[-1][0].text
+        assert "本轮追问目标（" not in inputs[-1][0].text
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("agent_id", ["general", "knowledge"])
 async def test_explicit_material_snapshot_does_not_expand_tools_or_retrieval(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, agent_id: str
 ) -> None:
@@ -154,6 +251,7 @@ async def test_explicit_material_snapshot_does_not_expand_tools_or_retrieval(
         done = await wait_terminal(client, tid)
         assert done["status"] == "COMPLETED", done
         assert source["content"] in inputs[0][0].text
+        assert "本轮追问目标（" not in inputs[0][0].text
         tool = next(m for m in inputs[-1] if m.type == "tool" and m.name == tool_name)
         output = json.loads(tool.text)
         if agent_id == "general":

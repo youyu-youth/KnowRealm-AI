@@ -74,8 +74,8 @@ uv run --frozen --directory E:/workspace/project/my/KnowRealm-AI-baseline-workbe
 
 ## 尚未验收与人工步骤
 
-- 真实模型：NOT_RUN；本票模型调用均为供应商替身，不以工具替身触发或未知 usage 声称真实模型语义/计费通过。
-- 真实 Tauri/WebView2：NOT_RUN；Windows 125%/150%/200%：分别 NOT_RUN，不修改系统缩放替用户验收。
+- 真实模型：用户 2026-10-26 真机验收发现选中任务被旧话题替换，修复前该场景 FAIL，见末节；修复后 NOT_RUN。本任务自动化使用供应商替身，不以固定替身回答声称真实模型语义/计费通过。
+- 真实 Tauri/WebView2：用户提供了上述失败场景截图，尚未完成完整矩阵验收；Windows 125%/150%/200%：分别 NOT_RUN，不修改系统缩放替用户验收。
 - 人工复现：在有效 Record 对话准备含 A/B/C 的草稿，修改 B 后选择 B 追问，附加另一课程的一段来源材料，切到第二份草稿后发送；检查输入仍指向第一稿、使用最新已保存修订、未包含 A/C、实际检索仍只在该 Record。随后验证保存失败不发送、取消/更换/持续绑定、响应丢失后切换再重试、历史定位、退出重启及来源排除/归档/课程删除。general/knowledge 各验证一次；每种主题、中英、字号、窄窗、键盘及三档真实缩放分别留证。
 
 ## Review 补修：外发同意不得阻断已受理请求回查
@@ -109,3 +109,13 @@ uv run --frozen --directory E:/workspace/project/my/KnowRealm-AI-baseline-workbe
 - 绑定全文件及既有多阶段重生成、持久稿保存/确认共 14/14 通过，`.pytest-tmp-runs/20261026T045419Z-dc8311a6/backend`。同时验证 241 项、重复 ID 仍返回 422，冻结目标/正文含准确选区，真实 SQLite/Worker 完成且模型请求仅一次。生成阶段结果和模型均为替身，未验证真实生成质量。
 - 已重新生成 OpenAPI/TS 契约，OpenAPI 仅 `maxItems: 128 → 240`；生成 TS 数组类型未变化。`pnpm --filter @knowrealm/api-types check` 通过，日志 `.tmp/04/review-selection-contract-check.log`。
 - 范围检查的前端双 TypeScript/Vite 构建、后端 Ruff/格式/Pyright 全部通过，日志 `.tmp/04/review-selection-limit-check-changed.log`。新增用例仍位于已接入 CI 的绑定输入回归文件；本轮未重跑全量、真实模型或原生桌面，原全量红灯保持。
+
+## 真机反馈补修：所选任务优先解释追问指代
+
+- 2026-10-26，基点 `5cd52c3`。用户在真实 Desktop 选择「条件分支与循环」，询问「这个任务具体的实现是怎样的？」，模型却猜测旧话题「预习继承与重写」。只读核对实际轮次确认其已受理修订 9 的单任务快照，选区提交正确；没有改用户数据、重发请求或调用真实供应商。
+- 隔离回放使用生产 API → 迁移 SQLite → Worker → build_agent → 最终供应商边界，构造冲突的旧对话及真实 get_plan 旧计划返回，并加入固定上下文。通用/知识助手在工具前后均保留准确快照，排除该装配路径的选区丢失。原系统仅将绑定称为材料，缺少省略指代的目标优先规则；get_plan 文档还要求所有追问先查状态，存在冲突指引。原真机请求的最终系统全文不持久化，未声称直接取回了它。
+- 在既有 bound_system 统一加入目标解释规则：单项、多项和整稿各自明确范围，省略指代优先绑定范围，历史/摘要/工具结果不能替换冻结目标；当前消息明确另指则按其表达，真实冲突或整稿内仍有歧义才追问。材料正文仍只读且不授予写权限，不扩大检索。get_plan 仅对查询实时状态/确认要求读取，不为解释绑定重新猜目标。
+- 提示版本同步为 `chat-library-scope-v42` / `chat-research-scope-v43`；无工具参数、图结构或 checkpoint 状态语义变化，图版本保持 v18。原日志测试改为比较生产导出的当前版本常量，保留日志及用量断言。输入预估和执行共用同一 bound_system，新增文字照常参与完整预算。
+- RED `.pytest-tmp-runs/20261026T063614Z-ac115fc0/backend`：两种助手均缺少目标优先规则。它验证缺失的输入契约，不是用固定替身复现真实模型语义。扩展单项/多项/整稿、工具后再次输入和下一轮不残留，绑定全文件 17/17 GREEN：`20261026T063738Z-49c3f390/backend`。纯额外材料不被误当作追问目标，原范围/同意/幂等/冻结回归保留。
+- 补充回归 40/40：`20261026T063911Z-0409279f/backend`，统一入口执行 `tests/test_chat_workbench.py tests/test_context_budget.py tests/test_context_pins.py tests/test_chat_streaming.py::test_mounted_tool_call_searches_segments_and_streams_tool_events tests/test_research_session.py::test_research_stream_done_carries_research_proposals`。包含完整预算、固定材料重注、压缩及重启恢复、普通/研究提示版本日志；本轮总计 57 项通过。
+- 范围 Ruff、格式、Pyright 通过；新增回归位于现有 CI 已选中的 test_bound_input.py，无需新增工作流。未重跑无关全量，既有全量红灯保持。未验证修复后的真实模型回答或重启用户正在使用的 Desktop；需用户加载新代码后在原会话重新绑定同一任务，再发送原问题，回答应围绕条件循环展开。

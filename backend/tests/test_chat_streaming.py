@@ -50,7 +50,7 @@ from app.modules.agent.context import (
     RecordContext,
     build_context_messages,
 )
-from app.modules.agent.graph import build_chat_agent
+from app.modules.agent.graph import CHAT_PROMPT_VERSION, build_chat_agent
 from app.modules.agent.message_service import (
     _cited_excerpts,  # pyright: ignore[reportPrivateUsage]
 )
@@ -1859,7 +1859,7 @@ async def test_mounted_tool_call_searches_segments_and_streams_tool_events(
         # token 用量跨工具循环两次模型调用累加（stub 每次输入 3 / 输出 4 / 合计 7）。
         rows = await chat_log_rows(tmp_path)
         assert len(rows) == 1
-        assert rows[0][3] == "chat-library-scope-v40"
+        assert rows[0][3] == CHAT_PROMPT_VERSION
         usage = json.loads(cast(str, rows[0][4]))
         assert usage == {"input_tokens": 6, "output_tokens": 8, "total_tokens": 14}
 

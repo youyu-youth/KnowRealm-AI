@@ -34,6 +34,7 @@ from app.modules.agent.context import (
     LibraryRecordRow,
     build_context_messages,
 )
+from app.modules.agent.graph import CHAT_RESEARCH_PROMPT_VERSION
 from app.modules.agent.runtime import (
     AgentRuntimeContext,
     bind_agent_runtime_context,
@@ -574,5 +575,5 @@ async def test_research_stream_done_carries_research_proposals(
             )
         ).fetchone()
     assert log is not None
-    assert log[0] == "chat-research-scope-v41"
+    assert log[0] == CHAT_RESEARCH_PROMPT_VERSION
     assert log[1] is None
