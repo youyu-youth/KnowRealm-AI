@@ -30,7 +30,7 @@ API 用例执行生产迁移、真实 SQLite、生产 lifespan/Worker 和领域�
 | OpenAPI 导出一致性、git diff 空白检查 | PASS |
 | 六主题 CSS、中英、窄面板、字号、按钮几何和 Tab/Enter | PASS，组件浏览器模拟，`.tmp/06/browser-result.json` 和六张截图 |
 | Standards / Spec 两路评审 | PASS，记账缓存、上限恢复、成功复用前校验、多级重试根身份已修复并回归 |
-| 最终前后端全量 | 待运行，实现提交后调用统一 `scripts.run_tests all`，保持业务源码不变 |
+| 最终前后端全量 | FAIL，前端 917 PASS / 1 FAIL，后端 1569 PASS / 7 FAIL；对应实现提交 `3d359385cc543d8bcfd60505ee0f867828f68133`，期间工作区干净、业务源码未修改 |
 | 真实模型/Tauri/WebView2/Windows 125%/150%/200% | NOT_RUN，不以模型替身、视口或字号模拟代勾 |
 
 扩展回归采用 `uv run --frozen --directory backend python -m scripts.run_tests backend`，筛选 `test_chat_workbench.py`、`test_agent_multi_source_run.py`、`test_plan_editing.py`、`test_learning_plans.py`、`test_chat_turns_recovery.py`、`test_tool_budget.py`、`test_context_budget.py`、`test_error_code_guard.py`；前端同入口 `frontend` 筛选工作台、持久稿、确认卡、批量卡、绑定输入及双语。范围检查为 `pwsh -NoProfile -File scripts/check-changed.ps1`；准确命令见对应 result.json。
@@ -48,3 +48,23 @@ API 用例执行生产迁移、真实 SQLite、生产 lifespan/Worker 和领域�
 3. 生成中修改并放弃旧候选稿，完成后旧稿保持拒绝及手改内容，新稿独立。
 4. 断网失败，恢复后重试并核对上限；连续失败后成功，再点旧失败卡应复用结果，不增加稿件或消费。
 5. 真实模型必须实际调用目标能力；原生桌面分别验证六主题、中英、字号、窄窗、键盘及 Windows 125%/150%/200%，各层独立保存证据。
+
+## 最终全量及基点复核
+
+- 全量仅执行一次：`uv run --frozen --directory backend python -m scripts.run_tests all`。记录为 `.pytest-tmp-runs/20261027T034228Z-59c387b9/{frontend,backend}`，两套均为 FAILED；前端 917 通过/1 失败，后端 1569 通过/7 失败。相关通过不能替代该红灯。
+- 基点 `9c9c19691daf17c1570417081ff903c10b8e912a` 使用仓库外独立 worktree，分别 `pnpm install --frozen-lockfile` 和 `uv sync --frozen --directory backend` 安装独立依赖，没有借用当前源码或 node_modules/.venv。安装日志在 `.tmp/06/baseline-*-install.log`。
+- 基点前端只复测 `src/features/chat/toolIcons.test.ts`：1 失败/1 通过，重复图标导致 49 != 50，与当前全量一致。记录已复制到 `.tmp/06/baseline-runs/20261027T045026Z-b26d00d6/frontend`。
+- 基点后端按全量的 7 个失败 node ID 复测：6 失败/1 通过，记录 `.tmp/06/baseline-runs/20261027T045101Z-3be8f964/backend`。当前相同筛选复测 5 失败/2 通过，记录 `.pytest-tmp-runs/20261027T045321Z-cde21d48/backend`；node 清单为 `.tmp/06/failed-backend-nodes.json`，准确命令见 result.json。
+
+| 失败用例 | 基点及当前定向结果 | 结论 |
+| --- | --- | --- |
+| `test_time_tools_share_call_budget` | 两边均 False != True | 与基点同形态，保留失败 |
+| `test_source_scope_shared_ref_version_archive_and_material_budget` | 两边均 FAILED != COMPLETED | 与基点同形态，保留失败 |
+| `test_compacted_source_is_read_through_real_framework_tool` | 两边均轮次未达终态 | 与基点同形态，保留失败 |
+| `test_provider_overflow_retries_model_once_without_replaying_business_tool` 的 error_body0/1 两例 | 两边均 FAILED != COMPLETED | 与基点同形态，保留失败 |
+| `test_restart_reconciles_persistence_windows_without_repeating_child[provider_wait]` | 全量 CANCELLED != PENDING；基点 RUNNING != QUEUED；当前定向通过 | 基点亦有恢复时序失败，但断言阶段不同，不能宣称同形态或已修复 |
+| `test_knowledge_keeps_local_url_quotes[LIBRARY_ITEM-library]` | 全量 SQLite database is locked；基点、当前定向均通过 | 未稳定复现，不宣称根因或已修复 |
+
+这些失败不通过扩大超时、跳过或修改无关业务消除。全量后未更改业务源码；收尾只更新工单、实施记录及交接状态。五项后端失败和图标失败有基点同形态证据，其他两项按上述实际边界保留。
+
+本票基点 Git worktree 登记已移除，但 Git 删除目录时报告 Directory not empty。残留路径为 `E:/workspace/project/my/KnowRealm-AI-baseline-workbench06-9c9c196`，含部分 node_modules、packages 等文件；后续经核对绝对目标的 PowerShell 递归清理被自动审批拒绝，返回 `blocked by policy`，未执行，也未更换方式绕过。不能宣称基点目录已清理。测试自动生成的 routeTree 仅存在该专用基点。两套基点结果和安装日志已保存，没有移除用户原有 worktree；Vite 1447 及本轮测试进程已结束，临时数据库/日志/截图不提交。
