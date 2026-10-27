@@ -86,3 +86,13 @@ API 用例执行生产迁移、真实 SQLite、生产 lifespan/Worker 和领域�
 - 通过生产迁移 SQLite 和公开 `PlanGenerationService.generate` 接口验收；外部模型用既有 Fake 模型。缓存回调先实际写数据库再抛错，或通过 SQLite 触发器拒绝日志提交，确认异常向上传递且写入和日志均回滚；无恢复缓存时，同样的日志提交失败仍可返回生成内容。
 - 定向 5 项 GREEN：`.pytest-tmp-runs/20261027T093402Z-2ca55e67/backend`。最终学习计划、工作台、批量生成及用量设置回归 80 项通过：`.pytest-tmp-runs/20261027T093516Z-ab388931/backend`；命令 `uv run --frozen --directory backend python -m scripts.run_tests backend tests/test_learning_plans.py tests/test_chat_workbench.py tests/test_agent_multi_source_run.py tests/test_llm_usage_settings.py`。范围 Ruff、格式和 Pyright 通过，0 类型错误。
 - 本次未重新运行全量、真实模型或原生桌面；此前全量仍对应 `3d35938` 并保持失败记录。修复防止保存失败被报告为成功；数据库未成功提交的外部模型结果无法凭空恢复，不将本次修复描述为数据库故障时也能保证外部调用绝不重复。
+
+
+## 重试保留原目标与起始日期补修（2026-10-27）
+
+- 用户评审问题已复现：首次执行登记了目标更新时间和起始日期，但最终成功/失败结果的 request 只保留工具参数，失败后跨消息重试再次读取最新目标和当天日期。公开 API、生产 Worker、迁移 SQLite 及应用重启回归中，修改每日投入/目标期限后旧请求仍返回成功；仅推进新请求起始日期时，原排期起点也被改变。RED 证据 `.pytest-tmp-runs/20261027T095053Z-2b7636ea/backend`，3 例失败。
+- 最小修复在直接生成工具中保存完整请求依据：最终成功、生成失败和建稿校验失败的 request 均保留原 goal_updated_at/start_date。新一次重试从原请求继承这两项，继续复用原目标状态检查和写回校验，不重新固化新条件；上限、稳定重试根身份和已成功结果复用保持。
+- 原目标已变化时返回原 `OPERATION_SNAPSHOT_STALE`，不调用生成模型或建稿。用户明确发起不带重试身份的新请求时，才按当前目标和日期建立新请求依据。历史失败结果缺少原依据时同样拒绝重试，要求新请求；不根据当前对象补造过去条件。原日期若已不满足领域校验，继续返回既有校验错误，不静默改成当天。
+- 新回归覆盖每日投入变化、期限变化、起始日期变化和缺少依据的旧失败记录。先失败、关闭应用并重新启动，再重试/明确新生成，通过实际模型调用次数、生成结果日期、失败原因、零提案与最终保存的请求依据验证。日期用例只推进工具登记新请求的日期读取，不把它描述为整机跨日验收；模型仅在外部供应商边界替身。
+- 定向生成依据与多级重试 4 项通过：`.pytest-tmp-runs/20261027T095232Z-2c9a8d65/backend`。最终工作台、学习计划、批量生成相关 82 项通过：`.pytest-tmp-runs/20261027T095404Z-536b366c/backend`；命令 `uv run --frozen --directory backend python -m scripts.run_tests backend tests/test_chat_workbench.py tests/test_learning_plans.py tests/test_agent_multi_source_run.py`。范围 Ruff、格式、Pyright 通过，0 类型错误，无接口、工具参数、依赖或数据库结构变化。
+- 本次未重新运行全量、真实模型或原生桌面；前述全量仍只对应 `3d35938`，既有失败记录保留，不能作为本次源码的全量结果。

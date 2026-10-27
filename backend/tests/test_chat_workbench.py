@@ -3,11 +3,13 @@
 import asyncio
 import json
 from contextlib import nullcontext
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 from langchain_core.messages import ToolMessage
+from sqlalchemy import text
 
 from app.modules.learning_plan.scheduling import local_today
 from app.modules.llm import service as llm_service
@@ -705,3 +707,107 @@ async def test_retry_generation_restores_hard_limit_and_reuses_successful_retry(
         draft = (await client.get(f"/api/proposals/{proposals[0]['id']}/plan-draft")).json()
         assert draft["payload"]["daily_limit_minutes"] == 20
         assert calls == 3
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("change", ["daily_minutes", "target_date", "day", "legacy"])
+async def test_retry_generation_keeps_original_goal_basis_and_start_date_after_restart(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    calls = 0
+    start_date = local_today()
+    original_args = {"goal_id": GOAL_ID, "daily_limit_minutes": 20}
+
+    async def model_output(_self: object, **_kwargs: Any) -> StructuredModelResult:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise RuntimeError("provider offline")
+        return StructuredModelResult(
+            output=sample_draft(minutes=(10, 10, 10)).model_dump(mode="json"), token_usage={}
+        )
+
+    monkeypatch.setattr(OpenAiCompatiblePlanDraftModel, "generate", model_output)
+    async with recovery_app(
+        tmp_path,
+        monkeypatch,
+        replies=[
+            ToolCallReply("generate_learning_plan", original_args),
+            ["请重试"],
+        ],
+    ) as (app, client, _):
+        await seed_course(app.state.session_factory)
+        await seed_goal(app.state.session_factory)
+        await seed_record(app.state.session_factory)
+        sid = await create_session(client)
+        first = await submit(client, sid, "每天最多20分钟，生成计划", request_id="basis-original")
+        await wait_terminal(client, first.json()["id"])
+        items = (await client.get(f"/api/chat-sessions/{sid}/workbench")).json()["items"]
+        failed = next(i for i in items if i["kind"] == "generation")
+        assert failed["status"] == "FAILED"
+        if change == "legacy":
+            async with app.state.session_factory() as session, session.begin():
+                await session.execute(
+                    text(
+                        "UPDATE chat_turn_tool_effects SET result_json = json_remove(result_json, "
+                        "'$.request.goal_updated_at', '$.request.start_date') WHERE id = :id"
+                    ),
+                    {"id": failed["id"]},
+                )
+        elif change != "day":
+            updated = await client.patch(
+                f"/api/courses/{COURSE_ID}/goals/{GOAL_ID}",
+                json={
+                    change: 90
+                    if change == "daily_minutes"
+                    else (start_date + timedelta(days=35)).isoformat()
+                },
+            )
+            assert updated.status_code == 200
+    if change == "day":
+        # 只推进新请求读取日期的时钟，领域验证日期保持不变，观察是否偷换排期起点。
+        monkeypatch.setattr(
+            "app.modules.agent.tools.generate_learning_plan.local_today",
+            lambda: start_date + timedelta(days=1),
+        )
+    async with recovery_app(
+        tmp_path,
+        monkeypatch,
+        replies=[
+            ToolCallReply("generate_learning_plan", {"retry_generation_id": failed["id"]}),
+            ["已处理重试"],
+            ToolCallReply("generate_learning_plan", original_args),
+            ["新的请求"],
+        ],
+    ) as (_app, client, captured):
+        retried = await submit(client, sid, "沿用原参数重试", request_id="basis-retry")
+        assert (await wait_terminal(client, retried.json()["id"]))["status"] == "COMPLETED"
+        tool_result = next(
+            m
+            for m in reversed(captured[-1])
+            if isinstance(m, ToolMessage) and m.name == "generate_learning_plan"
+        )
+        result = json.loads(str(tool_result.content))
+        if change == "day":
+            assert result["ok"] is True
+            assert (
+                result["plan"]["phases"][0]["items"][0]["scheduled_date"] == start_date.isoformat()
+            )
+        else:
+            assert result["ok"] is False
+            assert result["error"] == "OPERATION_SNAPSHOT_STALE"
+            assert calls == 1
+            items = (await client.get(f"/api/chat-sessions/{sid}/workbench")).json()["items"]
+            assert not any(i["kind"] == "proposal" for i in items)
+            fresh = await submit(client, sid, "按新的目标条件重新生成", request_id="basis-fresh")
+            await wait_terminal(client, fresh.json()["id"])
+            fresh_result = next(
+                m
+                for m in reversed(captured[-1])
+                if isinstance(m, ToolMessage) and m.name == "generate_learning_plan"
+            )
+            assert json.loads(str(fresh_result.content))["ok"] is True
+        assert calls == 2
+        if change != "legacy":
+            assert result["request"]["start_date"] == start_date.isoformat()
+            assert result["request"]["goal_updated_at"] is not None

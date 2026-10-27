@@ -75,6 +75,7 @@ async def generate_learning_plan(
     """
     runtime = current_agent_runtime()
     identity = current_tool_call_identity()
+    retry_request: dict[str, Any] | None = None
     if retry_generation_id is not None:
         if runtime is None:
             return json.dumps({"ok": False, "error": "AGENT_CONTEXT_UNBOUND"})
@@ -129,12 +130,29 @@ async def generate_learning_plan(
             payload = json.dumps(previous, ensure_ascii=False)
             mark_output(payload)
             return payload
+        if not isinstance(original.get("goal_updated_at"), str) or not isinstance(
+            original.get("start_date"), str
+        ):
+            return json.dumps(
+                {
+                    "ok": False,
+                    "error": "OPERATION_SNAPSHOT_STALE",
+                    "message": "原生成请求缺少目标状态或起始日期，请明确发起新请求。",
+                },
+                ensure_ascii=False,
+            )
+        retry_request = original
         goal_id = original["goal_id"]
         daily_limit_minutes = original.get("daily_limit_minutes")
     if goal_id is None:
         return _not_found()
     if runtime is None or runtime.turn_id is None or identity is None:
-        return await _generate_learning_plan(goal_id, daily_limit_minutes)
+        return await _generate_learning_plan(
+            goal_id,
+            daily_limit_minutes,
+            retry_request["goal_updated_at"] if retry_request else None,
+            date.fromisoformat(retry_request["start_date"]) if retry_request else None,
+        )
     args: dict[str, object] = {"goal_id": goal_id}
     if retry_generation_id is not None:
         args["retry_generation_id"] = retry_generation_id
@@ -159,16 +177,20 @@ async def generate_learning_plan(
             )
             assert effect is not None
             if effect.result_json is None:
-                goal = await GoalService.get(session, goal_id)
-                effect.result_json = json.dumps(
-                    {
-                        **args,
+                if retry_request is not None:
+                    basis = {
+                        "goal_updated_at": retry_request["goal_updated_at"],
+                        "start_date": retry_request["start_date"],
+                    }
+                else:
+                    goal = await GoalService.get(session, goal_id)
+                    basis = {
                         "goal_updated_at": goal.updated_at.isoformat()
                         if goal is not None
                         else None,
                         "start_date": local_today().isoformat(),
                     }
-                )
+                effect.result_json = json.dumps({**args, **basis})
             request = json.loads(effect.result_json)
 
         async def save_model_result(session: AsyncSession, output: dict[str, object]) -> bool:
@@ -186,7 +208,12 @@ async def generate_learning_plan(
         )
         result: dict[str, object] = json.loads(payload)
         result["goal_id"] = goal_id
-        result["request"] = args
+        request_basis = {
+            **args,
+            "goal_updated_at": request.get("goal_updated_at"),
+            "start_date": request.get("start_date"),
+        }
+        result["request"] = request_basis
         async with runtime.session_factory() as session, session.begin():
             if not await runtime.turn_write_allowed(session):
                 return json.dumps({"ok": False, "error": "CHAT_TURN_CANCELLED"})
@@ -209,7 +236,7 @@ async def generate_learning_plan(
                         "ok": False,
                         "error": exc.code,
                         "goal_id": goal_id,
-                        "request": args,
+                        "request": request_basis,
                     }
             await complete_effect(session, runtime, GENERATE_PLAN_TOOL_NAME, args, result=result)
         payload = json.dumps(result, ensure_ascii=False, separators=(",", ":"))
