@@ -68,3 +68,12 @@ API 用例执行生产迁移、真实 SQLite、生产 lifespan/Worker 和领域�
 这些失败不通过扩大超时、跳过或修改无关业务消除。全量后未更改业务源码；收尾只更新工单、实施记录及交接状态。五项后端失败和图标失败有基点同形态证据，其他两项按上述实际边界保留。
 
 本票基点 Git worktree 登记已移除，但 Git 删除目录时报告 Directory not empty。残留路径为 `E:/workspace/project/my/KnowRealm-AI-baseline-workbench06-9c9c196`，含部分 node_modules、packages 等文件；后续经核对绝对目标的 PowerShell 递归清理被自动审批拒绝，返回 `blocked by policy`，未执行，也未更换方式绕过。不能宣称基点目录已清理。测试自动生成的 routeTree 仅存在该专用基点。两套基点结果和安装日志已保存，没有移除用户原有 worktree；Vite 1447 及本轮测试进程已结束，临时数据库/日志/截图不提交。
+
+
+## 兼容确认保护补修（2026-10-27）
+
+- 用户评审指出：同轮生成稿已有每日上限，旧调用省略上限时，完整载荷比较失败并回退 `submit_operation`；FULL_ACCESS 可直接采纳且丢失上限。公开 ChatTurn/API、生产 Worker 和迁移 SQLite 已复现产生 ACTIVE 正式计划，RED 证据 `.pytest-tmp-runs/20261027T091312Z-34f9cf76/backend`。
+- 修复限定在 `confirm_plan` 的兼容入口：同轮、同目标已有生成稿时，只复用原提案；工具参数归一化会把省略上限补为 None，兼容入口对此只沿用原上限。明确不同上限、内容变化或无效内容返回既有 `PLAN_DRAFT_REVISION_CONFLICT`，不会回退到新建/直接采纳。没有对应生成稿的原入口保持原授权行为，无新工具、接口或依赖。
+- 原有回归的确认参数曾关联一份生成结果没有引用的资料，且两个工具调用共用默认调用身份，未有效覆盖兼容匹配失败后的真实写入。本次改为实际相同计划内容和不同工具调用身份；验证六类输入（省略、相同、空上限、不同上限、不同内容、无效内容）与三档权限共 18 例，全部检查零正式计划、仅一提案、原上限及保存/重启。
+- 18 例定向通过：`.pytest-tmp-runs/20261027T092111Z-67389b1f/backend`。最终工作台/学习计划/计划编辑 84 项通过：`.pytest-tmp-runs/20261027T092336Z-e9cfb2b7/backend`；命令 `uv run --frozen --directory backend python -m scripts.run_tests backend tests/test_chat_workbench.py tests/test_learning_plans.py tests/test_plan_editing.py`。范围 Ruff、格式、Pyright 通过，0 类型错误；临时诊断输出已删除。
+- 本补修未重新运行全量、真实模型或原生桌面。前文全量结果对应 `3d35938`，不覆盖本次业务源码；既有全量红灯保留。本次验证只替换模型供应商边界，领域、受控入口和事务均为生产实现。

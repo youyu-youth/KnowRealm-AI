@@ -49,35 +49,53 @@ async def confirm_plan(**kwargs: Any) -> str:
             requested = PlanConfirmPayload.model_validate(kwargs)
         except ValidationError:
             requested = None
-        if requested is not None:
-            async with runtime.session_factory() as session:
-                results = await session.scalars(
-                    select(ChatTurnToolEffect.result_json).where(
-                        ChatTurnToolEffect.turn_id == runtime.turn_id,
-                        ChatTurnToolEffect.tool_name == "generate_learning_plan",
-                        ChatTurnToolEffect.status == "SUCCEEDED",
-                    )
+        async with runtime.session_factory() as session:
+            results = await session.scalars(
+                select(ChatTurnToolEffect.result_json).where(
+                    ChatTurnToolEffect.turn_id == runtime.turn_id,
+                    ChatTurnToolEffect.tool_name == "generate_learning_plan",
+                    ChatTurnToolEffect.status == "SUCCEEDED",
                 )
-                for raw in results:
-                    generated = json.loads(raw or "{}")
-                    if generated.get("proposal_id") and generated.get(
-                        "plan"
-                    ) == requested.model_dump(mode="json"):
-                        proposal = await session.get(AgentProposal, generated["proposal_id"])
-                        assert proposal is not None
-                        return json.dumps(
+            )
+            has_generated_draft = False
+            for raw in results:
+                generated = json.loads(raw or "{}")
+                plan: dict[str, Any] | None = generated.get("plan")
+                if (
+                    not generated.get("proposal_id")
+                    or not isinstance(plan, dict)
+                    or plan.get("goal_id") != kwargs.get("goal_id")
+                ):
+                    continue
+                has_generated_draft = True
+                if requested is None:
+                    continue
+                payload = requested.model_dump(mode="json")
+                # 工具参数归一化会将省略的上限补为 None；兼容调用只允许沿用原约束。
+                if requested.daily_limit_minutes is None:
+                    payload["daily_limit_minutes"] = plan.get("daily_limit_minutes")
+                if plan != payload:
+                    continue
+                proposal = await session.get(AgentProposal, generated["proposal_id"])
+                assert proposal is not None
+                return json.dumps(
+                    {
+                        "ok": True,
+                        "proposals": [
                             {
-                                "ok": True,
-                                "proposals": [
-                                    {
-                                        "proposal_id": proposal.id,
-                                        "action": CONFIRM_PLAN_ACTION,
-                                        "status": proposal.status,
-                                    }
-                                ],
-                            },
-                            ensure_ascii=False,
-                        )
+                                "proposal_id": proposal.id,
+                                "action": CONFIRM_PLAN_ACTION,
+                                "status": proposal.status,
+                            }
+                        ],
+                    },
+                    ensure_ascii=False,
+                )
+            if has_generated_draft:
+                return json.dumps(
+                    {"ok": False, "error": "PLAN_DRAFT_REVISION_CONFLICT", "proposals": []},
+                    ensure_ascii=False,
+                )
     payload = await submit_operation(
         runtime,
         CONFIRM_PLAN_ACTION,

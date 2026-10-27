@@ -212,8 +212,12 @@ async def test_catalog_scope_and_unavailable_mount(tmp_path: Path, scope: str) -
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("auth_mode", ["REQUEST_APPROVAL", "AUTO_APPROVE", "FULL_ACCESS"])
+@pytest.mark.parametrize(
+    "confirmation_change",
+    ["omit-limit", "same-limit", "null-limit", "change-limit", "change-content", "invalid-content"],
+)
 async def test_direct_generation_visible_before_completion_and_after_restart(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, auth_mode: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, auth_mode: str, confirmation_change: str
 ) -> None:
     started = asyncio.Event()
     release = asyncio.Event()
@@ -224,15 +228,30 @@ async def test_direct_generation_visible_before_completion_and_after_restart(
         return StructuredModelResult(output=sample_draft().model_dump(mode="json"), token_usage={})
 
     monkeypatch.setattr(OpenAiCompatiblePlanDraftModel, "generate", model_output)
+    confirmation = packed_payload(record_ids=(None, None, None))
+    if confirmation_change == "same-limit":
+        confirmation["daily_limit_minutes"] = 60
+    elif confirmation_change == "null-limit":
+        confirmation["daily_limit_minutes"] = None
+    if confirmation_change == "change-limit":
+        confirmation["daily_limit_minutes"] = 90
+    elif confirmation_change == "change-content":
+        confirmation["phases"][0]["items"][0]["content"] = "模型改写的任务"
+    elif confirmation_change == "invalid-content":
+        confirmation["phases"] = []
     async with recovery_app(
         tmp_path,
         monkeypatch,
         replies=[
-            ToolCallReply("generate_learning_plan", {"goal_id": GOAL_ID}),
-            ToolCallReply("confirm_plan", packed_payload()),
+            ToolCallReply(
+                "generate_learning_plan",
+                {"goal_id": GOAL_ID, "daily_limit_minutes": 60},
+                call_id="generate-plan",
+            ),
+            ToolCallReply("confirm_plan", confirmation, call_id="confirm-plan"),
             ["草案已生成"],
         ],
-    ) as (app, client, _captured):
+    ) as (app, client, captured):
         await seed_course(app.state.session_factory)
         await seed_goal(app.state.session_factory)
         await seed_record(app.state.session_factory)
@@ -263,6 +282,21 @@ async def test_direct_generation_visible_before_completion_and_after_restart(
         assert saved["preview"]["phases"][0]["items"][0]["content"] == "任务 1"
         assert saved["message_id"] is not None
         assert saved["proposal_id"] is not None
+        assert (
+            await client.get(f"/api/courses/{COURSE_ID}/plans", params={"goal_id": GOAL_ID})
+        ).json() == []
+        confirmation_result = next(
+            message
+            for message in reversed(captured[-1])
+            if isinstance(message, ToolMessage) and message.name == "confirm_plan"
+        )
+        result = json.loads(str(confirmation_result.content))
+        if confirmation_change in ("omit-limit", "same-limit", "null-limit"):
+            assert result["ok"] is True, result
+            assert result["proposals"][0]["proposal_id"] == saved["proposal_id"]
+        else:
+            assert result["ok"] is False
+            assert result["error"] == "PLAN_DRAFT_REVISION_CONFLICT"
         assert len([item for item in final["items"] if item["kind"] == "proposal"]) == 1
         repeated = await submit(
             client, session_id, "生成这个目标的学习计划", request_id="workbench-request-1"
@@ -272,6 +306,11 @@ async def test_direct_generation_visible_before_completion_and_after_restart(
         draft_response = await client.get(draft_url)
         assert draft_response.status_code == 200
         draft = draft_response.json()
+        assert draft["payload"]["daily_limit_minutes"] == 60
+        assert draft["proposal_status"] == "PENDING"
+        assert (
+            await client.get(f"/api/courses/{COURSE_ID}/plans", params={"goal_id": GOAL_ID})
+        ).json() == []
         assert draft["id"] == saved["draft_id"]
         assert draft["revision"] == saved["draft_revision"] == 1
         draft["payload"]["phases"][0]["items"][0]["content"] = "人工修改"
