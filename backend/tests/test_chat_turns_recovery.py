@@ -875,8 +875,9 @@ async def test_t09_multi_effect_third_committed_only_completes_rest(
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("stored_graph_version", [None, "chat-graph-v20"])
 async def test_t10_graph_done_assistant_missing_backfills_without_model(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stored_graph_version: str | None
 ) -> None:
     def _keep_checkpoint(mp: pytest.MonkeyPatch) -> None:
         async def _noop_delete_thread(self: Any, _thread_id: str) -> None:
@@ -909,6 +910,12 @@ async def test_t10_graph_done_assistant_missing_backfills_without_model(
                 (turn_id,),
             )
             await connection.execute("DELETE FROM chat_turn_events WHERE turn_id = ?", (turn_id,))
+            if stored_graph_version is not None:
+                await connection.execute(
+                    "UPDATE chat_turns SET execution_json = "
+                    "json_set(execution_json, '$.graph_version', ?) WHERE id = ?",
+                    (stored_graph_version, turn_id),
+                )
             await connection.execute(
                 "INSERT INTO processing_jobs (id, job_type, status, progress, attempts,"
                 " max_attempts, input_json, created_at, updated_at)"
