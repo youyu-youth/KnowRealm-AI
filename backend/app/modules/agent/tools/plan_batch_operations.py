@@ -11,7 +11,7 @@ Run 并给批次回执。
 """
 
 import json
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from langchain_core.tools import tool
 from pydantic import BaseModel, ConfigDict, Field
@@ -110,6 +110,9 @@ class BatchPlanToolArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     items: list[BatchPlanItemArgs] = Field(description="本批要整理的对象集合（逐项给出动作与参数）")
+    intent: Literal["NEW", "EXTEND"] | None = Field(
+        default=None, description="NEW 明确新建独立任务；EXTEND 继续原任务；省略保留既有行为"
+    )
 
 
 @tool(args_schema=BatchPlanToolArgs)
@@ -129,6 +132,9 @@ async def plan_batch_operations(**kwargs: Any) -> str:
     参数值写成 {"step": 步骤序号, "field": "输出字段"}（如建课步骤输出 course_id、
     建目标步骤输出 goal_id）。
 
+    用户明确要求独立新任务或另一批时传 intent=NEW，绝不合并到正在执行的任务；
+    继续原任务传 intent=EXTEND，不要把延展请求当作新建。
+
     调用后是否需要用户确认由系统按当前授权档位决定：需要时生成一张计划卡（整卡
     一次确认即授权本批次，逐项列出目标与参数），否则直接开始执行并给批次回执。
     计划执行中会有逐项结果；某一步失败不影响其余独立步骤；导入网页 / 本地文档
@@ -140,7 +146,10 @@ async def plan_batch_operations(**kwargs: Any) -> str:
     runtime = current_agent_runtime()
     if runtime is None:
         return json.dumps({"ok": False, "error": "AGENT_CONTEXT_UNBOUND"}, ensure_ascii=False)
-    payload = await submit_batch_plan(runtime, {"items": _plan_items(kwargs)})
+    args: dict[str, Any] = {"items": _plan_items(kwargs)}
+    if kwargs.get("intent") is not None:
+        args["intent"] = kwargs["intent"]
+    payload = await submit_batch_plan(runtime, args)
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
 
 
@@ -153,12 +162,14 @@ def _plan_items(kwargs: dict[str, Any]) -> list[dict[str, Any]]:
         return items
     for entry in cast("list[object]", raw_items):
         if isinstance(entry, BatchPlanItemArgs):
-            raw: dict[str, Any] = entry.model_dump()
+            raw: dict[str, Any] = entry.model_dump(exclude_unset=True)
         elif isinstance(entry, dict):
             raw = cast("dict[str, Any]", entry)
         else:
             continue
         items.append(
-            {key: value for key, value in raw.items() if value is not None and value != []}
+            raw
+            if kwargs.get("intent") == "NEW"
+            else {key: value for key, value in raw.items() if value is not None and value != []}
         )
     return items

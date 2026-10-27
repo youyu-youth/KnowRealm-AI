@@ -49,6 +49,7 @@ from app.modules.agent.tools.update_course import update_course
 from app.modules.agent.tools.update_library_item import update_library_item
 from app.modules.library.proposals import ProposalService
 from app.shared.errors import CodedHTTPException
+from tests.batch_plan_helpers import confirm_saved_batch
 
 NOW = "2026-09-28T08:00:00.000000Z"
 COURSE_ID = "c0000000-0000-4000-8000-000000000001"
@@ -552,7 +553,7 @@ async def run_batch_and_complete(
         reset_agent_runtime_context(token)
     proposal_id = planned["plan_proposal"]["proposal_id"]
     async with session_factory() as session:
-        applied = await ProposalService.confirm(session, proposal_id)
+        applied = await confirm_saved_batch(session, proposal_id)
     assert applied.result is not None
     run_id = cast(str, applied.result["run_id"])
     if advance:
@@ -714,9 +715,7 @@ async def test_run_undo_requires_finished_run(tmp_path: Path) -> None:
         finally:
             reset_agent_runtime_context(token)
         async with session_factory() as session:
-            applied = await ProposalService.confirm(
-                session, planned["plan_proposal"]["proposal_id"]
-            )
+            applied = await confirm_saved_batch(session, planned["plan_proposal"]["proposal_id"])
         assert applied.result is not None
         run_id = cast(str, applied.result["run_id"])
         # 推进前（仍 RUNNING）撤销 → 拒绝

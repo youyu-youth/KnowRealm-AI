@@ -842,6 +842,479 @@
         "title": "BackfillStatusOut",
         "type": "object"
       },
+      "BatchDraftOut": {
+        "properties": {
+          "approved_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved Revision"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/BatchPlanPayload"
+          },
+          "proposal_id": {
+            "title": "Proposal Id",
+            "type": "string"
+          },
+          "proposal_status": {
+            "$ref": "#/components/schemas/ProposalStatus"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "saved_at": {
+            "format": "date-time",
+            "title": "Saved At",
+            "type": "string"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/BatchPlanSnapshot"
+          }
+        },
+        "required": [
+          "id",
+          "proposal_id",
+          "revision",
+          "approved_revision",
+          "proposal_status",
+          "error_code",
+          "payload",
+          "snapshot",
+          "saved_at"
+        ],
+        "title": "BatchDraftOut",
+        "type": "object"
+      },
+      "BatchDraftSave": {
+        "additionalProperties": false,
+        "properties": {
+          "base_revision": {
+            "minimum": 1.0,
+            "title": "Base Revision",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BatchPlanItemPayload"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "base_revision",
+          "items"
+        ],
+        "title": "BatchDraftSave",
+        "type": "object"
+      },
+      "BatchPlanAction": {
+        "description": "计划项动作（值 = 操作注册表动作名，spec 决策 14：L2 批量归类 / 归档\n编排既有 L1 动作，不另立动作类型）。\n\n白名单枚举声明可进计划的动作；新批量能力 = 扩展本枚举 ＋ 在\nplans.BATCH_PLAN_ACTIONS 建立到注册表动作的映射 ＋ 逐项参数列补字段。\n工单 06 起纳入创建类动作（建课 / 资料导入——导入步骤提交后台解析 job 后\nRun 转等待，供结果绑定与长任务场景消费）；工单 07 起纳入多资料建课\n编排动作面（四类来源导入 + 建目标 + 共享引用 + 计划草案产出）。",
+        "enum": [
+          "update_library_item",
+          "archive_library_item",
+          "create_course",
+          "ingest_library_item",
+          "ingest_local_document",
+          "add_text_record_to_course",
+          "add_shared_ref",
+          "create_goal",
+          "generate_plan_draft"
+        ],
+        "title": "BatchPlanAction",
+        "type": "string"
+      },
+      "BatchPlanItemPayload": {
+        "additionalProperties": false,
+        "description": "计划项（对象集合的逐项条目，spec 决策 13）。\n\n逐项参数以扁平列声明（各动作消费字段的并集）：可复用的无缝形状是\n「各动作参数 schema 字段的并集」，真实执法在提交/确认时按动作判别\nschema 校验（registry），本层只做计划结构校验。\n创建类动作（create_course / ingest_* / add_text_record / create_goal /\nadd_shared_ref / generate_plan_draft）无既有目标，item_id 为空；\ncourse_id 与 goal_id 允许 StepOutputRef 引用（执行时注入实际值——\n建课 / 建目标步骤的输出绑定注入后续步骤，工单 06/07）。",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/BatchPlanAction"
+          },
+          "content": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "粘贴文本正文（add_text_record_to_course）",
+            "title": "Content"
+          },
+          "course_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/StepOutputRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "归类目标课程 id，或指向建课步骤输出的引用",
+            "title": "Course Id"
+          },
+          "daily_limit_minutes": {
+            "anyOf": [
+              {
+                "maximum": 1440.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "明确每日上限分钟数（generate_plan_draft 可选）",
+            "title": "Daily Limit Minutes"
+          },
+          "daily_minutes": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1440.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "计划每日投入分钟数（create_goal 可选）",
+            "title": "Daily Minutes"
+          },
+          "depends_on": {
+            "description": "依赖项在本计划内的索引（0 起、必须小于自身索引）；依赖项未成功则本项跳过",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Depends On",
+            "type": "array"
+          },
+          "depth": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "学习深度（CAREER / INTEREST 场景必填，如 BEGINNER / INTERMEDIATE / ADVANCED）",
+            "title": "Depth"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "新建课程说明（create_course 可选）",
+            "title": "Description"
+          },
+          "education_stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "学业教育阶段（SCHOOL 场景必填：如 HIGH_SCHOOL / UNDERGRADUATE / GRADUATE）",
+            "title": "Education Stage"
+          },
+          "goal_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/StepOutputRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "学习目标 id（generate_plan_draft），或指向建目标步骤输出的引用",
+            "title": "Goal Id"
+          },
+          "goal_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "目标类型（create_goal 必填：SKILL / EXAM / PROJECT / READING / CUSTOM）",
+            "title": "Goal Type"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "目标资料条目 id（update / archive 必填；创建类动作为空）",
+            "title": "Item Id"
+          },
+          "learning_context": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "新建课程学习场景（create_course 必填：SCHOOL / CAREER / INTEREST）",
+            "title": "Learning Context"
+          },
+          "library_item_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "被引用的资料条目 id（add_shared_ref；库内资料挂课的引用路径）",
+            "title": "Library Item Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "新建课程名称（create_course）",
+            "title": "Name"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "本地文档绝对路径（ingest_local_document）",
+            "title": "Path"
+          },
+          "target_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "目标期限 YYYY-MM-DD（create_goal 可选）",
+            "title": "Target Date"
+          },
+          "target_score": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "目标分数（create_goal 可选）",
+            "title": "Target Score"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "条目新标题（归类动作不使用）",
+            "title": "Title"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "导入网页地址（ingest_library_item）",
+            "title": "Url"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "BatchPlanItemPayload",
+        "type": "object"
+      },
+      "BatchPlanItemSnapshot": {
+        "additionalProperties": false,
+        "description": "逐项执行前快照（spec 决策 12 的一份三用：确认卡预览 / 执行前重验 /\nUndo 补偿数据）：提交时同事务读取的目标当前态。创建类步骤（item_id 空）\n与含输出引用的项无快照（state 恒空，工单 06）。",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/BatchPlanAction"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "目标资料条目 id（创建类步骤为空）",
+            "title": "Item Id"
+          },
+          "state": {
+            "additionalProperties": true,
+            "description": "该动作 capture_state 的类型化快照投影",
+            "title": "State",
+            "type": "object"
+          }
+        },
+        "required": [
+          "action",
+          "state"
+        ],
+        "title": "BatchPlanItemSnapshot",
+        "type": "object"
+      },
+      "BatchPlanPayload": {
+        "additionalProperties": false,
+        "description": "OP_BATCH 提案判别载荷（spec 决策 13）：对象集合＋逐项参数＋计划版本。\n\nplan_version / auth_mode / instruction_text 由提交路径注入（模型只能提供\nitems）：版本在提交时按活跃 run 计算（重规划递增），档位与触发指令原文是\nRun 固化的授权依据素材（确认时随 run 落库）。",
+        "properties": {
+          "auth_mode": {
+            "$ref": "#/components/schemas/AuthMode",
+            "default": "REQUEST_APPROVAL",
+            "description": "提交时生效档位"
+          },
+          "instruction_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "触发指令原文（提交路径注入，Run 固化）",
+            "title": "Instruction Text"
+          },
+          "intent": {
+            "anyOf": [
+              {
+                "const": "NEW",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "NEW 为独立新建；空值保留旧协议",
+            "title": "Intent"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BatchPlanItemPayload"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "plan_version": {
+            "default": 1,
+            "description": "计划版本（提交路径注入）",
+            "minimum": 1.0,
+            "title": "Plan Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "BatchPlanPayload",
+        "type": "object"
+      },
+      "BatchPlanSnapshot": {
+        "additionalProperties": false,
+        "description": "OP_BATCH 提案快照：逐项快照按计划顺序对齐（索引一一对应）。",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BatchPlanItemSnapshot"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "plan_version": {
+            "default": 1,
+            "title": "Plan Version",
+            "type": "integer"
+          }
+        },
+        "title": "BatchPlanSnapshot",
+        "type": "object"
+      },
       "Body_append_recording_chunk_api_recording_sessions__recording_session_id__chunks_post": {
         "properties": {
           "duration_ms": {
@@ -12479,6 +12952,30 @@
         ],
         "title": "SourceAnchorType",
         "type": "string"
+      },
+      "StepOutputRef": {
+        "additionalProperties": false,
+        "description": "前一步骤输出的字段路径引用（工单 06 结果绑定注入）。\n\n参数值不写死，而是指向计划内更早步骤的结果字段（如建课步骤的\n``course_id``）；执行时由推进 worker 解析为实际值并回填操作载荷。\n引用即依赖：归一化后自动并入 depends_on（源步骤未成功本步骤跳过），\n依赖本身仍只表达先后与成功。",
+        "properties": {
+          "field": {
+            "description": "来源步骤结果的字段路径（点路径，如 course_id）",
+            "minLength": 1,
+            "title": "Field",
+            "type": "string"
+          },
+          "step": {
+            "description": "来源步骤在本计划内的索引（必须更早）",
+            "minimum": 0.0,
+            "title": "Step",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "step",
+          "field"
+        ],
+        "title": "StepOutputRef",
+        "type": "object"
       },
       "StudySourceOut": {
         "properties": {
@@ -26166,6 +26663,132 @@
         "summary": "Get Proposal",
         "tags": [
           "proposals"
+        ]
+      }
+    },
+    "/api/proposals/{proposal_id}/batch-draft": {
+      "get": {
+        "operationId": "get_batch_draft_api_proposals__proposal_id__batch_draft_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchDraftOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Batch Draft",
+        "tags": [
+          "batch-drafts"
+        ]
+      },
+      "put": {
+        "operationId": "save_batch_draft_api_proposals__proposal_id__batch_draft_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchDraftSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchDraftOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Batch Draft",
+        "tags": [
+          "batch-drafts"
         ]
       }
     },

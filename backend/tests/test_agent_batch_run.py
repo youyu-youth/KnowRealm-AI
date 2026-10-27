@@ -48,6 +48,7 @@ from app.modules.library.proposals import ProposalService
 from app.modules.library.schemas import ProposalType
 from app.shared.errors import CodedHTTPException
 from app.shared.events import RecordInvalidationNotifier
+from tests.batch_plan_helpers import confirm_saved_batch
 
 NOW = "2026-09-26T08:00:00.000000Z"
 LATER = "2026-09-26T09:00:00.000000Z"
@@ -181,7 +182,7 @@ def archive_entry(index: int, **overrides: Any) -> dict[str, Any]:
 
 async def confirm(session_factory: async_sessionmaker[AsyncSession], proposal_id: str) -> str:
     async with session_factory() as session:
-        result = await ProposalService.confirm(session, proposal_id)
+        result = await confirm_saved_batch(session, proposal_id)
     applied: dict[str, Any] = result.result or {}
     return cast(str, applied["run_id"])
 
@@ -1124,23 +1125,23 @@ async def test_waiting_run_append_requires_confirmation(tmp_path: Path) -> None:
 
 
 @pytest.mark.anyio
-async def test_second_plan_card_confirmed_extends_first_run(tmp_path: Path) -> None:
-    """两张计划卡先后确认：延展同一 Run、已覆盖项不重复建操作（以免重复执行）。"""
+async def test_independent_new_cards_never_merge_on_confirmation(tmp_path: Path) -> None:
+    """两张新建卡各自批准，只建立各自所见集合，不并入后来出现的任务。"""
     async with bare_db(tmp_path) as session_factory:
         await seed_course(session_factory)
         await seed_items(session_factory, 3)
         first = await invoke_plan(session_factory, [archive_entry(1), archive_entry(2)])
         second = await invoke_plan(session_factory, [archive_entry(2), archive_entry(3)])
         run_id = await confirm(session_factory, await plan_proposal_id(first))
-        same_run = await confirm(session_factory, await plan_proposal_id(second))
-        assert same_run == run_id
+        second_run = await confirm(session_factory, await plan_proposal_id(second))
+        assert second_run != run_id
         detail = await run_detail(session_factory, run_id)
-        # 条目一、条目二、条目三各一条操作（条目二不重复建）。
-        assert len(cast(list[dict[str, Any]], detail["operations"])) == 3
-        assert await count_rows(session_factory, "SELECT count(*) FROM agent_runs") == 1
+        assert len(cast(list[dict[str, Any]], detail["operations"])) == 2
+        second_detail = await run_detail(session_factory, second_run)
+        assert len(cast(list[dict[str, Any]], second_detail["operations"])) == 2
+        assert await count_rows(session_factory, "SELECT count(*) FROM agent_runs") == 2
         assert await advance(session_factory, run_id) == "COMPLETED"
         assert await statuses(session_factory, run_id) == [
-            "SUCCEEDED",
             "SUCCEEDED",
             "SUCCEEDED",
         ]

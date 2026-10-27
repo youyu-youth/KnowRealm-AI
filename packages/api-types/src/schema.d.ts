@@ -1886,6 +1886,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/proposals/{proposal_id}/batch-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Batch Draft */
+        get: operations["get_batch_draft_api_proposals__proposal_id__batch_draft_get"];
+        /** Save Batch Draft */
+        put: operations["save_batch_draft_api_proposals__proposal_id__batch_draft_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/proposals/{proposal_id}/confirm": {
         parameters: {
             query?: never;
@@ -3456,6 +3474,224 @@ export interface components {
             progress: number;
             /** Status */
             status: string;
+        };
+        /** BatchDraftOut */
+        BatchDraftOut: {
+            /** Approved Revision */
+            approved_revision: number | null;
+            /** Error Code */
+            error_code: string | null;
+            /** Id */
+            id: string;
+            payload: components["schemas"]["BatchPlanPayload"];
+            /** Proposal Id */
+            proposal_id: string;
+            proposal_status: components["schemas"]["ProposalStatus"];
+            /** Revision */
+            revision: number;
+            /**
+             * Saved At
+             * Format: date-time
+             */
+            saved_at: string;
+            snapshot: components["schemas"]["BatchPlanSnapshot"];
+        };
+        /** BatchDraftSave */
+        BatchDraftSave: {
+            /** Base Revision */
+            base_revision: number;
+            /** Items */
+            items: components["schemas"]["BatchPlanItemPayload"][];
+        };
+        /**
+         * BatchPlanAction
+         * @description 计划项动作（值 = 操作注册表动作名，spec 决策 14：L2 批量归类 / 归档
+         *     编排既有 L1 动作，不另立动作类型）。
+         *
+         *     白名单枚举声明可进计划的动作；新批量能力 = 扩展本枚举 ＋ 在
+         *     plans.BATCH_PLAN_ACTIONS 建立到注册表动作的映射 ＋ 逐项参数列补字段。
+         *     工单 06 起纳入创建类动作（建课 / 资料导入——导入步骤提交后台解析 job 后
+         *     Run 转等待，供结果绑定与长任务场景消费）；工单 07 起纳入多资料建课
+         *     编排动作面（四类来源导入 + 建目标 + 共享引用 + 计划草案产出）。
+         * @enum {string}
+         */
+        BatchPlanAction: "update_library_item" | "archive_library_item" | "create_course" | "ingest_library_item" | "ingest_local_document" | "add_text_record_to_course" | "add_shared_ref" | "create_goal" | "generate_plan_draft";
+        /**
+         * BatchPlanItemPayload
+         * @description 计划项（对象集合的逐项条目，spec 决策 13）。
+         *
+         *     逐项参数以扁平列声明（各动作消费字段的并集）：可复用的无缝形状是
+         *     「各动作参数 schema 字段的并集」，真实执法在提交/确认时按动作判别
+         *     schema 校验（registry），本层只做计划结构校验。
+         *     创建类动作（create_course / ingest_* / add_text_record / create_goal /
+         *     add_shared_ref / generate_plan_draft）无既有目标，item_id 为空；
+         *     course_id 与 goal_id 允许 StepOutputRef 引用（执行时注入实际值——
+         *     建课 / 建目标步骤的输出绑定注入后续步骤，工单 06/07）。
+         */
+        BatchPlanItemPayload: {
+            action: components["schemas"]["BatchPlanAction"];
+            /**
+             * Content
+             * @description 粘贴文本正文（add_text_record_to_course）
+             */
+            content?: string | null;
+            /**
+             * Course Id
+             * @description 归类目标课程 id，或指向建课步骤输出的引用
+             */
+            course_id?: string | components["schemas"]["StepOutputRef"] | null;
+            /**
+             * Daily Limit Minutes
+             * @description 明确每日上限分钟数（generate_plan_draft 可选）
+             */
+            daily_limit_minutes?: number | null;
+            /**
+             * Daily Minutes
+             * @description 计划每日投入分钟数（create_goal 可选）
+             */
+            daily_minutes?: number | null;
+            /**
+             * Depends On
+             * @description 依赖项在本计划内的索引（0 起、必须小于自身索引）；依赖项未成功则本项跳过
+             */
+            depends_on?: number[];
+            /**
+             * Depth
+             * @description 学习深度（CAREER / INTEREST 场景必填，如 BEGINNER / INTERMEDIATE / ADVANCED）
+             */
+            depth?: string | null;
+            /**
+             * Description
+             * @description 新建课程说明（create_course 可选）
+             */
+            description?: string | null;
+            /**
+             * Education Stage
+             * @description 学业教育阶段（SCHOOL 场景必填：如 HIGH_SCHOOL / UNDERGRADUATE / GRADUATE）
+             */
+            education_stage?: string | null;
+            /**
+             * Goal Id
+             * @description 学习目标 id（generate_plan_draft），或指向建目标步骤输出的引用
+             */
+            goal_id?: string | components["schemas"]["StepOutputRef"] | null;
+            /**
+             * Goal Type
+             * @description 目标类型（create_goal 必填：SKILL / EXAM / PROJECT / READING / CUSTOM）
+             */
+            goal_type?: string | null;
+            /**
+             * Item Id
+             * @description 目标资料条目 id（update / archive 必填；创建类动作为空）
+             */
+            item_id?: string | null;
+            /**
+             * Learning Context
+             * @description 新建课程学习场景（create_course 必填：SCHOOL / CAREER / INTEREST）
+             */
+            learning_context?: string | null;
+            /**
+             * Library Item Id
+             * @description 被引用的资料条目 id（add_shared_ref；库内资料挂课的引用路径）
+             */
+            library_item_id?: string | null;
+            /**
+             * Name
+             * @description 新建课程名称（create_course）
+             */
+            name?: string | null;
+            /**
+             * Path
+             * @description 本地文档绝对路径（ingest_local_document）
+             */
+            path?: string | null;
+            /**
+             * Target Date
+             * @description 目标期限 YYYY-MM-DD（create_goal 可选）
+             */
+            target_date?: string | null;
+            /**
+             * Target Score
+             * @description 目标分数（create_goal 可选）
+             */
+            target_score?: number | null;
+            /**
+             * Title
+             * @description 条目新标题（归类动作不使用）
+             */
+            title?: string | null;
+            /**
+             * Url
+             * @description 导入网页地址（ingest_library_item）
+             */
+            url?: string | null;
+        };
+        /**
+         * BatchPlanItemSnapshot
+         * @description 逐项执行前快照（spec 决策 12 的一份三用：确认卡预览 / 执行前重验 /
+         *     Undo 补偿数据）：提交时同事务读取的目标当前态。创建类步骤（item_id 空）
+         *     与含输出引用的项无快照（state 恒空，工单 06）。
+         */
+        BatchPlanItemSnapshot: {
+            action: components["schemas"]["BatchPlanAction"];
+            /**
+             * Item Id
+             * @description 目标资料条目 id（创建类步骤为空）
+             */
+            item_id?: string | null;
+            /**
+             * State
+             * @description 该动作 capture_state 的类型化快照投影
+             */
+            state: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * BatchPlanPayload
+         * @description OP_BATCH 提案判别载荷（spec 决策 13）：对象集合＋逐项参数＋计划版本。
+         *
+         *     plan_version / auth_mode / instruction_text 由提交路径注入（模型只能提供
+         *     items）：版本在提交时按活跃 run 计算（重规划递增），档位与触发指令原文是
+         *     Run 固化的授权依据素材（确认时随 run 落库）。
+         */
+        BatchPlanPayload: {
+            /**
+             * @description 提交时生效档位
+             * @default REQUEST_APPROVAL
+             */
+            auth_mode: components["schemas"]["AuthMode"];
+            /**
+             * Instruction Text
+             * @description 触发指令原文（提交路径注入，Run 固化）
+             */
+            instruction_text?: string | null;
+            /**
+             * Intent
+             * @description NEW 为独立新建；空值保留旧协议
+             */
+            intent?: "NEW" | null;
+            /** Items */
+            items: components["schemas"]["BatchPlanItemPayload"][];
+            /**
+             * Plan Version
+             * @description 计划版本（提交路径注入）
+             * @default 1
+             */
+            plan_version: number;
+        };
+        /**
+         * BatchPlanSnapshot
+         * @description OP_BATCH 提案快照：逐项快照按计划顺序对齐（索引一一对应）。
+         */
+        BatchPlanSnapshot: {
+            /** Items */
+            items?: components["schemas"]["BatchPlanItemSnapshot"][];
+            /**
+             * Plan Version
+             * @default 1
+             */
+            plan_version: number;
         };
         /** Body_append_recording_chunk_api_recording_sessions__recording_session_id__chunks_post */
         Body_append_recording_chunk_api_recording_sessions__recording_session_id__chunks_post: {
@@ -7839,6 +8075,27 @@ export interface components {
          * @enum {string}
          */
         SourceAnchorType: "AUDIO_SEGMENT" | "DOCUMENT_SEGMENT" | "USER_NOTE" | "CHAT_MESSAGE";
+        /**
+         * StepOutputRef
+         * @description 前一步骤输出的字段路径引用（工单 06 结果绑定注入）。
+         *
+         *     参数值不写死，而是指向计划内更早步骤的结果字段（如建课步骤的
+         *     ``course_id``）；执行时由推进 worker 解析为实际值并回填操作载荷。
+         *     引用即依赖：归一化后自动并入 depends_on（源步骤未成功本步骤跳过），
+         *     依赖本身仍只表达先后与成功。
+         */
+        StepOutputRef: {
+            /**
+             * Field
+             * @description 来源步骤结果的字段路径（点路径，如 course_id）
+             */
+            field: string;
+            /**
+             * Step
+             * @description 来源步骤在本计划内的索引（必须更早）
+             */
+            step: number;
+        };
         /** StudySourceOut */
         StudySourceOut: {
             /** Read Only */
@@ -16330,6 +16587,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_batch_draft_api_proposals__proposal_id__batch_draft_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchDraftOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_batch_draft_api_proposals__proposal_id__batch_draft_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchDraftSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchDraftOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

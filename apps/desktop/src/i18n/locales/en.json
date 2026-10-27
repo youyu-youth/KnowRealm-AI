@@ -2885,6 +2885,33 @@
       "libraryItemDeletedHint": "The source material was deleted or archived; this chat is read-only."
     },
     "libraryItemDeleted": "Source material deleted or archived",
+    "batchDraft": {
+      "refreshPreview": "Refresh preview",
+      "step": "Step {{index}}: {{action}}",
+      "output": "Use {{field}} from step {{index}}",
+      "searchTargets": "Search target materials",
+      "chooseCourse": "Choose knowledge space",
+      "fields": {
+        "item_id": "Target material",
+        "title": "Title",
+        "course_id": "Knowledge space",
+        "name": "Name",
+        "learning_context": "Learning context",
+        "education_stage": "Education stage",
+        "depth": "Learning depth",
+        "description": "Description",
+        "url": "Web address",
+        "path": "Local document",
+        "content": "Text content",
+        "library_item_id": "Referenced material",
+        "goal_type": "Goal type",
+        "target_date": "Deadline",
+        "daily_minutes": "Daily minutes",
+        "target_score": "Target score",
+        "goal_id": "Learning goal",
+        "daily_limit_minutes": "Daily limit (minutes)"
+      }
+    },
     "batchPlan": {
       "panelTitle": "Batch organize plan",
       "itemCount": "{{count}} item(s)",
@@ -4136,6 +4163,7 @@
     "PLAN_SCHEDULE_INFEASIBLE": "The schedule conflicts with the daily limit or goal deadline. Adjust dates, duration, kept items or constraints.",
     "PLAN_SCHEDULE_INVALID": "Draft schedule does not match the goal constraints; fix it per the expected dates and resubmit",
     "PLAN_DRAFT_INVALID": "Plan fields, dates or links are invalid. Correct them and resubmit.",
+    "BATCH_DRAFT_REVISION_CONFLICT": "The batch plan revision has changed. Reload the preview before approving.",
     "PLAN_DRAFT_REVISION_CONFLICT": "The draft revision has changed. Review the saved version and try again",
     "PLAN_NOT_FOUND": "Learning plan not found or its course has been deleted",
     "PLAN_ITEM_NOT_FOUND": "Plan item not found or its course has been deleted",

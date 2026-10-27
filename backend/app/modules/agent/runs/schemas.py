@@ -273,6 +273,9 @@ class BatchPlanPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     items: list[BatchPlanItemPayload] = Field(min_length=1, max_length=MAX_BATCH_PLAN_ITEMS)
+    intent: Literal["NEW"] | None = Field(
+        default=None, description="NEW 为独立新建；空值保留旧协议"
+    )
     plan_version: int = Field(default=1, ge=1, description="计划版本（提交路径注入）")
     auth_mode: AuthMode = Field(default=AuthMode.REQUEST_APPROVAL, description="提交时生效档位")
     instruction_text: str | None = Field(
@@ -283,6 +286,10 @@ class BatchPlanPayload(BaseModel):
     def _validate_plan_structure(self) -> "BatchPlanPayload":
         seen: set[tuple[str, str]] = set()
         for index, item in enumerate(self.items):
+            if self.intent == "NEW" and any(
+                getattr(item, name) is None for name in item.model_fields_set
+            ):
+                raise ValueError("新建计划不接受显式 null，请省略不修改的字段")
             # 引用即依赖（工单 06 结果绑定）：引用的来源步骤自动并入 depends_on，
             # 推进依赖判定与终态口径零改动地覆盖「值未就绪」的情形。
             referenced = _referenced_steps(item)

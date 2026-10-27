@@ -28,6 +28,7 @@ from app.modules.agent.context_budget.routes import router as chat_context_route
 from app.modules.agent.operations.plan_draft import plan_draft_spec
 from app.modules.agent.response_process import recover_processes
 from app.modules.agent.runs import routes as agent_runs_routes
+from app.modules.agent.runs.draft_routes import router as batch_drafts_router
 from app.modules.agent.runs.worker import agent_run_spec
 from app.modules.agent.turns.routes import router as chat_turns_router
 from app.modules.agent.turns.runtime import (
@@ -550,6 +551,7 @@ def create_app(
     app.include_router(chat_context_router)
     app.include_router(agent_auth_mode_router)
     app.include_router(agent_runs_routes.router)
+    app.include_router(batch_drafts_router)
     app.include_router(profile.router)
 
     # 统一 HTTP 错误序列化：{detail, code, params?}（CodedHTTPException 携带码；

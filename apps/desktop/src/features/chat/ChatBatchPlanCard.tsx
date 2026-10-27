@@ -13,6 +13,12 @@ import {
 import { libraryKeys } from "@/features/library/api/keys";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { DurableBatchDraft } from "@/features/workbench/DurableBatchDraft";
+import { batchDraftKey } from "@/features/workbench/batchDraftApi";
+import {
+  planDraftApi,
+  type DraftApproval,
+} from "@/features/workbench/planDraftApi";
 
 const BATCH_PROPOSAL_TYPE = "OP_BATCH";
 
@@ -147,11 +153,17 @@ export function ChatBatchPlanCard({
     return null;
   }
 
-  const decide = (proposalId: string, accept: boolean) => {
+  const decide = (
+    proposalId: string,
+    accept: boolean,
+    approval?: DraftApproval,
+  ) => {
     setBusyId(proposalId);
     setError(null);
     const request: Promise<AgentProposalOut> = accept
-      ? libraryApi.confirmProposal(proposalId)
+      ? approval
+        ? planDraftApi.confirm(proposalId, approval)
+        : libraryApi.confirmProposal(proposalId)
       : libraryApi.rejectProposal(proposalId);
     request
       .then((result) => {
@@ -162,12 +174,23 @@ export function ChatBatchPlanCard({
         void queryClient.invalidateQueries({
           queryKey: [...libraryKeys.all, "proposals"],
         });
+        void queryClient.invalidateQueries({
+          queryKey: batchDraftKey(proposalId),
+          exact: true,
+        });
+        void queryClient.invalidateQueries({
+          queryKey: ["chat-workbench", sessionId],
+        });
       })
       .catch((exc: unknown) => {
         setError(exc instanceof Error ? exc.message : String(exc));
         // 失败后回查真相（可能已实际应用或已落 FAILED）。
         void queryClient.invalidateQueries({
           queryKey: libraryKeys.sessionProposals(sessionId),
+        });
+        void queryClient.invalidateQueries({
+          queryKey: batchDraftKey(proposalId),
+          exact: true,
         });
       })
       .finally(() => setBusyId(null));
@@ -186,7 +209,28 @@ export function ChatBatchPlanCard({
           const status = overrides[proposal.id] ?? proposal.status;
           return (
             <li key={proposal.id} className="flex flex-col gap-2">
-              {status === "PENDING" || status === "FAILED" ? (
+              {proposal.payload?.intent === "NEW" ? (
+                <>
+                  <DurableBatchDraft
+                    proposalId={proposal.id}
+                    busy={busyId !== null}
+                    onConfirm={(approval) =>
+                      decide(proposal.id, true, approval)
+                    }
+                    onReject={() => decide(proposal.id, false)}
+                    readOnly={status === "APPLIED" || status === "REJECTED"}
+                    errorCode={proposal.error_code}
+                  />
+                  {status === "APPLIED" || status === "REJECTED" ? (
+                    <SettledPlan
+                      proposal={proposal}
+                      status={status}
+                      t={t}
+                      showRunProgress={showRunProgress}
+                    />
+                  ) : null}
+                </>
+              ) : status === "PENDING" || status === "FAILED" ? (
                 <ActionablePlan
                   proposal={proposal}
                   busy={busyId !== null}
@@ -420,7 +464,7 @@ function PlanItemRow({
       <span className="text-label min-w-0 flex-1 wrap-anywhere">{target}</span>
       {params.length > 0 ? (
         <span className="text-label text-muted-foreground min-w-0 wrap-anywhere">
-          {params.join(" · ")}
+          {params.join("，")}
         </span>
       ) : null}
       {item.depends_on && item.depends_on.length > 0 ? (

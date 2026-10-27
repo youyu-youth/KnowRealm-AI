@@ -58,6 +58,7 @@ from app.modules.transcript import document_worker
 from app.modules.transcript.document_parser import extract_document
 from app.shared.errors import CodedHTTPException
 from app.shared.events import RecordInvalidationNotifier
+from tests.batch_plan_helpers import confirm_saved_batch
 from tests.plan_draft_helpers import confirm_saved_plan
 
 NOW = "2026-10-04T08:00:00.000000Z"
@@ -178,7 +179,7 @@ async def confirm_plan_card(
     session_factory: async_sessionmaker[AsyncSession], proposal_id: str
 ) -> str:
     async with session_factory() as session:
-        result = await ProposalService.confirm(session, proposal_id)
+        result = await confirm_saved_batch(session, proposal_id)
     applied: dict[str, Any] = result.result or {}
     return cast(str, applied["run_id"])
 

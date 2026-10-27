@@ -46,6 +46,7 @@ from app.modules.agent.operations.registry import (
 )
 from app.modules.agent.operations.shared_ref import ADD_SHARED_REF_ACTION
 from app.modules.agent.operations.text_record_add import ADD_TEXT_RECORD_ACTION
+from app.modules.agent.runs.drafts import BatchDraftService
 from app.modules.agent.runs.models import AgentOperation, AgentRun
 from app.modules.agent.runs.schemas import (
     AGENT_RUN_PLAN_INVALID,
@@ -88,6 +89,7 @@ from app.modules.library.models import AgentProposal
 from app.modules.library.proposals import (
     ProposalService,
     register_applier,
+    register_draft_edit_validator,
     register_payload_schema,
 )
 from app.modules.library.schemas import ProposalCreateRequest, ProposalType
@@ -429,7 +431,7 @@ class _PlanStep:
 
 
 @dataclass
-class _CompiledPlan:
+class CompiledBatchPlan:
     """计划编译与可执行事实写入；入口只传上下文、Run 和自己的事务。"""
 
     payload: BatchPlanPayload
@@ -439,7 +441,7 @@ class _CompiledPlan:
     @classmethod
     def compile(
         cls, payload: BatchPlanPayload, snapshot: BatchPlanSnapshot | None = None
-    ) -> "_CompiledPlan":
+    ) -> "CompiledBatchPlan":
         steps: list[_PlanStep] = []
         for index, item in enumerate(payload.items):
             action = BATCH_PLAN_ACTIONS[item.action]
@@ -450,6 +452,23 @@ class _CompiledPlan:
                     status_code=422,
                     detail=f"计划项动作未注册：{action}",
                 )
+            if payload.intent == "NEW":
+                supplied = {
+                    name for name in type(item).model_fields if getattr(item, name) is not None
+                }
+                if supplied - {"action", "depends_on"} - spec.payload_schema.model_fields.keys():
+                    raise _plan_payload_invalid("计划项包含该动作不支持的字段")
+                for name, ref in params_output_refs(
+                    item.model_dump(mode="json", exclude_none=True)
+                ).items():
+                    source = get_operation(BATCH_PLAN_ACTIONS[payload.items[ref.step].action])
+                    if (
+                        name not in ("course_id", "goal_id")
+                        or ref.field != name
+                        or source is None
+                        or ref.field not in source.result_schema.model_fields
+                    ):
+                        raise _plan_payload_invalid("输出引用必须指向前序步骤支持的课程或目标身份")
             steps.append(
                 _PlanStep(
                     index=index,
@@ -468,7 +487,7 @@ class _CompiledPlan:
         return cls(payload=payload, steps=steps)
 
     @classmethod
-    def from_proposal(cls, proposal: AgentProposal) -> "_CompiledPlan":
+    def from_proposal(cls, proposal: AgentProposal) -> "CompiledBatchPlan":
         payload = parse_plan_payload(proposal)
         return cls.compile(payload, parse_plan_snapshot(proposal, payload))
 
@@ -697,6 +716,8 @@ async def submit_batch_plan(runtime: AgentRuntimeContext, args: dict[str, Any]) 
     # Run / 计划卡回执，不消耗新写预算、不被每轮上限拦截（先例：submit_undo）。
     # 「已在计划内」纯读结果与失败载荷不记录（重放重新判定，不把失败当成功跳过）。
     effect_args: dict[str, Any] = {"items": args.get("items") or []}
+    if "intent" in args:
+        effect_args["intent"] = args["intent"]
     try:
         preparation = await prepare_effect(runtime, "plan_batch_operations", effect_args)
     except EffectExecutionError as exc:
@@ -710,11 +731,18 @@ async def submit_batch_plan(runtime: AgentRuntimeContext, args: dict[str, Any]) 
             "detail": f"每轮最多执行 {MAX_OPERATION_PROPOSALS_PER_TURN} 条操作",
         }
     try:
-        plan = BatchPlanPayload.model_validate({"items": args.get("items") or []})
+        if args.get("intent") not in (None, "NEW", "EXTEND"):
+            return {"ok": False, "error": "PROPOSAL_PAYLOAD_INVALID"}
+        plan = BatchPlanPayload.model_validate(
+            {
+                "items": args.get("items") or [],
+                "intent": "NEW" if args.get("intent") == "NEW" else None,
+            }
+        )
     except ValidationError as exc:
         return _validation_tool_payload(exc)
     try:
-        compiled = _CompiledPlan.compile(plan)
+        compiled = CompiledBatchPlan.compile(plan)
     except CodedHTTPException as exc:
         return {"ok": False, "error": exc.code, "detail": exc.detail}
     runtime.budget.operations_created += 1
@@ -724,7 +752,17 @@ async def submit_batch_plan(runtime: AgentRuntimeContext, args: dict[str, Any]) 
         # 身份失配 → 不建 Run、不落计划卡（取消后禁止新增副作用）。
         if not await runtime.turn_write_allowed(session):
             return {"ok": False, "error": CHAT_TURN_CANCELLED}
-        active = await find_active_run(session, runtime.session_id)
+        active = (
+            None if plan.intent == "NEW" else await find_active_run(session, runtime.session_id)
+        )
+        if args.get("intent") == "EXTEND" and active is None:
+            return {"ok": False, "error": "AGENT_RUN_NOT_FOUND"}
+        if active is None and plan.intent is None:
+            plan.intent = "NEW"
+            try:
+                compiled = CompiledBatchPlan.compile(plan)
+            except CodedHTTPException as exc:
+                return {"ok": False, "error": exc.code, "detail": exc.detail}
         if active is not None:
             try:
                 require_plan_out(active.plan_json, active.plan_version)
@@ -800,7 +838,7 @@ async def submit_batch_plan(runtime: AgentRuntimeContext, args: dict[str, Any]) 
             session,
             ProposalCreateRequest(
                 proposal_type=ProposalType.OP_BATCH,
-                payload=payload.model_dump(mode="json"),
+                payload=payload.model_dump(mode="json", exclude_none=True),
                 session_id=runtime.session_id,
                 message_id=runtime.message_id,
                 target_type=PLAN_TARGET_TYPE if active is not None else None,
@@ -858,7 +896,7 @@ async def apply_batch_plan(session: AsyncSession, proposal: AgentProposal) -> di
     执行前重验（与单步动作同口径：提交后目标已变 → OPERATION_SNAPSHOT_STALE，
     旧批准作废需重新预览），逐项落 PLANNED operation 并投递 AGENT_RUN 触发 job。
     """
-    compiled = _CompiledPlan.from_proposal(proposal)
+    compiled = CompiledBatchPlan.from_proposal(proposal)
     run = await _target_run(session, proposal, compiled.payload)
     from app.modules.agent.turns.background import RunControlScope, bind_run
     from app.modules.agent.turns.models import ChatTurn
@@ -890,13 +928,21 @@ async def apply_batch_plan(session: AsyncSession, proposal: AgentProposal) -> di
 async def _target_run(
     session: AsyncSession, proposal: AgentProposal, payload: BatchPlanPayload
 ) -> AgentRun:
-    """确认目标 Run：首次计划新建；重规划（target=agent_run）延展同一 Run。
-
-    无显式 target（提交时尚无活跃 Run）时回落到本会话当前活跃 Run：同一会话里
-    先提交的两张计划卡先后确认时延展同一 Run，而不是各建一个 Run 重复执行同一批
-    目标（幂等口径在应用器里按已覆盖项收敛）。活跃 Run 已终态则视为新计划新建
-    Run（旧 Run 的执行历史不动）。
-    """
+    """NEW 始终独立新建；无标记的历史协议保留原延展行为，留工单 08 升级。"""
+    if payload.intent == "NEW":
+        if (
+            proposal.target_type is not None
+            or proposal.target_id is not None
+            or payload.plan_version != 1
+        ):
+            raise _plan_payload_invalid("新建计划不能绑定既有任务")
+        return await create_run(
+            session,
+            session_id=proposal.session_id,
+            auth_mode=payload.auth_mode.value,
+            instruction_text=payload.instruction_text,
+            proposal_id=proposal.id,
+        )
     run: AgentRun | None = None
     if proposal.target_type == PLAN_TARGET_TYPE and proposal.target_id is not None:
         run = await session.get(AgentRun, proposal.target_id)
@@ -924,3 +970,6 @@ async def _target_run(
 
 register_payload_schema(ProposalType.OP_BATCH, BatchPlanPayload)
 register_applier(ProposalType.OP_BATCH, apply_batch_plan)
+register_draft_edit_validator(
+    ProposalType.OP_BATCH, BatchDraftService.validate_approved, lifecycle=BatchDraftService()
+)

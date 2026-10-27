@@ -2862,6 +2862,33 @@
       "libraryItemDeletedHint": "原资料已删除或归档，对话已失效，无法继续发送。"
     },
     "libraryItemDeleted": "原资料已删除或归档",
+    "batchDraft": {
+      "refreshPreview": "重新预览",
+      "step": "第 {{index}} 步：{{action}}",
+      "output": "使用第 {{index}} 步的{{field}}",
+      "searchTargets": "搜索目标资料",
+      "chooseCourse": "选择知识空间",
+      "fields": {
+        "item_id": "目标资料",
+        "title": "标题",
+        "course_id": "知识空间",
+        "name": "名称",
+        "learning_context": "学习场景",
+        "education_stage": "教育阶段",
+        "depth": "学习深度",
+        "description": "说明",
+        "url": "网页地址",
+        "path": "本地文档",
+        "content": "文本正文",
+        "library_item_id": "引用资料",
+        "goal_type": "目标类型",
+        "target_date": "期限",
+        "daily_minutes": "每日投入（分钟）",
+        "target_score": "目标分数",
+        "goal_id": "学习目标",
+        "daily_limit_minutes": "每日上限（分钟）"
+      }
+    },
     "batchPlan": {
       "panelTitle": "批量整理计划",
       "itemCount": "共 {{count}} 项",
@@ -4113,6 +4140,7 @@
     "PLAN_SCHEDULE_INFEASIBLE": "计划安排与每日上限或目标期限冲突，请调整日期、时长、保留项或约束",
     "PLAN_SCHEDULE_INVALID": "草案排期与目标约束不符，请按期望日期修正后重新提交",
     "PLAN_DRAFT_INVALID": "计划字段、日期或关联无效，请修正后重新提交",
+    "BATCH_DRAFT_REVISION_CONFLICT": "批量计划修订已变化，请重新读取预览后批准",
     "PLAN_DRAFT_REVISION_CONFLICT": "草稿修订已变化，请查看已保存版本后重试",
     "PLAN_NOT_FOUND": "学习计划不存在或所属课程已删除",
     "PLAN_ITEM_NOT_FOUND": "计划项不存在或所属课程已删除",
