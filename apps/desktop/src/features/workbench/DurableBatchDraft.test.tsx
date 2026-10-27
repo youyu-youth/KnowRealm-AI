@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { expect, it, vi } from "vitest";
 import { server } from "@/mocks/server";
@@ -66,16 +66,24 @@ it("保存编辑后按实际修订批准，保存失败保留输入并禁止批�
   );
   const approve = vi.fn();
   renderWithQuery(
-    <DurableBatchDraft
-      proposalId="proposal-1"
-      busy={false}
-      onConfirm={approve}
-      onReject={vi.fn()}
-    />,
+    <>
+      {["chat", "workbench"].map((view) => (
+        <div key={view} data-testid={view}>
+          <DurableBatchDraft
+            proposalId="proposal-1"
+            busy={false}
+            onConfirm={approve}
+            onReject={vi.fn()}
+          />
+        </div>
+      ))}
+    </>,
   );
-  const name = await screen.findByRole("textbox", { name: "名称" });
+  const chat = within(screen.getByTestId("chat"));
+  const workbench = within(screen.getByTestId("workbench"));
+  const name = await chat.findByRole("textbox", { name: "名称" });
   fireEvent.change(name, { target: { value: "Redis 实践" } });
-  const accept = screen.getByRole("button", { name: "确认执行本计划" });
+  const accept = chat.getByRole("button", { name: "确认执行本计划" });
   await waitFor(() => expect(accept).toBeEnabled());
   fireEvent.click(accept);
   expect(approve).toHaveBeenCalledWith({
@@ -84,7 +92,18 @@ it("保存编辑后按实际修订批准，保存失败保留输入并禁止批�
   });
   fail = true;
   fireEvent.change(name, { target: { value: "保留未保存输入" } });
-  await screen.findByRole("alert");
+  await chat.findByRole("alert");
   expect(name).toHaveValue("保留未保存输入");
   expect(accept).toBeDisabled();
+  fail = false;
+  fireEvent.change(workbench.getByRole("textbox", { name: "名称" }), {
+    target: { value: "工作台修正稿" },
+  });
+  await waitFor(() => expect(accept).toBeEnabled());
+  expect(name).toHaveValue("工作台修正稿");
+  fireEvent.click(accept);
+  expect(approve).toHaveBeenLastCalledWith({
+    draft_id: "draft-1",
+    draft_revision: 3,
+  });
 });

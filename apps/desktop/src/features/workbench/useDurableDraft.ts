@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useReducer } from "react";
 
 type PendingEdit<D, P> = { payload: P; base: D; error: string | null };
 
@@ -16,18 +16,21 @@ export function useDurableDraft<D extends { revision: number; payload: P }, P>({
 }) {
   const client = useQueryClient();
   const editingKey = [...key, "unsaved"] as const;
-  const [input, setInput] = useState<P | null>(null);
+  // 本地输入立即重绘，内容始终从共享缓存读取，避免两个视图各保留一份旧输入。
+  const [, renderInput] = useReducer((version: number) => version + 1, 0);
   const saved = useQuery({
     queryKey: key,
     queryFn: read,
     staleTime: 0,
   });
   // 只保留当前进程的未保存输入，跨视图失败重试；不落本地业务副本、不表示已保存。
-  const editing = useQuery<PendingEdit<D, P> | null>({
+  useQuery<PendingEdit<D, P> | null>({
     queryKey: editingKey,
+    queryFn: () => null,
     initialData: null,
     enabled: false,
     gcTime: Infinity,
+    notifyOnChangeProps: ["data"],
   });
   const save = useMutation({
     mutationKey: key,
@@ -47,9 +50,6 @@ export function useDurableDraft<D extends { revision: number; payload: P }, P>({
             ? null
             : { ...latest, base: result };
         });
-        setInput((latest) =>
-          JSON.stringify(latest) === JSON.stringify(payload) ? null : latest,
-        );
       } catch (error) {
         client.setQueryData<PendingEdit<D, P> | null>(editingKey, (latest) =>
           latest
@@ -66,12 +66,12 @@ export function useDurableDraft<D extends { revision: number; payload: P }, P>({
     const pending = client.getQueryData<PendingEdit<D, P> | null>(editingKey);
     const base = pending?.base ?? saved.data;
     if (!base) return;
-    setInput(payload);
     client.setQueryData<PendingEdit<D, P>>(editingKey, {
       payload,
       base,
       error: null,
     });
+    renderInput();
     save.mutate(payload);
   };
   const retry = () => {
@@ -85,13 +85,14 @@ export function useDurableDraft<D extends { revision: number; payload: P }, P>({
     const result = await saved.refetch();
     if (result.isSuccess && client.getQueryData(editingKey) === before) {
       client.setQueryData(editingKey, null);
-      setInput(null);
     }
   };
   return {
     saved,
     pending: client.getQueryData<PendingEdit<D, P> | null>(editingKey),
-    payload: input ?? editing.data?.payload ?? saved.data?.payload,
+    payload:
+      client.getQueryData<PendingEdit<D, P> | null>(editingKey)?.payload ??
+      saved.data?.payload,
     change,
     retry,
     reload,

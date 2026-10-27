@@ -62,9 +62,9 @@ export function DurableBatchDraft({
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <p role="status" className="text-label text-muted-foreground">
-        {pending?.error
+        {!settled && pending?.error
           ? t("chat.planDraft.failed")
-          : pending
+          : !settled && pending
             ? t("chat.planDraft.saving")
             : t(
                 saved.data.approved_revision
@@ -82,7 +82,7 @@ export function DurableBatchDraft({
       ) : null}
       <fieldset className="min-w-0" disabled={busy || settled || stale}>
         <BatchDraftEditor
-          payload={payload}
+          payload={settled ? saved.data.payload : payload}
           courseNames={courseNames}
           titles={(saved.data.snapshot.items ?? []).map((item) =>
             typeof item.state.title === "string" ? item.state.title : undefined,
@@ -91,7 +91,7 @@ export function DurableBatchDraft({
           readOnly={settled || stale}
         />
       </fieldset>
-      {pending?.error ? (
+      {!settled && pending?.error ? (
         <div className="flex flex-wrap items-center gap-2">
           <p role="alert" className="text-destructive text-label">
             {pending.error}
