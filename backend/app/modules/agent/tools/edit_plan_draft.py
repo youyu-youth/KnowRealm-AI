@@ -38,7 +38,9 @@ async def submit_changes(
             snapshot = snapshot_for(turn) if turn else None
             target = snapshot.target if snapshot else None
             if target is None:
-                raise invalid_change("请先在工作台绑定需要调整的草稿或任务")
+                raise invalid_change(
+                    "请先用 get_plan(bind_draft=True) 读取并固定明确的草稿及任务范围"
+                )
             draft = await session.get(LearningPlanDraft, str(target.object_id))
             if draft is None:
                 raise invalid_change("目标稿件已不可用")
@@ -111,6 +113,7 @@ async def update_plan_draft(changes: list[PlanDraftItemChange]) -> str:
     不能通过数组位置定位，不能改动保留项。明确选择的任务范围按三档授权审阅或应用；
     未选择任务的整稿调整在帮我批准模式仍须审阅。修订冲突保留建议，禁止自动重试或重新生成。
     只修改编辑稿，不能采纳正式学习计划；用户明确要另一份方案时沿用原生成工具另建草稿。
+    本轮尚未固定目标时，先用 get_plan 查询并以 bind_draft=True 固定明确目标，不要求手动绑定。
     """
     result = await submit_changes(changes=changes)
     mark_output(result)
@@ -125,6 +128,7 @@ async def rewrite_plan_draft(payload: PlanDraftContent) -> str:
     payload 基于 target_content 的基础修订；已有条目保留稳定 draft_item_id，新增条目不填身份。
     保留项原样保留，目标与每日硬上限不能被静默更换。请求批准/帮我批准均先审阅；
     完全访问校验后应用。不能替代正式计划采纳，也不用于另建独立方案。
+    本轮尚未固定目标时，先用 get_plan(bind_draft=True) 读取并固定用户明确要求重写的整稿。
     """
     result = await submit_changes(replacement=payload)
     mark_output(result)

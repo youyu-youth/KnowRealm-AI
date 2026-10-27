@@ -272,6 +272,254 @@ async def test_applied_change_replay_after_downgrade_returns_original_receipt(
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("mode", ["REQUEST_APPROVAL", "AUTO_APPROVE", "FULL_ACCESS"])
+async def test_followup_resolves_saved_draft_without_manual_binding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    import json
+
+    from app.modules.llm import service as llm_service
+
+    async with turns_app(tmp_path, monkeypatch, replies=[["已解释所选任务"]]) as (
+        app,
+        client,
+        inputs,
+    ):
+        draft = await draft_fixture(app, client)
+        item_id = draft["payload"]["phases"][0]["items"][1]["draft_item_id"]
+        sid = await create_session(client)
+        first = await client.post(
+            f"/api/chat-sessions/{sid}/turns",
+            json={
+                "request_id": str(uuid4()),
+                "content": "解释任务B",
+                "bound_input": {
+                    "target": {"object_id": draft["id"], "revision": 1, "item_ids": [item_id]}
+                },
+            },
+        )
+        assert first.status_code == 202, first.text
+        assert (await wait_terminal(client, first.json()["id"]))["status"] == "COMPLETED"
+        item = draft["payload"]["phases"][0]["items"][1]
+        item["content"] = "人工保存的新内容B"
+        path = f"/api/proposals/{draft['proposal_id']}/plan-draft"
+        saved = await client.put(path, json={"base_revision": 1, "payload": draft["payload"]})
+        assert saved.status_code == 200, saved.text
+        cast(type[StubChatModel], llm_service.ChatOpenAI).replies.extend(
+            [
+                ToolCallReply(
+                    "get_plan",
+                    {"goal_id": draft["goal_id"], "bind_draft": True, "item_ids": [item_id]},
+                    "bind-draft",
+                ),
+                ToolCallReply(
+                    "update_plan_draft",
+                    {"changes": [{"draft_item_id": item_id, "estimated_minutes": 30}]},
+                    "update-draft",
+                ),
+                ["已按原稿调整任务B"],
+            ]
+        )
+        accepted = await client.post(
+            f"/api/chat-sessions/{sid}/turns",
+            json={
+                "request_id": str(uuid4()),
+                "content": "继续把刚才草稿的任务B调为30分钟",
+                "auth_mode": mode,
+            },
+        )
+        assert accepted.status_code == 202, accepted.text
+        done = await wait_terminal(client, accepted.json()["id"])
+        assert done["status"] == "COMPLETED", done
+        current = (await client.get(path)).json()
+        applied = mode != "REQUEST_APPROVAL"
+        assert current["revision"] == (3 if applied else 2), current
+        assert current["payload"]["phases"][0]["items"][1]["estimated_minutes"] == (
+            30 if applied else 20
+        )
+        proposals = (await client.get("/api/proposals", params={"session_id": sid})).json()
+        assert len(proposals) == 1
+        assert proposals[0]["status"] == ("APPLIED" if applied else "PENDING")
+        assert current["payload"]["phases"][0]["items"][1]["content"] == "人工保存的新内容B"
+        assert current["proposal_status"] == "PENDING"
+        assert done["bound_input"]["target"] == {
+            "object_type": "PLAN_DRAFT",
+            "object_id": draft["id"],
+            "revision": 2,
+            "item_ids": [item_id],
+        }
+        assert "人工保存的新内容B" in json.dumps(done["bound_input"], ensure_ascii=False)
+        assert "独立材料A" not in json.dumps(done["bound_input"], ensure_ascii=False)
+        assert "独立材料C" not in json.dumps(done["bound_input"], ensure_ascii=False)
+        bound_reply = json.loads(
+            next(m.text for m in inputs[-2] if m.type == "tool" and m.name == "get_plan")
+        )
+        assert bound_reply["bound_input"] == done["bound_input"]
+        assert "人工保存的新内容B" in inputs[-2][0].text
+        assert len(inputs) == 4
+
+
+@pytest.mark.anyio
+async def test_followup_ambiguous_drafts_require_explicit_identity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    from app.modules.agent.tools.confirm_plan import confirm_plan
+    from app.modules.llm import service as llm_service
+    from tests.test_plan_editing import TODAY, invoke_tool
+
+    async with turns_app(tmp_path, monkeypatch, replies=[]) as (app, client, inputs):
+        draft = await draft_fixture(app, client)
+        result = await invoke_tool(
+            confirm_plan,
+            app.state.session_factory,
+            {
+                "goal_id": draft["goal_id"],
+                "phases": [
+                    {
+                        "title": "另一方案",
+                        "items": [
+                            {
+                                "action_type": "CUSTOM",
+                                "content": "另一稿任务",
+                                "title": "另一稿",
+                                "estimated_minutes": 20,
+                                "reason": "对比",
+                                "scheduled_date": TODAY.isoformat(),
+                            }
+                        ],
+                    }
+                ],
+            },
+        )
+        assert result["ok"], result
+        other = await client.get(
+            f"/api/proposals/{result['proposals'][0]['proposal_id']}/plan-draft"
+        )
+        assert other.status_code == 200, other.text
+        sid = await create_session(client)
+        replies = cast(type[StubChatModel], llm_service.ChatOpenAI).replies
+        replies.extend(
+            [
+                ToolCallReply("get_plan", {"goal_id": draft["goal_id"], "bind_draft": True}),
+                ["请明确使用哪一稿"],
+            ]
+        )
+        response = await client.post(
+            f"/api/chat-sessions/{sid}/turns",
+            json={
+                "request_id": str(uuid4()),
+                "content": "调整草稿",
+            },
+        )
+        done = await wait_terminal(client, response.json()["id"])
+        assert done["status"] == "COMPLETED", done
+        assert done["bound_input"] is None
+        error = json.loads(next(m.text for m in inputs[-1] if m.type == "tool"))
+        assert error["ok"] is False and error["error"] == "PLAN_DRAFT_INVALID"
+        assert draft["id"] in error["params"]["draftIds"]
+        assert other.json()["id"] in error["params"]["draftIds"]
+        replies.extend(
+            [
+                ToolCallReply(
+                    "get_plan",
+                    {
+                        "goal_id": draft["goal_id"],
+                        "draft_id": draft["id"],
+                        "bind_draft": True,
+                    },
+                ),
+                ["已读取明确指定的原稿"],
+            ]
+        )
+        response = await client.post(
+            f"/api/chat-sessions/{sid}/turns",
+            json={
+                "request_id": str(uuid4()),
+                "content": "使用第一稿",
+            },
+        )
+        done = await wait_terminal(client, response.json()["id"])
+        assert done["status"] == "COMPLETED", done
+        assert done["bound_input"]["target"]["object_id"] == draft["id"]
+        assert done["bound_input"]["target"]["revision"] == 1
+        assert (await client.get("/api/proposals", params={"session_id": sid})).json() == []
+
+
+@pytest.mark.anyio
+async def test_followup_keeps_frozen_scope_and_conflicts_with_later_manual_save(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import asyncio
+    import json
+    from collections.abc import AsyncIterator
+
+    from app.modules.llm import service as llm_service
+
+    async with turns_app(tmp_path, monkeypatch, replies=[]) as (app, client, inputs):
+        draft = await draft_fixture(app, client)
+        item_id = draft["payload"]["phases"][0]["items"][1]["draft_item_id"]
+        binding = {"goal_id": draft["goal_id"], "bind_draft": True, "item_ids": [item_id]}
+        cast(type[StubChatModel], llm_service.ChatOpenAI).replies.extend(
+            [
+                ToolCallReply("get_plan", binding, "initial-binding"),
+                ToolCallReply("get_plan", {**binding, "item_ids": []}, "scope-expansion"),
+                ToolCallReply("get_plan", binding, "same-binding"),
+                ToolCallReply(
+                    "update_plan_draft",
+                    {"changes": [{"draft_item_id": item_id, "estimated_minutes": 30}]},
+                ),
+                ["修订冲突，请审阅建议"],
+            ]
+        )
+        original = llm_service.ChatOpenAI._astream  # pyright: ignore[reportPrivateUsage]
+        entered, release = asyncio.Event(), asyncio.Event()
+
+        async def gated(self: Any, messages: Any, **kwargs: Any) -> AsyncIterator[Any]:
+            if any(m.type == "tool" for m in messages) and not entered.is_set():
+                entered.set()
+                await release.wait()
+            async for chunk in original(self, messages, **kwargs):
+                yield chunk
+
+        monkeypatch.setattr(llm_service.ChatOpenAI, "_astream", gated)
+        sid = await create_session(client)
+        response = await client.post(
+            f"/api/chat-sessions/{sid}/turns",
+            json={
+                "request_id": str(uuid4()),
+                "content": "继续调整原稿任务B",
+                "auth_mode": "FULL_ACCESS",
+            },
+        )
+        assert response.status_code == 202, response.text
+        try:
+            await asyncio.wait_for(entered.wait(), 10)
+            frozen = (await client.get(f"/api/chat-turns/{response.json()['id']}")).json()[
+                "bound_input"
+            ]
+            assert frozen["target"]["revision"] == 1
+            draft["payload"]["phases"][0]["items"][1]["content"] = "读取后人工保存"
+            path = f"/api/proposals/{draft['proposal_id']}/plan-draft"
+            saved = await client.put(path, json={"base_revision": 1, "payload": draft["payload"]})
+            assert saved.status_code == 200, saved.text
+        finally:
+            release.set()
+        done = await wait_terminal(client, response.json()["id"])
+        assert done["status"] == "COMPLETED", done
+        assert done["bound_input"] == frozen
+        tool_results = [json.loads(m.text) for m in inputs[-1] if m.type == "tool"]
+        assert tool_results[1]["error"] == "PLAN_DRAFT_INVALID"
+        assert tool_results[2]["bound_input"] == frozen
+        proposals = (await client.get("/api/proposals", params={"session_id": sid})).json()
+        assert len(proposals) == 1 and proposals[0]["status"] == "FAILED", proposals
+        assert proposals[0]["payload"]["base_revision"] == 1
+        assert (await client.get(path)).json()["payload"] == saved.json()["payload"]
+        assert (await client.get(path)).json()["revision"] == 2
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("mode", ["REQUEST_APPROVAL", "AUTO_APPROVE", "FULL_ACCESS"])
 @pytest.mark.parametrize("mutation", ["reorder", "delete", "replace"])
 async def test_late_suggestions_preserve_current_draft_without_mapping_positions(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str, mutation: str

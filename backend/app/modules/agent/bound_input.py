@@ -1,24 +1,30 @@
 """冻结工作台追问材料，复用领域读取、排除规则与完整输入预算。"""
 
+import asyncio
 import json
+from uuid import UUID
 
 from langchain_core.messages import SystemMessage
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.agent.bound_schemas import (
     BoundInputRequest,
     BoundInputSnapshot,
     BoundMaterialSnapshot,
+    BoundObject,
 )
 from app.modules.agent.context_budget.rules import require_source_allowed
 from app.modules.agent.runtime import AgentRuntimeContext
-from app.modules.agent.schemas import ChatScope
+from app.modules.agent.schemas import AgentId, ChatScope
 from app.modules.agent.turns.models import ChatTurn
 from app.modules.learning_plan.draft_models import LearningPlanDraft
 from app.modules.learning_plan.draft_schemas import PlanDraftContent
 from app.modules.learning_plan.drafts import PlanDraftService, draft_conflict
 from app.modules.learning_plan.service import GoalService
+from app.modules.library.models import AgentProposal
 from app.modules.library.retrieval import LibraryRetrievalService, RetrievalScope
+from app.modules.settings.config import llm_consent
 from app.shared.errors import CodedHTTPException
 
 
@@ -134,6 +140,88 @@ async def validate_snapshot(
 def snapshot_for(turn: ChatTurn) -> BoundInputSnapshot | None:
     raw = json.loads(turn.execution_json).get("bound_input")
     return BoundInputSnapshot.model_validate(raw) if raw else None
+
+
+async def bind_draft_for_edit(
+    runtime: AgentRuntimeContext,
+    goal_id: str,
+    draft_id: str | None,
+    item_ids: list[UUID] | None,
+) -> BoundInputSnapshot:
+    if (
+        runtime.agent_id != AgentId.GENERAL
+        or runtime.execution_id is not None
+        or not runtime.turn_id
+        or not runtime.data_dir
+    ):
+        raise unavailable()
+    _, consent = await asyncio.to_thread(llm_consent, runtime.data_dir)
+    if not consent:
+        raise CodedHTTPException(
+            code="AI_CONSENT_REQUIRED", status_code=409, detail="请先同意 AI 外发处理后读取稿件"
+        )
+    async with runtime.session_factory() as session, session.begin():
+        if not await runtime.turn_write_allowed(session):
+            raise CodedHTTPException(
+                code="CHAT_TURN_CANCEL_IN_PROGRESS", status_code=409, detail="本轮已停止"
+            )
+        turn = await session.get(ChatTurn, runtime.turn_id)
+        assert turn is not None
+        previous = snapshot_for(turn)
+        if previous and previous.target:
+            if (
+                previous.target_content is None
+                or str(previous.target_content.goal_id) != goal_id
+                or (draft_id is not None and str(previous.target.object_id) != draft_id)
+                or (item_ids is not None and previous.target.item_ids != item_ids)
+            ):
+                raise CodedHTTPException(
+                    code="PLAN_DRAFT_INVALID",
+                    status_code=422,
+                    detail="不能替换本轮已固定的目标或范围",
+                )
+            await validate_snapshot(session, runtime.session_id, previous)
+            runtime.outbound_consent_required = True
+            return previous
+        candidates = list(
+            await session.scalars(
+                select(LearningPlanDraft)
+                .join(AgentProposal, AgentProposal.id == LearningPlanDraft.proposal_id)
+                .where(
+                    LearningPlanDraft.goal_id == goal_id,
+                    LearningPlanDraft.deleted_at.is_(None),
+                    AgentProposal.status.in_(("PENDING", "FAILED")),
+                    *([LearningPlanDraft.id == draft_id] if draft_id is not None else []),
+                )
+            )
+        )
+        if len(candidates) != 1:
+            raise CodedHTTPException(
+                code="PLAN_DRAFT_INVALID",
+                status_code=422,
+                detail="未找到唯一的待处理草稿，请查询候选并明确目标，不要按最近一份猜测",
+                params={"draftIds": ", ".join(draft.id for draft in candidates)},
+            )
+        draft = candidates[0]
+        snapshot = await freeze_input(
+            session,
+            runtime.session_id,
+            turn.request_id,
+            BoundInputRequest(
+                target=BoundObject(
+                    object_id=UUID(draft.id), revision=draft.revision, item_ids=item_ids or []
+                )
+            ),
+        )
+        if previous:
+            snapshot.materials = previous.materials
+            await validate_snapshot(session, runtime.session_id, snapshot)
+        execution = json.loads(turn.execution_json)
+        execution["bound_input"] = snapshot.model_dump(mode="json")
+        execution["outbound_consent_required"] = True
+        turn.execution_json = json.dumps(execution, ensure_ascii=False, separators=(",", ":"))
+    runtime.outbound_consent_required = True
+    return snapshot
 
 
 def bound_system(
