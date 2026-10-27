@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -9,8 +10,16 @@ import pytest
 from langchain_core.messages import ToolMessage
 
 from app.modules.learning_plan.scheduling import local_today
+from app.modules.llm import service as llm_service
 from app.modules.llm.service import OpenAiCompatiblePlanDraftModel, StructuredModelResult
-from tests.test_chat_turns import ToolCallReply, create_session, submit, wait_terminal
+from tests.test_chat_turns import (
+    GatedReply,
+    ToolCallReply,
+    create_session,
+    db_rows,
+    submit,
+    wait_terminal,
+)
 from tests.test_chat_turns_recovery import recovery_app
 from tests.test_learning_plans import (
     COURSE_ID,
@@ -202,8 +211,9 @@ async def test_catalog_scope_and_unavailable_mount(tmp_path: Path, scope: str) -
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("auth_mode", ["REQUEST_APPROVAL", "AUTO_APPROVE", "FULL_ACCESS"])
 async def test_direct_generation_visible_before_completion_and_after_restart(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, auth_mode: str
 ) -> None:
     started = asyncio.Event()
     release = asyncio.Event()
@@ -219,12 +229,16 @@ async def test_direct_generation_visible_before_completion_and_after_restart(
         monkeypatch,
         replies=[
             ToolCallReply("generate_learning_plan", {"goal_id": GOAL_ID}),
+            ToolCallReply("confirm_plan", packed_payload()),
             ["草案已生成"],
         ],
     ) as (app, client, _captured):
         await seed_course(app.state.session_factory)
         await seed_goal(app.state.session_factory)
         await seed_record(app.state.session_factory)
+        assert (
+            await client.put("/api/agent/auth-mode", json={"to_mode": auth_mode})
+        ).status_code == 200
         session_id = await create_session(client)
         submitted = await submit(
             client, session_id, "生成这个目标的学习计划", request_id="workbench-request-1"
@@ -248,10 +262,26 @@ async def test_direct_generation_visible_before_completion_and_after_restart(
         assert saved["status"] == "SUCCEEDED"
         assert saved["preview"]["phases"][0]["items"][0]["content"] == "任务 1"
         assert saved["message_id"] is not None
+        assert saved["proposal_id"] is not None
+        assert len([item for item in final["items"] if item["kind"] == "proposal"]) == 1
+        repeated = await submit(
+            client, session_id, "生成这个目标的学习计划", request_id="workbench-request-1"
+        )
+        assert repeated.json()["id"] == turn_id
+        draft_url = f"/api/proposals/{saved['proposal_id']}/plan-draft"
+        draft_response = await client.get(draft_url)
+        assert draft_response.status_code == 200
+        draft = draft_response.json()
+        assert draft["id"] == saved["draft_id"]
+        assert draft["revision"] == saved["draft_revision"] == 1
+        draft["payload"]["phases"][0]["items"][0]["content"] = "人工修改"
+        edited = await client.put(draft_url, json={"base_revision": 1, "payload": draft["payload"]})
+        assert edited.status_code == 200
         assert not any(item["kind"] == "plan" for item in final["items"])
     async with recovery_app(tmp_path, monkeypatch) as (_app, client, _captured):
         restored = (await client.get(f"/api/chat-sessions/{session_id}/workbench")).json()
         assert next(item for item in restored["items"] if item["kind"] == "generation") == saved
+        assert (await client.get(draft_url)).json()["payload"] == edited.json()["payload"]
 
 
 @pytest.mark.anyio
@@ -273,7 +303,15 @@ async def test_background_generation_keeps_direct_run_and_messageless_proposal(
         replies=[
             ToolCallReply(
                 "plan_batch_operations",
-                {"items": [{"action": "generate_plan_draft", "goal_id": GOAL_ID}]},
+                {
+                    "items": [
+                        {
+                            "action": "generate_plan_draft",
+                            "goal_id": GOAL_ID,
+                            "daily_limit_minutes": 60,
+                        }
+                    ]
+                },
             ),
             ["任务已受理"],
         ],
@@ -295,6 +333,8 @@ async def test_background_generation_keeps_direct_run_and_messageless_proposal(
             },
         )
         assert old_proposal.status_code == 201
+        old_url = f"/api/proposals/{old_proposal.json()['id']}/plan-draft"
+        old_draft = (await client.get(old_url)).json()
         submitted = await submit(client, session_id, "生成计划草案", request_id="background-1")
         assert submitted.status_code == 202
         try:
@@ -305,6 +345,12 @@ async def test_background_generation_keeps_direct_run_and_messageless_proposal(
             assert run["proposal_id"] is None
             assert job["run_id"] == run["id"]
             assert job["status"] == "RUNNING"
+            old_draft["payload"]["phases"][0]["items"][0]["content"] = "保留我的手改"
+            assert (
+                await client.put(
+                    old_url, json={"base_revision": 1, "payload": old_draft["payload"]}
+                )
+            ).status_code == 200
             rejected = await client.post(f"/api/proposals/{old_proposal.json()['id']}/reject")
             assert rejected.status_code == 200
             remaining = (await client.get(f"/api/chat-sessions/{session_id}/workbench")).json()[
@@ -331,8 +377,16 @@ async def test_background_generation_keeps_direct_run_and_messageless_proposal(
         assert proposal["kind"] == "proposal"
         assert proposal["message_id"] is None
         assert proposal["status"] == "PENDING"
+        assert proposal["id"] != old_proposal.json()["id"]
+        after_old = (await client.get(old_url)).json()
+        assert after_old["proposal_status"] == "REJECTED"
+        assert after_old["revision"] == 2
+        assert after_old["payload"]["phases"][0]["items"][0]["content"] == "保留我的手改"
         assert not any(item["kind"] == "plan" for item in final["items"])
         draft = (await client.get(f"/api/proposals/{proposal['id']}/plan-draft")).json()
+        assert draft["id"] == generated["draft_id"]
+        assert draft["payload"]["daily_limit_minutes"] == 60
+        assert draft["revision"] == generated["draft_revision"] == 1
         confirmed = await client.post(
             f"/api/proposals/{proposal['id']}/confirm",
             json={"draft_id": draft["id"], "draft_revision": draft["revision"]},
@@ -341,3 +395,274 @@ async def test_background_generation_keeps_direct_run_and_messageless_proposal(
         plan_id = confirmed.json()["result"]["plan_id"]
         applied = (await client.get(f"/api/chat-sessions/{session_id}/workbench")).json()
         assert any(item["kind"] == "plan" and item["id"] == plan_id for item in applied["items"])
+
+
+@pytest.mark.anyio
+async def test_generated_draft_survives_restart_before_chat_finishes_without_regeneration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = 0
+
+    async def model_output(_self: object, **_kwargs: Any) -> StructuredModelResult:
+        nonlocal calls
+        calls += 1
+        return StructuredModelResult(output=sample_draft().model_dump(mode="json"), token_usage={})
+
+    monkeypatch.setattr(OpenAiCompatiblePlanDraftModel, "generate", model_output)
+    async with recovery_app(
+        tmp_path,
+        monkeypatch,
+        replies=[
+            ToolCallReply("generate_learning_plan", {"goal_id": GOAL_ID}),
+            GatedReply(prefix=("已经生成",), release=asyncio.Event()),
+        ],
+    ) as (app, client, captured):
+        await seed_course(app.state.session_factory)
+        await seed_goal(app.state.session_factory)
+        await seed_record(app.state.session_factory)
+        chat_id = await create_session(client)
+        response = await submit(client, chat_id, "生成计划", request_id="generated-before-restart")
+        turn_id = response.json()["id"]
+        results: list[dict[str, Any]] = []
+        for _ in range(150):
+            catalog = (await client.get(f"/api/chat-sessions/{chat_id}/workbench")).json()
+            results = [i for i in catalog["items"] if i["kind"] == "generation"]
+            if results and results[0]["status"] == "SUCCEEDED" and len(captured) >= 2:
+                break
+            await asyncio.sleep(0.1)
+        assert results[0]["status"] == "SUCCEEDED"
+        generation = results[0]
+        draft_url = f"/api/proposals/{generation['proposal_id']}/plan-draft"
+        draft = (await client.get(draft_url)).json()
+        draft["payload"]["phases"][0]["items"][0]["content"] = "重启前的手改"
+        saved = await client.put(draft_url, json={"base_revision": 1, "payload": draft["payload"]})
+        assert saved.status_code == 200
+    async with recovery_app(tmp_path, monkeypatch, replies=[["生成完成，请在工作台查看"]]) as (
+        _app,
+        client,
+        _,
+    ):
+        completed = await wait_terminal(client, turn_id)
+        assert completed["status"] == "COMPLETED"
+        restored = (await client.get(f"/api/chat-sessions/{chat_id}/workbench")).json()["items"]
+        generated = next(i for i in restored if i["kind"] == "generation")
+        assert generated["id"] == generation["id"]
+        assert generated["proposal_id"] == generation["proposal_id"]
+        assert generated["draft_id"] == generation["draft_id"]
+        assert len([i for i in restored if i["kind"] == "proposal"]) == 1
+        assert (await client.get(draft_url)).json()["payload"] == saved.json()["payload"]
+        assert calls == 1
+        usage = await db_rows(
+            tmp_path, "SELECT COUNT(*) FROM llm_call_logs WHERE graph_name = 'learning-plan'"
+        )
+        assert usage[0][0] == 1
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("action", ["cancel", "goal-change", "provider-failure"])
+async def test_direct_generation_preserves_failure_and_cancel_facts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, action: str
+) -> None:
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def model_output(_self: object, **_kwargs: Any) -> StructuredModelResult:
+        started.set()
+        await release.wait()
+        if action == "provider-failure":
+            raise RuntimeError("provider offline")
+        return StructuredModelResult(output=sample_draft().model_dump(mode="json"), token_usage={})
+
+    monkeypatch.setattr(OpenAiCompatiblePlanDraftModel, "generate", model_output)
+    async with recovery_app(
+        tmp_path,
+        monkeypatch,
+        replies=[
+            ToolCallReply("generate_learning_plan", {"goal_id": GOAL_ID}),
+            ["请处理后重试"],
+        ],
+    ) as (app, client, _):
+        await seed_course(app.state.session_factory)
+        await seed_goal(app.state.session_factory)
+        await seed_record(app.state.session_factory)
+        chat_id = await create_session(client)
+        submitted = await submit(client, chat_id, "生成计划", request_id="generation-control")
+        turn_id = submitted.json()["id"]
+        try:
+            await asyncio.wait_for(started.wait(), timeout=15)
+            if action == "cancel":
+                assert (await client.post(f"/api/chat-turns/{turn_id}/cancel")).status_code == 200
+            elif action == "goal-change":
+                assert (
+                    await client.patch(
+                        f"/api/courses/{COURSE_ID}/goals/{GOAL_ID}",
+                        json={"title": "已改变的学习目标"},
+                    )
+                ).status_code == 200
+        finally:
+            release.set()
+        await wait_terminal(client, turn_id)
+        items = (await client.get(f"/api/chat-sessions/{chat_id}/workbench")).json()["items"]
+        generation = next(i for i in items if i["kind"] == "generation")
+        assert generation["goal_id"] == GOAL_ID
+        assert generation["status"] == ("CANCELLED" if action == "cancel" else "FAILED")
+        if action != "cancel":
+            assert generation["error_code"] == (
+                "OPERATION_SNAPSHOT_STALE" if action == "goal-change" else "PROVIDER_REQUEST_FAILED"
+            )
+        else:
+            usage = await db_rows(
+                tmp_path, "SELECT COUNT(*) FROM llm_call_logs WHERE graph_name = 'learning-plan'"
+            )
+            assert usage[0][0] == 0
+        assert generation["proposal_id"] is None
+        assert not any(i["kind"] in ("proposal", "plan") for i in items)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("background", [False, True])
+async def test_restart_between_model_accounting_and_draft_commit_reuses_output(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, background: bool
+) -> None:
+    accounted = asyncio.Event()
+    calls = 0
+    original_log = llm_service.write_llm_call_log
+
+    class SimulatedProcessExit(BaseException):
+        pass
+
+    async def model_output(_self: object, **_kwargs: Any) -> StructuredModelResult:
+        nonlocal calls
+        calls += 1
+        return StructuredModelResult(output=sample_draft().model_dump(mode="json"), token_usage={})
+
+    async def pause_after_accounting(**kwargs: Any) -> None:
+        await original_log(**kwargs)
+        if kwargs["graph_name"] == "learning-plan":
+            accounted.set()
+            if background:
+                raise SimulatedProcessExit()
+            await asyncio.Event().wait()
+
+    monkeypatch.setattr(OpenAiCompatiblePlanDraftModel, "generate", model_output)
+    monkeypatch.setattr(llm_service, "write_llm_call_log", pause_after_accounting)
+    tool = (
+        ToolCallReply(
+            "plan_batch_operations",
+            {"items": [{"action": "generate_plan_draft", "goal_id": GOAL_ID}]},
+        )
+        if background
+        else ToolCallReply("generate_learning_plan", {"goal_id": GOAL_ID})
+    )
+    with pytest.raises(SimulatedProcessExit) if background else nullcontext():
+        async with recovery_app(tmp_path, monkeypatch, replies=[tool, ["任务已受理"]]) as (
+            app,
+            client,
+            _,
+        ):
+            await seed_course(app.state.session_factory)
+            await seed_goal(app.state.session_factory)
+            await seed_record(app.state.session_factory)
+            await client.put("/api/agent/auth-mode", json={"to_mode": "FULL_ACCESS"})
+            sid = await create_session(client)
+            submitted = await submit(client, sid, "生成计划", request_id="restart-after-accounting")
+            tid = submitted.json()["id"]
+            await asyncio.wait_for(accounted.wait(), timeout=15)
+            before = (await client.get(f"/api/chat-sessions/{sid}/workbench")).json()["items"]
+            generation = next(i for i in before if i["kind"] == "generation")
+            assert generation["status"] == "RUNNING"
+            assert generation["proposal_id"] is None
+    monkeypatch.setattr(llm_service, "write_llm_call_log", original_log)
+    async with recovery_app(tmp_path, monkeypatch, replies=[["草稿已保存"]]) as (_app, client, _):
+        final: list[dict[str, Any]] = []
+        result: dict[str, Any] = {}
+        for _ in range(200):
+            final = (await client.get(f"/api/chat-sessions/{sid}/workbench")).json()["items"]
+            result = next(i for i in final if i["id"] == generation["id"])
+            if result["status"] == "SUCCEEDED":
+                break
+            await asyncio.sleep(0.1)
+        assert result["status"] == "SUCCEEDED"
+        assert result["draft_id"] is not None
+        assert len([i for i in final if i["kind"] == "proposal"]) == 1
+        assert calls == 1
+        usage = await db_rows(
+            tmp_path, "SELECT COUNT(*) FROM llm_call_logs WHERE graph_name = 'learning-plan'"
+        )
+        assert usage[0][0] == 1
+        assert (await wait_terminal(client, tid))["status"] == "COMPLETED"
+
+
+@pytest.mark.anyio
+async def test_retry_generation_restores_hard_limit_and_reuses_successful_retry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = 0
+    retry_args: dict[str, Any] = {}
+    conflict_args: dict[str, Any] = {}
+
+    async def model_output(_self: object, **_kwargs: Any) -> StructuredModelResult:
+        nonlocal calls
+        calls += 1
+        if calls <= 2:
+            raise RuntimeError("provider offline")
+        return StructuredModelResult(
+            output=sample_draft(minutes=(10, 10, 10)).model_dump(mode="json"), token_usage={}
+        )
+
+    monkeypatch.setattr(OpenAiCompatiblePlanDraftModel, "generate", model_output)
+    async with recovery_app(
+        tmp_path,
+        monkeypatch,
+        replies=[
+            ToolCallReply(
+                "generate_learning_plan", {"goal_id": GOAL_ID, "daily_limit_minutes": 20}
+            ),
+            ["请重试"],
+            ToolCallReply("generate_learning_plan", retry_args),
+            ["已重试"],
+            ToolCallReply("generate_learning_plan", retry_args),
+            ["已有结果"],
+            ToolCallReply("generate_learning_plan", retry_args),
+            ["祖先已有结果"],
+            ToolCallReply("generate_learning_plan", conflict_args),
+            ["参数冲突"],
+        ],
+    ) as (app, client, captured):
+        await seed_course(app.state.session_factory)
+        await seed_goal(app.state.session_factory)
+        await seed_record(app.state.session_factory)
+        sid = await create_session(client)
+        first = await submit(client, sid, "每天最多20分钟，生成计划", request_id="retry-original")
+        await wait_terminal(client, first.json()["id"])
+        items = (await client.get(f"/api/chat-sessions/{sid}/workbench")).json()["items"]
+        failed = next(i for i in items if i["kind"] == "generation")
+        assert failed["status"] == "FAILED"
+        assert failed["retry_generation_id"] == failed["id"]
+        retry_args["retry_generation_id"] = failed["id"]
+        for index, request_id in enumerate(("retry-fails", "retry-once", "retry-ancestor")):
+            retried = await submit(client, sid, "重试这个请求", request_id=request_id)
+            assert (await wait_terminal(client, retried.json()["id"]))["status"] == "COMPLETED"
+            attempts = (await client.get(f"/api/chat-sessions/{sid}/workbench")).json()["items"]
+            if index == 0:
+                second_failure = [i for i in attempts if i["kind"] == "generation"][-1]
+                assert second_failure["status"] == "FAILED"
+                assert second_failure["retry_generation_id"] == failed["id"]
+                retry_args["retry_generation_id"] = second_failure["id"]
+            else:
+                retry_args["retry_generation_id"] = failed["id"]
+        conflict_args.update(retry_generation_id=failed["id"], daily_limit_minutes=30)
+        conflict = await submit(client, sid, "重试但修改上限", request_id="retry-conflict")
+        await wait_terminal(client, conflict.json()["id"])
+        tool_result = next(
+            m
+            for m in reversed(captured[-1])
+            if isinstance(m, ToolMessage) and m.name == "generate_learning_plan"
+        )
+        assert json.loads(str(tool_result.content))["error"] == "EFFECT_FINGERPRINT_CONFLICT"
+        final = (await client.get(f"/api/chat-sessions/{sid}/workbench")).json()["items"]
+        proposals = [i for i in final if i["kind"] == "proposal"]
+        assert len(proposals) == 1
+        draft = (await client.get(f"/api/proposals/{proposals[0]['id']}/plan-draft")).json()
+        assert draft["payload"]["daily_limit_minutes"] == 20
+        assert calls == 3

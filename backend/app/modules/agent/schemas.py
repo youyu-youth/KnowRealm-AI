@@ -1249,6 +1249,7 @@ class PlanDraftGeneratePayload(BaseModel):
         pattern=_UUID_PATTERN,
         description="学习目标 id（既有目标，或指向建目标步骤输出的引用注入值）",
     )
+    daily_limit_minutes: int | None = Field(default=None, ge=1, le=1440)
 
 
 class PlanDraftGenerateResult(BaseModel):

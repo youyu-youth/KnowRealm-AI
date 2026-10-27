@@ -12,6 +12,7 @@ StructuredGenerationError 稳定错误码；铺不开抛 ScheduleInfeasible，�
 Agent 工具转结构化载荷交模型如实转述。
 """
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import date
 
@@ -43,6 +44,7 @@ from app.modules.llm.service import (
     OpenAiCompatiblePlanSuggestionsModel,
     PlanDraftModel,
     PlanSuggestionsModel,
+    StructuredGenerationCheckpoint,
     call_plan_draft_model,
     call_plan_suggestions_model,
 )
@@ -339,6 +341,8 @@ class PlanGenerationService:
         suggestions_model: PlanSuggestionsModel | None = None,
         locked_items: list[LockedDigest] | None = None,
         daily_limit_minutes: int | None = None,
+        write_guard: Callable[[AsyncSession], Awaitable[bool]] | None = None,
+        checkpoint: StructuredGenerationCheckpoint | None = None,
     ) -> PlanGenerationOutcome:
         """按资料有无分流的生成入口（调用方不持 DB 会话，LLM 调用期间零连接占用）。
 
@@ -348,7 +352,8 @@ class PlanGenerationService:
         StructuredGenerationError（稳定错误码），总量铺不开抛
         ScheduleInfeasible，均由 Agent 工具转结构化载荷。
         """
-        if not materials:
+        cached = checkpoint.output if checkpoint is not None else None
+        if (cached is not None and "phases" not in cached) or (cached is None and not materials):
             result = await call_plan_suggestions_model(
                 session_factory=session_factory,
                 plan_suggestions_model=(
@@ -357,6 +362,8 @@ class PlanGenerationService:
                 provider=provider,
                 prompt=PlanGenerationService.build_suggestions_prompt(goal),
                 prompt_version=PLAN_PROMPT_VERSION,
+                write_guard=write_guard,
+                checkpoint=checkpoint,
             )
             return PlanGenerationOutcome(kind="SUGGESTIONS", suggestions=result.content)
         constraints = constraints_for(goal, today, daily_limit_minutes)
@@ -368,6 +375,8 @@ class PlanGenerationService:
                 goal, today, materials, evidence, constraints, locked_items
             ),
             prompt_version=PLAN_PROMPT_VERSION,
+            write_guard=write_guard,
+            checkpoint=checkpoint,
         )
         plan = PlanGenerationService._pack_draft(result.content, goal.id, constraints)
         plan.daily_limit_minutes = daily_limit_minutes

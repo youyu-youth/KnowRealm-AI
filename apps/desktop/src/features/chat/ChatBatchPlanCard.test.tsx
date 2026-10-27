@@ -461,6 +461,7 @@ describe("ChatBatchPlanCard", () => {
             {
               action: "generate_plan_draft",
               goal_id: { step: 1, field: "goal_id" },
+              daily_limit_minutes: 30,
               depends_on: [3],
             },
           ],
@@ -485,6 +486,7 @@ describe("ChatBatchPlanCard", () => {
     expect(screen.getByText(/目标类型：技能掌握/)).toBeInTheDocument();
     expect(screen.getByText(/期限：2026-11-01/)).toBeInTheDocument();
     expect(screen.getByText(/每日投入：每天 60 分钟/)).toBeInTheDocument();
+    expect(screen.getByText(/此计划每日上限（分钟）：30/)).toBeInTheDocument();
     expect(screen.getByText(/目标分数：85/)).toBeInTheDocument();
     expect(screen.getAllByText(/第 1 步的输出/).length).toBeGreaterThanOrEqual(
       2,

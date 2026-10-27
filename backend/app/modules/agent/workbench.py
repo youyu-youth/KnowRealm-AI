@@ -48,6 +48,9 @@ class WorkbenchItemOut(BaseModel):
     proposal_id: str | None = None
     run_id: str | None = None
     job_id: str | None = None
+    draft_id: str | None = None
+    draft_revision: int | None = None
+    retry_generation_id: str | None = None
     error_code: str | None = None
     preview: dict[str, object] | None = None
 
@@ -195,6 +198,11 @@ async def workbench_catalog(session: AsyncSession, session_id: str) -> Workbench
                     job_id=job.id,
                     run_id=operation.run_id,
                     proposal_id=string_field(result, "proposal_id"),
+                    draft_id=string_field(result, "draft_id"),
+                    draft_revision=(
+                        value if isinstance(value := result.get("draft_revision"), int) else None
+                    ),
+                    turn_id=origins[operation.run_id].id if operation.run_id in origins else None,
                     error_code=job.error_code,
                 )
             )
@@ -217,11 +225,21 @@ async def workbench_catalog(session: AsyncSession, session_id: str) -> Workbench
             "SUCCEEDED"
             if effect.status == "SUCCEEDED"
             else (
-                "RUNNING" if turn.status in {"RUNNING", "QUEUED", "WAITING_JOB"} else "INTERRUPTED"
+                "PENDING"
+                if turn.status == "QUEUED"
+                else "RUNNING"
+                if turn.status in {"RUNNING", "WAITING_JOB"}
+                else turn.status
             )
         )
         if result.get("ok") is False:
             status = "FAILED"
+        request = result.get("request")
+        retry_id = (
+            string_field(cast(dict[str, object], request), "retry_generation_id") or effect.id
+            if isinstance(request, dict)
+            else None
+        )
         items.append(
             WorkbenchItemOut(
                 kind="generation",
@@ -231,10 +249,25 @@ async def workbench_catalog(session: AsyncSession, session_id: str) -> Workbench
                 goal_id=goal_id,
                 turn_id=turn.id,
                 message_id=turn.final_message_id,
+                proposal_id=string_field(result, "proposal_id"),
+                draft_id=string_field(result, "draft_id"),
+                retry_generation_id=retry_id if status == "FAILED" else None,
+                draft_revision=(
+                    value if isinstance(value := result.get("draft_revision"), int) else None
+                ),
                 error_code=string_field(result, "error"),
                 preview=cast(dict[str, object], plan) if isinstance(plan, dict) else None,
             )
         )
+    by_proposal = {
+        item.proposal_id: item for item in items if item.kind == "generation" and item.proposal_id
+    }
+    for item in items:
+        if item.kind == "proposal" and item.id in by_proposal:
+            origin = by_proposal[item.id]
+            item.turn_id = origin.turn_id
+            if not item.message_id:
+                item.message_id = origin.message_id
     # 只有 COURSE 聚合课程目标；RECORD/LIBRARY_ITEM 不因 course_id 自动扩为全课。
     if chat.scope == ChatScope.COURSE and chat.course_id:
         goals = await GoalService.list_for_course(session, chat.course_id)

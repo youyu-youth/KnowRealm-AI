@@ -3,35 +3,38 @@
 「基于这门课的资料生成四周学习计划」→ 本工具聚合课程资料（标题 + 已确认
 总结 + 复用既有检索的逐字引文）交给 LLM 产出结构化草案，再由确定性排期器
 铺排日期（不超期限、每日总量与每日投入相容——脚本优先、LLM 次之）。返回
-的草案**未保存**：模型须如实向用户复述草案，再经 confirm_plan 提交确认，
-用户在确认卡确认后计划才落库（spec 用户故事 9/11）。纯目标起点（课程无
+的草案保存为可编辑候选稿，用户在工作台确认后计划才生效。纯目标起点（课程无
 资料）返回建议学习内容与资料缺口清单，引导补充资料（用户故事 8）。
 """
 
 import json
-from typing import Annotated
+from datetime import date
+from typing import Annotated, Any, cast
 
 from langchain_core.tools import tool
 from loguru import logger
 from pydantic import Field
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.agent.budget.service import budgeted, mark_output
+from app.modules.agent.operations.plan_draft import save_generated_draft
 from app.modules.agent.runtime import current_agent_runtime
+from app.modules.agent.schemas import PlanConfirmPayload
 from app.modules.agent.turns.effects import (
     EffectExecutionError,
     complete_effect,
     current_tool_call_identity,
     prepare_effect,
 )
-from app.modules.agent.turns.models import ChatTurnToolEffect
+from app.modules.agent.turns.models import ChatTurn, ChatTurnToolEffect
 from app.modules.learning_plan.generation import (
     PlanGenerationService,
     draft_summary,
 )
 from app.modules.learning_plan.scheduling import ScheduleInfeasible, local_today
 from app.modules.learning_plan.service import GoalService, PlanService
-from app.modules.llm.service import StructuredGenerationError
+from app.modules.llm.service import StructuredGenerationCheckpoint, StructuredGenerationError
 from app.shared.errors import CodedHTTPException
 
 GENERATE_PLAN_TOOL_NAME = "generate_learning_plan"
@@ -51,27 +54,90 @@ def _budget_rejection() -> str:
 @tool
 @budgeted(_budget_rejection)
 async def generate_learning_plan(
-    goal_id: str, daily_limit_minutes: Annotated[int | None, Field(ge=1, le=1440)] = None
+    goal_id: str | None = None,
+    daily_limit_minutes: Annotated[int | None, Field(ge=1, le=1440)] = None,
+    retry_generation_id: str | None = None,
 ) -> str:
     """为目标生成学习计划草案（尚未采纳）：用户说「帮我生成学习计划 / 制定四周计划」时使用。
 
     必须传 goal_id（先用 list_goals 确认，目标要先存在）。基于课程已有资料
     生成阶段划分、逐项内容、时长与理由，日期由系统按顺序与每日预算铺排；
-    课程还没有资料时返回建议学习内容与资料缺口清单。草案未保存——拿到草案
-    后只向用户摘要阶段、项数和日期范围，完整内容在工作台查看；用户认可后
-    把草案原样（逐字段不加改动）传给 confirm_plan 的参数
-    提交确认卡。**草案 JSON 只进 confirm_plan 的工具参数，严禁把 JSON 或
-    代码块原文输出到回复正文**——正文里用户只需要可读的中文复述；用户想
+    课程还没有资料时返回建议学习内容与资料缺口清单。生成成功自动保存独立编辑稿，
+    返回 proposal_id / draft_id / draft_revision；只摘要阶段、项数和日期范围，
+    请用户在工作台编辑及确认，不再调用 confirm_plan 重建同一草案。
+    严禁把 JSON 或代码块原文输出到回复正文；用户想
     调整已保存编辑稿时改用 update_plan_draft / rewrite_plan_draft；明确另做一份方案才重新生成。
 
     用户明确说“每天最多/不得超过”时传 daily_limit_minutes；它仅约束本计划，
     不代表所有计划的总上限。普通每日投入仍是建议预算。
+    重试已有失败请求时传 retry_generation_id（工作台提供的原生成身份），
+    系统恢复原目标和每日上限，省略其他参数；不得从历史自行猜测或放宽约束。
     """
     runtime = current_agent_runtime()
     identity = current_tool_call_identity()
+    if retry_generation_id is not None:
+        if runtime is None:
+            return json.dumps({"ok": False, "error": "AGENT_CONTEXT_UNBOUND"})
+        async with runtime.session_factory() as session:
+            source = await session.scalar(
+                select(ChatTurnToolEffect)
+                .join(ChatTurn, ChatTurn.id == ChatTurnToolEffect.turn_id)
+                .where(
+                    ChatTurnToolEffect.id == retry_generation_id,
+                    ChatTurnToolEffect.tool_name == GENERATE_PLAN_TOOL_NAME,
+                    ChatTurn.session_id == runtime.session_id,
+                )
+            )
+            previous: dict[str, Any] = (
+                json.loads(source.result_json or "{}") if source is not None else {}
+            )
+            source_request = previous.get("request")
+            if isinstance(source_request, dict):
+                retry_generation_id = cast(dict[str, Any], source_request).get(
+                    "retry_generation_id", retry_generation_id
+                )
+            recovered = await session.scalar(
+                select(ChatTurnToolEffect.result_json)
+                .join(ChatTurn, ChatTurn.id == ChatTurnToolEffect.turn_id)
+                .where(
+                    ChatTurn.session_id == runtime.session_id,
+                    ChatTurnToolEffect.tool_name == GENERATE_PLAN_TOOL_NAME,
+                    ChatTurnToolEffect.status == "SUCCEEDED",
+                    func.json_extract(
+                        ChatTurnToolEffect.result_json, "$.request.retry_generation_id"
+                    )
+                    == retry_generation_id,
+                    func.json_extract(ChatTurnToolEffect.result_json, "$.ok") == 1,
+                )
+                .order_by(ChatTurnToolEffect.created_at)
+                .limit(1)
+            )
+            if recovered is not None:
+                previous = json.loads(recovered)
+        original = previous.get("request")
+        if not isinstance(original, dict):
+            return json.dumps({"ok": False, "error": "PLAN_GENERATION_FAILED"})
+        original = cast(dict[str, Any], original)
+        if not isinstance(original.get("goal_id"), str):
+            return json.dumps({"ok": False, "error": "PLAN_GENERATION_FAILED"})
+        if (goal_id is not None and goal_id != original["goal_id"]) or (
+            daily_limit_minutes is not None
+            and daily_limit_minutes != original.get("daily_limit_minutes")
+        ):
+            return json.dumps({"ok": False, "error": "EFFECT_FINGERPRINT_CONFLICT"})
+        if previous.get("ok") is True:
+            payload = json.dumps(previous, ensure_ascii=False)
+            mark_output(payload)
+            return payload
+        goal_id = original["goal_id"]
+        daily_limit_minutes = original.get("daily_limit_minutes")
+    if goal_id is None:
+        return _not_found()
     if runtime is None or runtime.turn_id is None or identity is None:
         return await _generate_learning_plan(goal_id, daily_limit_minutes)
     args: dict[str, object] = {"goal_id": goal_id}
+    if retry_generation_id is not None:
+        args["retry_generation_id"] = retry_generation_id
     if daily_limit_minutes is not None:
         args["daily_limit_minutes"] = daily_limit_minutes
     try:
@@ -92,13 +158,59 @@ async def generate_learning_plan(
                 )
             )
             assert effect is not None
-            effect.result_json = json.dumps(args)
-        payload = await _generate_learning_plan(goal_id, daily_limit_minutes)
+            if effect.result_json is None:
+                goal = await GoalService.get(session, goal_id)
+                effect.result_json = json.dumps(
+                    {
+                        **args,
+                        "goal_updated_at": goal.updated_at.isoformat()
+                        if goal is not None
+                        else None,
+                        "start_date": local_today().isoformat(),
+                    }
+                )
+            request = json.loads(effect.result_json)
+
+        async def save_model_result(session: AsyncSession, output: dict[str, object]) -> bool:
+            row = await session.get(ChatTurnToolEffect, effect.id)
+            assert row is not None
+            row.result_json = json.dumps({**request, "model_result": output}, ensure_ascii=False)
+            return True
+
+        payload = await _generate_learning_plan(
+            goal_id,
+            daily_limit_minutes,
+            request.get("goal_updated_at"),
+            date.fromisoformat(request["start_date"]) if request.get("start_date") else None,
+            StructuredGenerationCheckpoint(request.get("model_result"), save_model_result),
+        )
         result: dict[str, object] = json.loads(payload)
         result["goal_id"] = goal_id
+        result["request"] = args
         async with runtime.session_factory() as session, session.begin():
             if not await runtime.turn_write_allowed(session):
                 return json.dumps({"ok": False, "error": "CHAT_TURN_CANCELLED"})
+            if result.get("ok") is True and isinstance(result.get("plan"), dict):
+                try:
+                    result.update(
+                        await save_generated_draft(
+                            session,
+                            PlanConfirmPayload.model_validate(result["plan"]),
+                            runtime.session_id,
+                            request.get("goal_updated_at"),
+                        )
+                    )
+                    result["message"] = (
+                        "草稿已保存，尚未采纳。请用户在工作台编辑并确认该 proposal_id；"
+                        "不要再次调用 confirm_plan 创建相同草稿。"
+                    )
+                except CodedHTTPException as exc:
+                    result = {
+                        "ok": False,
+                        "error": exc.code,
+                        "goal_id": goal_id,
+                        "request": args,
+                    }
             await complete_effect(session, runtime, GENERATE_PLAN_TOOL_NAME, args, result=result)
         payload = json.dumps(result, ensure_ascii=False, separators=(",", ":"))
         mark_output(payload)
@@ -107,7 +219,13 @@ async def generate_learning_plan(
         return json.dumps({"ok": False, "error": exc.code}, ensure_ascii=False)
 
 
-async def _generate_learning_plan(goal_id: str, daily_limit_minutes: int | None = None) -> str:
+async def _generate_learning_plan(
+    goal_id: str,
+    daily_limit_minutes: int | None = None,
+    goal_updated_at: str | None = None,
+    start_date: date | None = None,
+    checkpoint: StructuredGenerationCheckpoint | None = None,
+) -> str:
     runtime = current_agent_runtime()
     if runtime is None:
         return json.dumps({"ok": False, "error": "AGENT_CONTEXT_UNBOUND"}, ensure_ascii=False)
@@ -118,6 +236,8 @@ async def _generate_learning_plan(goal_id: str, daily_limit_minutes: int | None 
             goal = await GoalService.get(session, goal_id)
             if goal is None:
                 return _not_found()
+            if goal_updated_at is not None and goal.updated_at.isoformat() != goal_updated_at:
+                return json.dumps({"ok": False, "error": "OPERATION_SNAPSHOT_STALE"})
             if goal.status != "ACTIVE":
                 return json.dumps(
                     {
@@ -137,10 +257,12 @@ async def _generate_learning_plan(goal_id: str, daily_limit_minutes: int | None 
             session_factory=runtime.session_factory,
             goal=goal,
             provider=runtime.llm_provider,
-            today=local_today(),
+            today=start_date or local_today(),
             materials=materials,
             evidence=evidence,
             daily_limit_minutes=daily_limit_minutes,
+            write_guard=runtime.turn_write_allowed,
+            checkpoint=checkpoint,
         )
     except StructuredGenerationError as exc:
         return json.dumps({"ok": False, "error": exc.code}, ensure_ascii=False)

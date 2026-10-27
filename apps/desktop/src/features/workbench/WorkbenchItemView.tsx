@@ -19,18 +19,6 @@ export function WorkbenchItemView({
 }) {
   const { t } = useTranslation();
   const workspace = useWorkbench();
-  const pendingPlans =
-    item.kind === "generation" && item.goal_id && !item.proposal_id
-      ? (workspace?.items.filter(
-          (candidate) =>
-            candidate.kind === "proposal" &&
-            ["OP_PLAN_CONFIRM", "OP_PLAN_REGENERATE"].includes(
-              candidate.proposal_type ?? "",
-            ) &&
-            candidate.goal_id === item.goal_id &&
-            ["PENDING", "FAILED"].includes(candidate.status),
-        ) ?? [])
-      : [];
   switch (item.kind) {
     case "goal":
       return <WorkbenchGoalView item={item} />;
@@ -82,21 +70,6 @@ export function WorkbenchItemView({
             <span className="text-label text-muted-foreground">
               {t("chat.workbench.generationReadonly")}
             </span>
-            {pendingPlans.map((proposal, index) => (
-              <Button
-                key={proposal.id}
-                variant="outline"
-                size="sm"
-                onClick={() => workspace?.openItem(`proposal:${proposal.id}`)}
-              >
-                {t(
-                  pendingPlans.length === 1
-                    ? "chat.workbench.openPendingPlan"
-                    : "chat.workbench.openPendingPlanNumber",
-                  { index: index + 1 },
-                )}
-              </Button>
-            ))}
             {item.proposal_id ? (
               <Button
                 variant="outline"
@@ -131,6 +104,24 @@ export function WorkbenchItemView({
               onClick={() => workspace?.openItem(`run:${item.run_id}`)}
             >
               {t("chat.workbench.openRun")}
+            </Button>
+          ) : null}
+          {item.status === "FAILED" &&
+          !item.run_id &&
+          item.retry_generation_id ? (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!workspace?.canSend}
+              onClick={() =>
+                workspace?.sendMessage(
+                  t("chat.workbench.retryGenerationMessage", {
+                    generationId: item.retry_generation_id,
+                  }),
+                )
+              }
+            >
+              {t("chat.workbench.retryGeneration")}
             </Button>
           ) : null}
         </div>

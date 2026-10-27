@@ -43,6 +43,7 @@ type PlanItem = {
   goal_type?: string | null;
   target_date?: string | null;
   daily_minutes?: number | null;
+  daily_limit_minutes?: number | null;
   target_score?: number | null;
   goal_id?: string | StepOutputRef | null;
   depends_on?: number[];
@@ -374,6 +375,12 @@ function PlanItemRow({
           value: t("chat.operationProposal.goalFields.dailyMinutesValue", {
             count: item.daily_minutes,
           }),
+        })
+      : "",
+    item.daily_limit_minutes != null
+      ? t("chat.batchPlan.paramValue", {
+          label: t("chat.planDraft.dailyLimit"),
+          value: String(item.daily_limit_minutes),
         })
       : "",
     item.target_score != null

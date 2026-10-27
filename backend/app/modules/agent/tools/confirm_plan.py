@@ -10,6 +10,8 @@ import json
 from typing import Any
 
 from langchain_core.tools import tool
+from pydantic import ValidationError
+from sqlalchemy import select
 
 from app.modules.agent.operations.plan_confirm import CONFIRM_PLAN_ACTION
 from app.modules.agent.operations.registry import (
@@ -18,15 +20,18 @@ from app.modules.agent.operations.registry import (
 )
 from app.modules.agent.runtime import current_agent_runtime
 from app.modules.agent.schemas import PlanConfirmPayload
+from app.modules.agent.turns.models import ChatTurnToolEffect
+from app.modules.library.models import AgentProposal
 
 CONFIRM_PLAN_TOOL_NAME = "confirm_plan"
 
 
 @tool(args_schema=lenient_tool_args_schema(PlanConfirmPayload))
 async def confirm_plan(**kwargs: Any) -> str:
-    """把学习计划草案提交用户确认（草案此刻仍未保存）。
+    """把尚无确认入口的学习计划草案提交用户确认。
 
-    参数 = generate_learning_plan 返回的 plan 字段原样：goal_id 与 phases
+    generate_learning_plan 已返回 proposal_id 时直接打开该稿，不重复提交。
+    兼容尚未保存的草案参数：goal_id 与 phases
     （每项含 action_type / content / estimated_minutes / reason / record_id /
     scheduled_date）。必须逐字段照抄草案、不加改动不删项——确认卡展示的与
     落库写入的是同一份载荷，改动会破坏一致性。草案 JSON 只通过本工具的参数
@@ -39,6 +44,40 @@ async def confirm_plan(**kwargs: Any) -> str:
             {"ok": False, "error": "AGENT_CONTEXT_UNBOUND", "proposals": []},
             ensure_ascii=False,
         )
+    if runtime.turn_id is not None:
+        try:
+            requested = PlanConfirmPayload.model_validate(kwargs)
+        except ValidationError:
+            requested = None
+        if requested is not None:
+            async with runtime.session_factory() as session:
+                results = await session.scalars(
+                    select(ChatTurnToolEffect.result_json).where(
+                        ChatTurnToolEffect.turn_id == runtime.turn_id,
+                        ChatTurnToolEffect.tool_name == "generate_learning_plan",
+                        ChatTurnToolEffect.status == "SUCCEEDED",
+                    )
+                )
+                for raw in results:
+                    generated = json.loads(raw or "{}")
+                    if generated.get("proposal_id") and generated.get(
+                        "plan"
+                    ) == requested.model_dump(mode="json"):
+                        proposal = await session.get(AgentProposal, generated["proposal_id"])
+                        assert proposal is not None
+                        return json.dumps(
+                            {
+                                "ok": True,
+                                "proposals": [
+                                    {
+                                        "proposal_id": proposal.id,
+                                        "action": CONFIRM_PLAN_ACTION,
+                                        "status": proposal.status,
+                                    }
+                                ],
+                            },
+                            ensure_ascii=False,
+                        )
     payload = await submit_operation(
         runtime,
         CONFIRM_PLAN_ACTION,

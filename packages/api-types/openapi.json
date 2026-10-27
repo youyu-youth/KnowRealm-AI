@@ -13841,6 +13841,28 @@
             ],
             "title": "Course Id"
           },
+          "draft_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Id"
+          },
+          "draft_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Revision"
+          },
           "error_code": {
             "anyOf": [
               {
@@ -13933,6 +13955,17 @@
               }
             ],
             "title": "Proposal Type"
+          },
+          "retry_generation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry Generation Id"
           },
           "run_id": {
             "anyOf": [

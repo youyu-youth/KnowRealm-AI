@@ -8408,6 +8408,10 @@ export interface components {
         WorkbenchItemOut: {
             /** Course Id */
             course_id?: string | null;
+            /** Draft Id */
+            draft_id?: string | null;
+            /** Draft Revision */
+            draft_revision?: number | null;
             /** Error Code */
             error_code?: string | null;
             /** Goal Id */
@@ -8431,6 +8435,8 @@ export interface components {
             proposal_id?: string | null;
             /** Proposal Type */
             proposal_type?: string | null;
+            /** Retry Generation Id */
+            retry_generation_id?: string | null;
             /** Run Id */
             run_id?: string | null;
             /** Status */

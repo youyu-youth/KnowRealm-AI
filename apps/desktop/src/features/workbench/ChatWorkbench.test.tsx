@@ -7,6 +7,8 @@ import { renderWithQuery } from "@/test/test-utils";
 import { server } from "@/mocks/server";
 import { TEST_SIDECAR_URL } from "@/mocks/handlers";
 import { ChatWorkbench } from "@/features/workbench/ChatWorkbench";
+import { WorkbenchItemView } from "@/features/workbench/WorkbenchItemView";
+import { WorkbenchContext } from "@/features/workbench/WorkbenchContext";
 import { useWorkbenchStore } from "@/features/workbench/workbenchStore";
 import type { WorkbenchItem } from "@/features/workbench/api";
 
@@ -44,6 +46,56 @@ beforeEach(() => {
     http.get(`${TEST_SIDECAR_URL}/api/chat-sessions/:id/workbench`, () =>
       HttpResponse.json({ items, unavailable: false }),
     ),
+  );
+});
+
+it("旧生成记录不猜测同目标新稿，失败重试沿原对话入口", () => {
+  const sendMessage = vi.fn();
+  const generation: WorkbenchItem = {
+    kind: "generation",
+    id: "old",
+    title: "",
+    status: "SUCCEEDED",
+    goal_id: "goal-1",
+  };
+  const context = {
+    items: [
+      {
+        kind: "proposal",
+        id: "new",
+        title: "",
+        status: "PENDING",
+        proposal_type: "OP_PLAN_CONFIRM",
+        goal_id: "goal-1",
+      } satisfies WorkbenchItem,
+    ],
+    openItem: vi.fn(),
+    sendMessage,
+    canSend: true,
+    registerSend: () => () => {},
+  };
+  const view = renderWithQuery(
+    <WorkbenchContext.Provider value={context}>
+      <WorkbenchItemView item={generation} sessionId="chat" />
+    </WorkbenchContext.Provider>,
+  );
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  view.rerender(
+    <WorkbenchContext.Provider value={context}>
+      <WorkbenchItemView
+        item={{
+          ...generation,
+          status: "FAILED",
+          error_code: "PROVIDER_REQUEST_FAILED",
+          retry_generation_id: "old",
+        }}
+        sessionId="chat"
+      />
+    </WorkbenchContext.Provider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "重试生成" }));
+  expect(sendMessage).toHaveBeenCalledWith(
+    "请重试学习计划生成请求 old，沿用原参数。",
   );
 });
 
@@ -186,6 +238,7 @@ it("生成记录可打开当前待确认稿，关闭重开保留编辑并按修�
           {
             kind: "generation",
             id: "old-generation",
+            proposal_id: proposal.id,
             title: "原始生成记录",
             status: "SUCCEEDED",
             goal_id: proposal.payload.goal_id,
@@ -250,7 +303,7 @@ it("生成记录可打开当前待确认稿，关闭重开保留编辑并按修�
   expect(within(generation).getByText("生成记录，只读")).toBeVisible();
   expect(within(generation).queryAllByRole("spinbutton")).toHaveLength(0);
   fireEvent.click(
-    within(generation).getByRole("button", { name: "打开待确认计划" }),
+    within(generation).getByRole("button", { name: "查看计划提案" }),
   );
   const draft = await screen.findByRole("region", { name: "待确认草案" });
   const dates = await within(draft).findAllByLabelText("排期日期");

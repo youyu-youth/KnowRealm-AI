@@ -253,6 +253,9 @@ class BatchPlanItemPayload(BaseModel):
     goal_id: str | StepOutputRef | None = Field(
         default=None, description="学习目标 id（generate_plan_draft），或指向建目标步骤输出的引用"
     )
+    daily_limit_minutes: int | None = Field(
+        default=None, ge=1, le=1440, description="明确每日上限分钟数（generate_plan_draft 可选）"
+    )
     depends_on: list[int] = Field(
         default_factory=list[int],
         description="依赖项在本计划内的索引（0 起、必须小于自身索引）；依赖项未成功则本项跳过",
