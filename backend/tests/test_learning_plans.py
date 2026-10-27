@@ -54,7 +54,7 @@ from app.modules.learning_plan.schemas import (
     PlanSuggestions,
 )
 from app.modules.learning_plan.service import GoalService, PlanService
-from app.modules.llm.service import StructuredModelResult
+from app.modules.llm.service import StructuredGenerationCheckpoint, StructuredModelResult
 from app.modules.settings.config import LlmProviderConfig
 from app.shared.errors import CodedHTTPException
 from tests.plan_draft_helpers import confirm_saved_plan
@@ -762,6 +762,83 @@ async def test_generate_draft_packs_dates_and_writes_nothing(
         assert outcome.materials_used == 1
         # 草案零落库（spec 用户故事 11）。
         assert await plan_row_count(session_factory) == 0
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("suggestions", [False, True])
+@pytest.mark.parametrize("failure_stage", ["cache", "commit"])
+async def test_generation_checkpoint_failure_propagates_and_rolls_back(
+    tmp_path: Path, suggestions: bool, failure_stage: str
+) -> None:
+    async with bare_db(tmp_path) as session_factory:
+        await seed_course(session_factory)
+        await seed_goal(session_factory)
+        if failure_stage == "commit":
+            await run_sql(
+                "CREATE TRIGGER reject_usage BEFORE INSERT ON llm_call_logs "
+                "BEGIN SELECT RAISE(ABORT, 'usage commit rejected'); END",
+                {},
+                session_factory,
+            )
+
+        async def save_result(session: AsyncSession, output: dict[str, object]) -> bool:
+            assert ("phases" in output) is not suggestions
+            await session.execute(
+                text("UPDATE courses SET name = '未提交的缓存' WHERE id = :id"), {"id": COURSE_ID}
+            )
+            if failure_stage == "cache":
+                raise RuntimeError("checkpoint rejected")
+            return True
+
+        with pytest.raises(
+            RuntimeError if failure_stage == "cache" else SqlaIntegrityError,
+            match="checkpoint rejected" if failure_stage == "cache" else "usage commit rejected",
+        ):
+            await PlanGenerationService.generate(
+                session_factory=session_factory,
+                goal=await goal_of(session_factory),
+                provider=TEST_PROVIDER,
+                today=TODAY,
+                materials=[]
+                if suggestions
+                else [MaterialDigest(RECORD_ID, "资料", "DOCUMENT", "")],
+                evidence=[],
+                draft_model=FakeDraftModel(sample_draft()),
+                suggestions_model=FakeSuggestionsModel(sample_suggestions()),
+                checkpoint=StructuredGenerationCheckpoint(None, save_result),
+            )
+        async with session_factory() as session:
+            assert (
+                await session.scalar(
+                    text("SELECT name FROM courses WHERE id = :id"), {"id": COURSE_ID}
+                )
+                == "Agent 工程"
+            )
+            assert await session.scalar(text("SELECT COUNT(*) FROM llm_call_logs")) == 0
+
+
+@pytest.mark.anyio
+async def test_generation_without_checkpoint_keeps_log_failure_nonblocking(tmp_path: Path) -> None:
+    async with bare_db(tmp_path) as session_factory:
+        await seed_course(session_factory)
+        await seed_goal(session_factory)
+        await run_sql(
+            "CREATE TRIGGER reject_usage BEFORE INSERT ON llm_call_logs "
+            "BEGIN SELECT RAISE(ABORT, 'usage commit rejected'); END",
+            {},
+            session_factory,
+        )
+        outcome = await PlanGenerationService.generate(
+            session_factory=session_factory,
+            goal=await goal_of(session_factory),
+            provider=TEST_PROVIDER,
+            today=TODAY,
+            materials=[MaterialDigest(RECORD_ID, "资料", "DOCUMENT", "")],
+            evidence=[],
+            draft_model=FakeDraftModel(sample_draft()),
+        )
+        assert outcome.kind == "DRAFT"
+        assert outcome.plan is not None
 
 
 @pytest.mark.anyio

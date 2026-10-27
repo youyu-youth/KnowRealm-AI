@@ -77,3 +77,12 @@ API 用例执行生产迁移、真实 SQLite、生产 lifespan/Worker 和领域�
 - 原有回归的确认参数曾关联一份生成结果没有引用的资料，且两个工具调用共用默认调用身份，未有效覆盖兼容匹配失败后的真实写入。本次改为实际相同计划内容和不同工具调用身份；验证六类输入（省略、相同、空上限、不同上限、不同内容、无效内容）与三档权限共 18 例，全部检查零正式计划、仅一提案、原上限及保存/重启。
 - 18 例定向通过：`.pytest-tmp-runs/20261027T092111Z-67389b1f/backend`。最终工作台/学习计划/计划编辑 84 项通过：`.pytest-tmp-runs/20261027T092336Z-e9cfb2b7/backend`；命令 `uv run --frozen --directory backend python -m scripts.run_tests backend tests/test_chat_workbench.py tests/test_learning_plans.py tests/test_plan_editing.py`。范围 Ruff、格式、Pyright 通过，0 类型错误；临时诊断输出已删除。
 - 本补修未重新运行全量、真实模型或原生桌面。前文全量结果对应 `3d35938`，不覆盖本次业务源码；既有全量红灯保留。本次验证只替换模型供应商边界，领域、受控入口和事务均为生产实现。
+
+
+## 恢复结果保存异常补修（2026-10-27）
+
+- 用户评审问题已复现：`_call_structured_model` 的恢复保存回调借用 `write_llm_call_log` 事务，原日志入口吞掉保存回调及事务提交异常。缓存未保存时生成服务仍返回 DRAFT/SUGGESTIONS，不符合恢复要求。RED 为 `.pytest-tmp-runs/20261027T093227Z-123d0e32/backend`：缓存抛错、提交失败各覆盖草稿/无资料建议，共 4 例均未抛出预期错误；普通日志失败对照通过。
+- 最小修复仅调整统一日志入口的异常策略：默认沿用普通日志失败不阻塞；存在已校验输出且需要保存恢复结果时，显式传递保存/提交异常。缓存与消费日志仍使用同一事务，失败整体回滚，不改事务边界、普通聊天日志或模型调用方式，不新增接口、工具、依赖或错误码。
+- 通过生产迁移 SQLite 和公开 `PlanGenerationService.generate` 接口验收；外部模型用既有 Fake 模型。缓存回调先实际写数据库再抛错，或通过 SQLite 触发器拒绝日志提交，确认异常向上传递且写入和日志均回滚；无恢复缓存时，同样的日志提交失败仍可返回生成内容。
+- 定向 5 项 GREEN：`.pytest-tmp-runs/20261027T093402Z-2ca55e67/backend`。最终学习计划、工作台、批量生成及用量设置回归 80 项通过：`.pytest-tmp-runs/20261027T093516Z-ab388931/backend`；命令 `uv run --frozen --directory backend python -m scripts.run_tests backend tests/test_learning_plans.py tests/test_chat_workbench.py tests/test_agent_multi_source_run.py tests/test_llm_usage_settings.py`。范围 Ruff、格式和 Pyright 通过，0 类型错误。
+- 本次未重新运行全量、真实模型或原生桌面；此前全量仍对应 `3d35938` 并保持失败记录。修复防止保存失败被报告为成功；数据库未成功提交的外部模型结果无法凭空恢复，不将本次修复描述为数据库故障时也能保证外部调用绝不重复。
