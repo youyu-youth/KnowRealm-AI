@@ -96,3 +96,12 @@ API 用例执行生产迁移、真实 SQLite、生产 lifespan/Worker 和领域�
 - 新回归覆盖每日投入变化、期限变化、起始日期变化和缺少依据的旧失败记录。先失败、关闭应用并重新启动，再重试/明确新生成，通过实际模型调用次数、生成结果日期、失败原因、零提案与最终保存的请求依据验证。日期用例只推进工具登记新请求的日期读取，不把它描述为整机跨日验收；模型仅在外部供应商边界替身。
 - 定向生成依据与多级重试 4 项通过：`.pytest-tmp-runs/20261027T095232Z-2c9a8d65/backend`。最终工作台、学习计划、批量生成相关 82 项通过：`.pytest-tmp-runs/20261027T095404Z-536b366c/backend`；命令 `uv run --frozen --directory backend python -m scripts.run_tests backend tests/test_chat_workbench.py tests/test_learning_plans.py tests/test_agent_multi_source_run.py`。范围 Ruff、格式、Pyright 通过，0 类型错误，无接口、工具参数、依赖或数据库结构变化。
 - 本次未重新运行全量、真实模型或原生桌面；前述全量仍只对应 `3d35938`，既有失败记录保留，不能作为本次源码的全量结果。
+
+## 后台结果历史定位补修（2026-10-27）
+
+- 用户评审问题已复现：后台生成及其提案已有来源轮次，但工作台未从该轮次读取最终回答编号，历史入口仅按消息编号筛选，结果落在聊天顶部。公开 API/SQLite/生产 Worker 回归先失败于展示消息编号为空，RED 证据 `.pytest-tmp-runs/20261027T100622Z-72a05d67/backend`。
+- 修复仅补工作台只读投影：后台生成通过既有来源轮次取得 final_message_id，草稿提案复用已有展示关联逻辑。未写回 AgentProposal.message_id，未新增接口、字段、依赖或前端业务逻辑；异步提案原始消息编号仍为空，不补造消息归属事实。
+- 扩展现有后台生成回归：同一会话生成两份独立草稿，分别核对真实轮次及最终回答，确认第一份后重启，重新查询两份结果及提案的展示关联；通过原提案 API 确认消息编号仍为空。新增历史消息界面回归，验证两条回答各自打开对应生成记录和草稿，顶部没有重复入口。模型仅替换供应商边界，后端 API/SQLite/Worker 为真实实现；前端使用组件测试及工作台数据替身。
+- 前端相关 24 项通过：`.pytest-tmp-runs/20261027T100858Z-066a0033/frontend`；命令 `uv run --frozen --directory backend python -m scripts.run_tests frontend src/features/chat/ChatMessageList.test.tsx src/features/workbench/ChatWorkbench.test.tsx`。后端工作台、学习计划及批量生成首轮 81 通过/1 失败：`.pytest-tmp-runs/20261027T101226Z-de67be47/backend`；命令 `uv run --frozen --directory backend python -m scripts.run_tests backend tests/test_chat_workbench.py tests/test_learning_plans.py tests/test_agent_multi_source_run.py`。失败为原有直接生成“记账后重启”用例，日志有恢复任务异常，恢复结果已成功但该次目录未列出提案；未确定异常根因，不将其归类为已修复或稳定历史失败。
+- 单独复核该恢复用例的两条路径及本次后台历史定位，共 3 项通过：`.pytest-tmp-runs/20261027T101717Z-50298c36/backend`。首轮失败保留，不宣称整批通过。范围脚本的前端 ESLint/Prettier/双 TypeScript 检查及构建通过；修正测试格式和变量类型后，后端 Ruff、格式及 Pyright 通过（0 错误）。
+- 本次未重跑全量、真实模型或 Tauri/WebView2，原全量仅对应 `3d35938` 并保留失败。没有数据库结构或原始提案消息归属变更，已有后台结果再次读取时即可获得展示关联。

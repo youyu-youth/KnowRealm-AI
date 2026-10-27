@@ -13,6 +13,8 @@ import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithQuery as renderWithQueryClient } from "@/test/test-utils";
 import { ChatMessageList } from "@/features/chat/ChatMessageList";
+import { WorkbenchContext } from "@/features/workbench/WorkbenchContext";
+import type { WorkbenchItem } from "@/features/workbench/api";
 import type {
   ChatMessage,
   ChatResponseProcess,
@@ -65,6 +67,65 @@ function assistantMessage(content: string): ChatMessage {
 }
 
 const DRAFT_JSON = `{"goal_id":"90000000-0000-4000-8000-000000000001","phases":[{"title":"第一阶段","items":[{"action_type":"CUSTOM","content":"任务 1","estimated_minutes":60,"reason":"理由","record_id":null,"concept_id":null,"scheduled_date":"2026-09-29"},{"action_type":"CUSTOM","content":"任务 2","estimated_minutes":30,"reason":"理由","record_id":null,"concept_id":null,"scheduled_date":"2026-09-30"}]}]}`;
+
+it("两次后台生成分别从原历史回答打开对应结果，不集中到聊天顶部", () => {
+  const openItem = vi.fn();
+  const items: WorkbenchItem[] = [1, 2].flatMap((index) => [
+    {
+      kind: "generation",
+      id: `job-${index}`,
+      title: `生成 ${index}`,
+      status: "SUCCEEDED",
+      turn_id: `turn-${index}`,
+      message_id: `answer-${index}`,
+      proposal_id: `proposal-${index}`,
+    },
+    {
+      kind: "proposal",
+      id: `proposal-${index}`,
+      title: `草稿 ${index}`,
+      status: "PENDING",
+      turn_id: `turn-${index}`,
+      message_id: `answer-${index}`,
+    },
+  ]);
+  renderWithQuery(
+    <WorkbenchContext.Provider
+      value={{
+        items,
+        openItem,
+        sendMessage: vi.fn(),
+        canSend: true,
+        registerSend: () => () => {},
+      }}
+    >
+      <ChatMessageList
+        {...BASE}
+        messages={[1, 2].map((index) => ({
+          ...assistantMessage(`已受理第 ${index} 次生成`),
+          id: `answer-${index}`,
+        }))}
+        streamingText={null}
+      />
+    </WorkbenchContext.Provider>,
+  );
+  expect(screen.getAllByRole("list", { name: "计划与任务" })).toHaveLength(2);
+  for (const index of [1, 2]) {
+    const answer = screen.getByText(`已受理第 ${index} 次生成`).closest("li");
+    if (!answer) throw new Error("找不到历史回答");
+    const results = within(answer).getByRole("list", {
+      name: "计划与任务",
+    });
+    const buttons = within(results).getAllByRole("button", {
+      name: "在工作台打开",
+    });
+    expect(buttons).toHaveLength(2);
+    fireEvent.click(buttons[0]);
+    expect(openItem).toHaveBeenLastCalledWith(`generation:job-${index}`);
+    fireEvent.click(buttons[1]);
+    expect(openItem).toHaveBeenLastCalledWith(`proposal:proposal-${index}`);
+  }
+});
 
 describe("ChatMessageList — 计划草案 JSON 正文兜底（工单 02 真机验收修复）", () => {
   it("正文整体是草案 JSON 时渲染折叠块而非裸 JSON", () => {

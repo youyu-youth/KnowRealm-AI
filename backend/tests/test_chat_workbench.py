@@ -342,19 +342,24 @@ async def test_background_generation_keeps_direct_run_and_messageless_proposal(
         tmp_path,
         monkeypatch,
         replies=[
-            ToolCallReply(
-                "plan_batch_operations",
-                {
-                    "items": [
-                        {
-                            "action": "generate_plan_draft",
-                            "goal_id": GOAL_ID,
-                            "daily_limit_minutes": 60,
-                        }
-                    ]
-                },
-            ),
-            ["任务已受理"],
+            reply
+            for index in range(2)
+            for reply in (
+                ToolCallReply(
+                    "plan_batch_operations",
+                    {
+                        "items": [
+                            {
+                                "action": "generate_plan_draft",
+                                "goal_id": GOAL_ID,
+                                "daily_limit_minutes": 60,
+                            }
+                        ]
+                    },
+                    call_id=f"background-call-{index}",
+                ),
+                ["任务已受理"],
+            )
         ],
     ) as (app, client, _captured):
         await seed_course(app.state.session_factory)
@@ -405,6 +410,8 @@ async def test_background_generation_keeps_direct_run_and_messageless_proposal(
             )
         finally:
             release.set()
+        turn = await wait_terminal(client, submitted.json()["id"])
+        assert turn["status"] == "COMPLETED"
         final: dict[str, Any] = {}
         generated: dict[str, Any] = {}
         for _ in range(150):
@@ -416,7 +423,13 @@ async def test_background_generation_keeps_direct_run_and_messageless_proposal(
         assert generated["status"] == "SUCCEEDED"
         proposal = next(item for item in final["items"] if item["id"] == generated["proposal_id"])
         assert proposal["kind"] == "proposal"
-        assert proposal["message_id"] is None
+        assert generated["turn_id"] == proposal["turn_id"] == turn["id"]
+        assert generated["message_id"] == proposal["message_id"] == turn["final_message_id"]
+        assert turn["final_message_id"] is not None
+        proposals = (await client.get("/api/proposals", params={"session_id": session_id})).json()
+        assert (
+            next(item for item in proposals if item["id"] == proposal["id"])["message_id"] is None
+        )
         assert proposal["status"] == "PENDING"
         assert proposal["id"] != old_proposal.json()["id"]
         after_old = (await client.get(old_url)).json()
@@ -428,6 +441,34 @@ async def test_background_generation_keeps_direct_run_and_messageless_proposal(
         assert draft["id"] == generated["draft_id"]
         assert draft["payload"]["daily_limit_minutes"] == 60
         assert draft["revision"] == generated["draft_revision"] == 1
+        second = await submit(client, session_id, "再生成一份计划草案", request_id="background-2")
+        assert second.status_code == 202
+        second_turn = await wait_terminal(client, second.json()["id"])
+        assert second_turn["status"] == "COMPLETED"
+        items: list[dict[str, Any]] = []
+        second_jobs: list[dict[str, Any]] = []
+        for _ in range(150):
+            items = (await client.get(f"/api/chat-sessions/{session_id}/workbench")).json()["items"]
+            second_jobs = [
+                item
+                for item in items
+                if item["kind"] == "generation" and item["turn_id"] == second_turn["id"]
+            ]
+            if second_jobs and second_jobs[0]["status"] == "SUCCEEDED":
+                break
+            await asyncio.sleep(0.1)
+        assert len(second_jobs) == 1 and second_jobs[0]["status"] == "SUCCEEDED"
+        assert second_jobs[0]["proposal_id"] != proposal["id"]
+        expected_origins = {
+            generated["id"]: (turn["id"], turn["final_message_id"]),
+            proposal["id"]: (turn["id"], turn["final_message_id"]),
+            second_jobs[0]["id"]: (second_turn["id"], second_turn["final_message_id"]),
+            second_jobs[0]["proposal_id"]: (second_turn["id"], second_turn["final_message_id"]),
+        }
+        assert turn["final_message_id"] != second_turn["final_message_id"]
+        for item in items:
+            if item["id"] in expected_origins:
+                assert (item["turn_id"], item["message_id"]) == expected_origins[item["id"]]
         confirmed = await client.post(
             f"/api/proposals/{proposal['id']}/confirm",
             json={"draft_id": draft["id"], "draft_revision": draft["revision"]},
@@ -436,6 +477,16 @@ async def test_background_generation_keeps_direct_run_and_messageless_proposal(
         plan_id = confirmed.json()["result"]["plan_id"]
         applied = (await client.get(f"/api/chat-sessions/{session_id}/workbench")).json()
         assert any(item["kind"] == "plan" and item["id"] == plan_id for item in applied["items"])
+
+    async with recovery_app(tmp_path, monkeypatch) as (_app, client, _captured):
+        restored = (await client.get(f"/api/chat-sessions/{session_id}/workbench")).json()["items"]
+        for item_id, origin in expected_origins.items():
+            item = next(item for item in restored if item["id"] == item_id)
+            assert (item["turn_id"], item["message_id"]) == origin
+        proposals = (await client.get("/api/proposals", params={"session_id": session_id})).json()
+        assert all(
+            item["message_id"] is None for item in proposals if item["id"] in expected_origins
+        )
 
 
 @pytest.mark.anyio

@@ -203,6 +203,11 @@ async def workbench_catalog(session: AsyncSession, session_id: str) -> Workbench
                         value if isinstance(value := result.get("draft_revision"), int) else None
                     ),
                     turn_id=origins[operation.run_id].id if operation.run_id in origins else None,
+                    message_id=(
+                        origins[operation.run_id].final_message_id
+                        if operation.run_id in origins
+                        else None
+                    ),
                     error_code=job.error_code,
                 )
             )
