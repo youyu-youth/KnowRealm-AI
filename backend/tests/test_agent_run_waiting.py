@@ -46,7 +46,7 @@ from app.modules.capture.web_fetch_worker import web_fetch_spec
 from app.modules.jobs.models import ProcessingJob
 from app.modules.jobs.runner import CancelClaim, JobRunner, Ready, WaitingClaim
 from app.shared.events import RecordInvalidationNotifier
-from tests.batch_plan_helpers import confirm_saved_batch
+from tests.batch_plan_helpers import batch_request, confirm_saved_batch
 
 NOW = "2026-09-30T08:00:00.000000Z"
 LATER = "2026-09-30T09:00:00.000000Z"
@@ -130,7 +130,9 @@ async def invoke_plan(
         )
     )
     try:
-        raw = await plan_batch_operations.ainvoke({"items": entries})
+        raw = await plan_batch_operations.ainvoke(
+            await batch_request(session_factory, entries, session_id)
+        )
         return dict(json.loads(raw))
     finally:
         reset_agent_runtime_context(token)

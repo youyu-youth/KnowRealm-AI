@@ -1904,6 +1904,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/proposals/{proposal_id}/batch-repreview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Repreview Batch Plan */
+        post: operations["repreview_batch_plan_api_proposals__proposal_id__batch_repreview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/proposals/{proposal_id}/confirm": {
         parameters: {
             query?: never;
@@ -3495,6 +3512,8 @@ export interface components {
              */
             saved_at: string;
             snapshot: components["schemas"]["BatchPlanSnapshot"];
+            /** Source Proposal Id */
+            source_proposal_id?: string | null;
         };
         /** BatchDraftSave */
         BatchDraftSave: {
@@ -3601,6 +3620,11 @@ export interface components {
              */
             name?: string | null;
             /**
+             * Operation Id
+             * @description 延展中要复用或修订的既有步骤身份
+             */
+            operation_id?: string | null;
+            /**
              * Path
              * @description 本地文档绝对路径（ingest_local_document）
              */
@@ -3651,9 +3675,8 @@ export interface components {
          * BatchPlanPayload
          * @description OP_BATCH 提案判别载荷（spec 决策 13）：对象集合＋逐项参数＋计划版本。
          *
-         *     plan_version / auth_mode / instruction_text 由提交路径注入（模型只能提供
-         *     items）：版本在提交时按活跃 run 计算（重规划递增），档位与触发指令原文是
-         *     Run 固化的授权依据素材（确认时随 run 落库）。
+         *     延展显式绑定 run_id / base_plan_version，不推断会话当前任务。
+         *     plan_version 为批准后的版本，auth_mode / instruction_text 由提交路径注入。
          */
         BatchPlanPayload: {
             /**
@@ -3661,6 +3684,8 @@ export interface components {
              * @default REQUEST_APPROVAL
              */
             auth_mode: components["schemas"]["AuthMode"];
+            /** Base Plan Version */
+            base_plan_version?: number | null;
             /**
              * Instruction Text
              * @description 触发指令原文（提交路径注入，Run 固化）
@@ -3668,9 +3693,9 @@ export interface components {
             instruction_text?: string | null;
             /**
              * Intent
-             * @description NEW 为独立新建；空值保留旧协议
+             * @description NEW 独立新建；EXTEND 固定任务版本延展；空值只供历史读取
              */
-            intent?: "NEW" | null;
+            intent?: ("NEW" | "EXTEND") | null;
             /** Items */
             items: components["schemas"]["BatchPlanItemPayload"][];
             /**
@@ -3679,6 +3704,8 @@ export interface components {
              * @default 1
              */
             plan_version: number;
+            /** Run Id */
+            run_id?: string | null;
         };
         /**
          * BatchPlanSnapshot
@@ -3692,6 +3719,18 @@ export interface components {
              * @default 1
              */
             plan_version: number;
+        };
+        /** BatchRepreviewRequest */
+        BatchRepreviewRequest: {
+            /** Base Plan Version */
+            base_plan_version?: number | null;
+            /**
+             * Intent
+             * @enum {string}
+             */
+            intent: "NEW" | "EXTEND";
+            /** Run Id */
+            run_id?: string | null;
         };
         /** Body_append_recording_chunk_api_recording_sessions__recording_session_id__chunks_post */
         Body_append_recording_chunk_api_recording_sessions__recording_session_id__chunks_post: {
@@ -16648,6 +16687,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BatchDraftOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    repreview_batch_plan_api_proposals__proposal_id__batch_repreview_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchRepreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentProposalOut"];
                 };
             };
             /** @description Validation Error */

@@ -2,7 +2,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { Check, X } from "lucide-react";
+import { X } from "lucide-react";
+import { BatchRepreviewActions } from "@/features/workbench/BatchRepreviewActions";
 
 import { AgentRunProgress } from "@/features/agent/AgentRunProgress";
 import { useCourseNames } from "@/features/chat/useCourseNames";
@@ -209,7 +210,8 @@ export function ChatBatchPlanCard({
           const status = overrides[proposal.id] ?? proposal.status;
           return (
             <li key={proposal.id} className="flex flex-col gap-2">
-              {proposal.payload?.intent === "NEW" ? (
+              {proposal.payload?.intent === "NEW" ||
+              proposal.payload?.intent === "EXTEND" ? (
                 <>
                   <DurableBatchDraft
                     proposalId={proposal.id}
@@ -290,7 +292,6 @@ function ActionablePlan({
   const payload = (proposal.payload ?? {}) as PlanPayload;
   const items = payload.items ?? [];
   const version = payload.plan_version ?? 1;
-  const snapshotStale = proposal.error_code === "OPERATION_SNAPSHOT_STALE";
   return (
     <div className="bg-surface-subtle flex flex-col gap-2 rounded-md px-2.5 py-2">
       {proposal.status === "FAILED" ? (
@@ -315,16 +316,13 @@ function ActionablePlan({
           </span>
         ) : null}
         <span className="min-w-0 flex-1" />
-        {!snapshotStale && !readOnly ? (
-          <Button
-            size="xs"
-            variant="outline"
+        {!readOnly ||
+        proposal.error_code === "BATCH_PLAN_REPREVIEW_REQUIRED" ? (
+          <BatchRepreviewActions
+            proposalId={proposal.id}
+            extend={Boolean(proposal.target_id)}
             disabled={busy}
-            onClick={() => onDecide(proposal.id, true)}
-          >
-            <Check data-icon="inline-start" aria-hidden="true" />
-            {t("chat.batchPlan.accept")}
-          </Button>
+          />
         ) : null}
         {!readOnly ? (
           <Button
@@ -349,9 +347,6 @@ function ActionablePlan({
           />
         ))}
       </ol>
-      <p className="text-label text-muted-foreground">
-        {t("chat.batchPlan.hint")}
-      </p>
     </div>
   );
 }
@@ -493,7 +488,11 @@ function SettledPlan({
   if (status === "REJECTED") {
     return (
       <p className="text-label text-muted-foreground">
-        {t("chat.batchPlan.rejected")}
+        {t(
+          proposal.error_code === "BATCH_PLAN_REPREVIEW_REQUIRED"
+            ? "chat.batchDraft.replaced"
+            : "chat.batchPlan.rejected",
+        )}
       </p>
     );
   }

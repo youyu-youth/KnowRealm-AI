@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { useCourseNames } from "@/features/chat/useCourseNames";
 import { BatchDraftEditor } from "@/features/workbench/BatchDraftEditor";
+import { BatchRepreviewActions } from "@/features/workbench/BatchRepreviewActions";
 import {
   batchDraftApi,
   batchDraftKey,
@@ -58,7 +59,11 @@ export function DurableBatchDraft({
     );
   const settled =
     readOnly || ["APPLIED", "REJECTED"].includes(saved.data.proposal_status);
-  const stale = saved.data.error_code === "OPERATION_SNAPSHOT_STALE";
+  const stale = [
+    "OPERATION_SNAPSHOT_STALE",
+    "AGENT_RUN_ALREADY_FINISHED",
+    "BATCH_PLAN_REPREVIEW_REQUIRED",
+  ].includes(saved.data.error_code ?? "");
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <p role="status" className="text-label text-muted-foreground">
@@ -75,6 +80,14 @@ export function DurableBatchDraft({
                 },
               )}
       </p>
+      {payload.intent === "EXTEND" ? (
+        <p className="text-label text-muted-foreground">
+          {t("chat.batchDraft.extensionVersion", {
+            id: payload.run_id?.slice(0, 8),
+            version: payload.base_plan_version,
+          })}
+        </p>
+      ) : null}
       {saved.data.error_code ? (
         <p role="alert" className="text-label text-destructive">
           {t(`errors.${saved.data.error_code}`, saved.data.error_code)}
@@ -109,18 +122,15 @@ export function DurableBatchDraft({
           </Button>
         </div>
       ) : null}
+      {stale ? (
+        <BatchRepreviewActions
+          proposalId={proposalId}
+          extend={payload.intent === "EXTEND"}
+          disabled={busy || Boolean(pending)}
+        />
+      ) : null}
       {!settled ? (
         <div className="flex flex-wrap gap-2 pt-2">
-          {stale ? (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy || Boolean(pending)}
-              onClick={() => change(payload)}
-            >
-              {t("chat.batchDraft.refreshPreview")}
-            </Button>
-          ) : null}
           <Button
             size="sm"
             disabled={busy || Boolean(pending) || stale}

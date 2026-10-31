@@ -38,6 +38,9 @@ class BatchPlanItemArgs(BaseModel):
             "generate_plan_draft（产出学习计划草案卡）"
         ),
     )
+    operation_id: str | None = Field(
+        default=None, description="要修订的待执行步骤 id；从任务查询取得"
+    )
     item_id: str | None = Field(
         default=None,
         description="目标资料条目 id（update / archive 必填，先用 search_library 查找消歧取得）",
@@ -105,13 +108,22 @@ class BatchPlanItemArgs(BaseModel):
 
 
 class BatchPlanToolArgs(BaseModel):
-    """计划工具参数（只暴露计划项：计划版本 / 档位 / 触发指令原文由后端注入）。"""
+    """计划工具参数：延展提供目标与基础版本，档位及指令原文由后端注入。"""
 
     model_config = ConfigDict(extra="forbid")
 
-    items: list[BatchPlanItemArgs] = Field(description="本批要整理的对象集合（逐项给出动作与参数）")
+    items: list[BatchPlanItemArgs] = Field(
+        default_factory=list[BatchPlanItemArgs], description="本批要整理的对象集合；重新预览时省略"
+    )
+    repreview_proposal_id: str | None = Field(
+        default=None, description="重新预览已有计划卡的 id，不能与 items 同传；明确 NEW 或 EXTEND"
+    )
     intent: Literal["NEW", "EXTEND"] | None = Field(
-        default=None, description="NEW 明确新建独立任务；EXTEND 继续原任务；省略保留既有行为"
+        default=None, description="NEW 新建独立任务；EXTEND 固定任务版本延展；省略按新建处理"
+    )
+    run_id: str | None = Field(default=None, description="EXTEND 必填，明确目标 Run，先查询消歧")
+    base_plan_version: int | None = Field(
+        default=None, description="EXTEND 必填，用户所见任务的计划版本"
     )
 
 
@@ -133,7 +145,9 @@ async def plan_batch_operations(**kwargs: Any) -> str:
     建目标步骤输出 goal_id）。
 
     用户明确要求独立新任务或另一批时传 intent=NEW，绝不合并到正在执行的任务；
-    继续原任务传 intent=EXTEND，不要把延展请求当作新建。
+    继续原任务传 intent=EXTEND，并传查询得到的 run_id 和 base_plan_version，缺失先查询或追问。
+    修订待执行步骤可传 operation_id；执行中或成功步骤不改写，需再执行时追加新步骤。
+    延展在所有授权档位都生成计划卡重新批准，过期卡或旧格式卡必须重新预览。
 
     调用后是否需要用户确认由系统按当前授权档位决定：需要时生成一张计划卡（整卡
     一次确认即授权本批次，逐项列出目标与参数），否则直接开始执行并给批次回执。
@@ -147,8 +161,9 @@ async def plan_batch_operations(**kwargs: Any) -> str:
     if runtime is None:
         return json.dumps({"ok": False, "error": "AGENT_CONTEXT_UNBOUND"}, ensure_ascii=False)
     args: dict[str, Any] = {"items": _plan_items(kwargs)}
-    if kwargs.get("intent") is not None:
-        args["intent"] = kwargs["intent"]
+    for name in ("intent", "run_id", "base_plan_version", "repreview_proposal_id"):
+        if kwargs.get(name) is not None:
+            args[name] = kwargs[name]
     payload = await submit_batch_plan(runtime, args)
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
 
@@ -169,7 +184,7 @@ def _plan_items(kwargs: dict[str, Any]) -> list[dict[str, Any]]:
             continue
         items.append(
             raw
-            if kwargs.get("intent") == "NEW"
+            if kwargs.get("intent") in ("NEW", "EXTEND")
             else {key: value for key, value in raw.items() if value is not None and value != []}
         )
     return items

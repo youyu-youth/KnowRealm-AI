@@ -10,6 +10,17 @@ export const batchDraftKey = (id: string) =>
 const path = (id: string) => `/api/proposals/${id}/batch-draft`;
 
 export const batchDraftApi = {
+  repreview: (
+    id: string,
+    body: components["schemas"]["BatchRepreviewRequest"],
+  ) =>
+    apiFetch<components["schemas"]["AgentProposalOut"]>(
+      `/api/proposals/${id}/batch-repreview`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+    ),
   get: (id: string) => apiFetch<BatchDraft>(path(id)),
   save: (id: string, baseRevision: number, payload: BatchContent) =>
     apiFetch<BatchDraft>(path(id), {

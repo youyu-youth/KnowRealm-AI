@@ -50,7 +50,7 @@ from datetime import datetime, timedelta
 from typing import Any, cast
 
 from loguru import logger
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -294,13 +294,27 @@ def _dependency_blocked(dependencies: list[str], statuses: dict[str, str]) -> bo
 
 
 async def _record_step_retry(
-    session_factory: async_sessionmaker[AsyncSession], run_id: str, operation_id: str
+    session_factory: async_sessionmaker[AsyncSession],
+    run_id: str,
+    operation_id: str,
+    plan_version: int,
 ) -> bool:
     """瞬时失败记账（独立小事务，工单 06 spec 决策 20）：attempts 递增＋
     attempts_json 留痕、状态保持 PLANNED（交回推进循环重试，下轮从头重检
     取消 / 授权 / 版本）。返回 False＝重试额度耗尽（调用方转失败记账）。"""
     now = utcnow()
     async with session_factory() as session, session.begin():
+        await session.execute(
+            update(AgentRun).where(AgentRun.id == run_id).values(updated_at=AgentRun.updated_at)
+        )
+        run = await session.get(AgentRun, run_id)
+        if (
+            run is None
+            or run.cancel_requested
+            or run.status != RunStatus.RUNNING
+            or run.plan_version != plan_version
+        ):
+            return False
         operation = await session.get(AgentOperation, operation_id)
         if (
             operation is None
@@ -321,17 +335,31 @@ async def _record_step_retry(
 
 
 async def _record_step_failure(
-    session_factory: async_sessionmaker[AsyncSession], run_id: str, operation_id: str, code: str
+    session_factory: async_sessionmaker[AsyncSession],
+    run_id: str,
+    operation_id: str,
+    code: str,
+    plan_version: int,
 ) -> None:
     """失败记账（独立小事务，业务写已随主事务回滚＝未发生）：operation 落 FAILED
     ＋稳定错误码；冲突 / 需确认再转 WAITING_USER 等用户处理。"""
     now = utcnow()
     async with session_factory() as session, session.begin():
+        await session.execute(
+            update(AgentRun).where(AgentRun.id == run_id).values(updated_at=AgentRun.updated_at)
+        )
         operation = await session.get(AgentOperation, operation_id)
         run = await session.get(AgentRun, run_id)
+        if (
+            run is None
+            or run.cancel_requested
+            or run.status != RunStatus.RUNNING
+            or run.plan_version != plan_version
+        ):
+            return
         if operation is not None and operation.status == OperationStatus.PLANNED.value:
             _mark_operation(operation, OperationStatus.FAILED, now=now, error_code=code)
-        if run is not None and run.status == RunStatus.RUNNING.value:
+        if run.status == RunStatus.RUNNING.value:
             if code in WAITABLE_OPERATION_ERROR_CODES:
                 _wait_for_user(run, code, now=now)
 
@@ -345,9 +373,16 @@ async def advance_step(session_factory: async_sessionmaker[AsyncSession], run_id
     Run 一并翻 FAILED（系统性故障停止推进，spec 决策 8）。
     """
     operation_id: str | None = None
+    plan_version = 0
     async with session_factory() as session:
         try:
             async with session.begin():
+                # 与延展/取消串行：领取后尚未提交的步骤不能被另一事务改写。
+                await session.execute(
+                    update(AgentRun)
+                    .where(AgentRun.id == run_id)
+                    .values(updated_at=AgentRun.updated_at)
+                )
                 run = await session.get(AgentRun, run_id)
                 if run is None or run.status != RunStatus.RUNNING.value:
                     return False
@@ -362,6 +397,7 @@ async def advance_step(session_factory: async_sessionmaker[AsyncSession], run_id
                 # Run FAILED、未执行项 SKIPPED），绝不降级为空计划继续执行（排序与
                 # 依赖判定会静默失效，spec 决策 8/13）。
                 plan = require_plan_out(run.plan_json, run.plan_version)
+                plan_version = run.plan_version
                 operations = order_run_operations(
                     await list_run_operations(session, run_id), run.plan_json, run.plan_version
                 )
@@ -442,7 +478,9 @@ async def advance_step(session_factory: async_sessionmaker[AsyncSession], run_id
         except CodedHTTPException as exc:
             # 业务写已回滚（未发生）；独立小事务落 FAILED＋稳定错误码（诊断不断链）。
             assert operation_id is not None
-            await _record_step_failure(session_factory, run_id, operation_id, exc.code)
+            await _record_step_failure(
+                session_factory, run_id, operation_id, exc.code, plan_version
+            )
             logger.info(
                 "agent_run_step_failed", run_id=run_id, step_id=operation_id, error_code=exc.code
             )
@@ -456,10 +494,10 @@ async def advance_step(session_factory: async_sessionmaker[AsyncSession], run_id
             assert operation_id is not None
             if not is_transient_exception(exc):
                 raise
-            if await _record_step_retry(session_factory, run_id, operation_id):
+            if await _record_step_retry(session_factory, run_id, operation_id, plan_version):
                 return True
             await _record_step_failure(
-                session_factory, run_id, operation_id, OPERATION_TRANSIENT_ERROR
+                session_factory, run_id, operation_id, OPERATION_TRANSIENT_ERROR, plan_version
             )
             logger.info(
                 "agent_run_step_transient_exhausted",

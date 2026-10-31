@@ -20,7 +20,10 @@ import type {
   BatchItem,
 } from "@/features/workbench/batchDraftApi";
 
-type FieldName = Exclude<keyof BatchItem, "action" | "depends_on">;
+type FieldName = Exclude<
+  keyof BatchItem,
+  "action" | "depends_on" | "operation_id"
+>;
 const fields: Record<BatchItem["action"], readonly FieldName[]> = {
   update_library_item: ["item_id", "title", "course_id"],
   archive_library_item: ["item_id"],
@@ -96,6 +99,15 @@ export function BatchDraftEditor({
               action: t(`settings.operationHistory.action.${item.action}`),
             })}
           </h3>
+          {payload.intent === "EXTEND" ? (
+            <p className="text-label text-muted-foreground">
+              {t(
+                item.operation_id
+                  ? "chat.batchDraft.existingStep"
+                  : "chat.batchDraft.appendedStep",
+              )}
+            </p>
+          ) : null}
           {item.depends_on?.length ? (
             <p className="text-label text-muted-foreground">
               {t("chat.batchPlan.dependsOn", {
@@ -122,7 +134,10 @@ export function BatchDraftEditor({
                   field={field}
                   title={titles[index]}
                   courseNames={courseNames}
-                  readOnly={readOnly}
+                  readOnly={
+                    readOnly ||
+                    Boolean(item.operation_id && field === "item_id")
+                  }
                   onChange={(value) => change(index, field, value)}
                 />
               ))}

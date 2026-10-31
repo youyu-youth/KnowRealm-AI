@@ -3,6 +3,9 @@
 import "@testing-library/jest-dom/vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { http, HttpResponse } from "msw";
+import { server } from "@/mocks/server";
+import { WorkbenchContext } from "@/features/workbench/WorkbenchContext";
 import { renderWithQuery } from "@/test/test-utils";
 import { ChatBatchPlanCard } from "./ChatBatchPlanCard";
 
@@ -62,6 +65,13 @@ vi.mock("@/features/settings/api/operationHistory", async (importOriginal) => {
 });
 
 const SESSION_ID = "sess-1";
+
+vi.mock("@/services/tauri/sidecar", () => ({
+  getSidecarConfig: vi.fn().mockResolvedValue({
+    baseUrl: "http://127.0.0.1:43127",
+    token: "test-launch-token",
+  }),
+}));
 
 function planProposal(overrides: Record<string, unknown> = {}) {
   return {
@@ -183,10 +193,38 @@ beforeEach(() => {
 });
 
 describe("ChatBatchPlanCard", () => {
-  it("计划卡逐项列出目标与参数、计划版本，整卡确认走提案确认接口", async () => {
+  it("旧计划卡保留目标参数，只能重新预览后再批准", async () => {
+    const repreview = vi.fn();
+    server.use(
+      http.post(
+        "*/api/proposals/plan-1/batch-repreview",
+        async ({ request }) => {
+          repreview(await request.json());
+          listProposals.mockResolvedValue([
+            planProposal({
+              status: "REJECTED",
+              error_code: "BATCH_PLAN_REPREVIEW_REQUIRED",
+            }),
+          ]);
+          return HttpResponse.json(planProposal({ id: "new-plan" }));
+        },
+      ),
+    );
     listProposals.mockResolvedValue([planProposal()]);
     confirmProposal.mockResolvedValue(planProposal({ status: "APPLIED" }));
-    renderWithQuery(<ChatBatchPlanCard sessionId={SESSION_ID} />);
+    renderWithQuery(
+      <WorkbenchContext.Provider
+        value={{
+          items: [],
+          openItem: vi.fn(),
+          sendMessage: vi.fn(),
+          canSend: false,
+          registerSend: () => () => {},
+        }}
+      >
+        <ChatBatchPlanCard sessionId={SESSION_ID} proposalId="plan-1" />
+      </WorkbenchContext.Provider>,
+    );
 
     expect(await screen.findByText("批量整理计划")).toBeInTheDocument();
     expect(screen.getByText("共 2 项")).toBeInTheDocument();
@@ -200,10 +238,17 @@ describe("ChatBatchPlanCard", () => {
     expect(screen.getByText("归类到课程：高等数学")).toBeInTheDocument();
     expect(screen.getByText("依赖第 1 项")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "确认执行本计划" }));
+    expect(
+      screen.queryByRole("button", { name: "确认执行本计划" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "作为新任务预览" }));
     await waitFor(() => {
-      expect(confirmProposal).toHaveBeenCalledWith("plan-1");
+      expect(repreview).toHaveBeenCalledWith({ intent: "NEW" });
     });
+    expect(confirmProposal).not.toHaveBeenCalled();
+    expect(
+      await screen.findByRole("button", { name: "打开新预览" }),
+    ).toBeInTheDocument();
   });
 
   it("授权参数完整可见：多依赖全部列出、课程名查不到时回落 id 缩写", async () => {
@@ -326,7 +371,7 @@ describe("ChatBatchPlanCard", () => {
     renderWithQuery(<ChatBatchPlanCard sessionId={SESSION_ID} />);
     expect(await screen.findByText("Deep Agents 入门")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "确认执行本计划" }),
+      screen.getByRole("button", { name: "作为新任务预览" }),
     ).toBeEnabled();
   });
 

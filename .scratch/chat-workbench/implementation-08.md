@@ -1,0 +1,53 @@
+# 08 固定版本延展与旧卡重新预览
+
+日期：2026-10-31。开工基点 `1d89c3944273872fcae58bb1b061268fa51b0753`；分支 `feat/extend-dev-10-workbench`。功能已实现，最终评审/全量记录随执行结果补充；真实模型、Tauri/WebView2 和 Windows 系统缩放未验。
+
+## 实现与接入
+
+- 复用 07 的 `CompiledBatchPlan`、批量持久编辑稿、原提案确认、Run/Operation/Job 与原 Worker。延展使用 `intent=EXTEND`、确定 `run_id` 与 `base_plan_version`，不查会话当前任务推断目标；任何授权档位的新增/改参都生成待批准卡。
+- 预览时固定既有操作身份。待执行修订保留 Operation、顺序与依赖；已成功项保留结果，改变参数需重新预览为追加操作再批准。步骤执行事务与延展串行，失败/重试独立记账检查基础计划版本及取消状态，旧执行不能把新修订记为失败。
+- 原确认事务检查稿件修订、任务归属、计划版本、终态与取消。旧卡不再直接确认，过期或终态卡不自动并入别的任务，也不自动另建 Run。
+- `POST /api/proposals/{id}/batch-repreview` 复用当前已保存稿及原明确目标，更新快照并生成新卡；源卡保留原内容并标为已替代。0063 只增加重新预览来源列与唯一索引；重复请求返回同一新卡。终态任务只能在用户明确选择“作为新任务预览”后生成独立待批准卡。
+- general 复用 `plan_batch_operations`，支持明确目标/基础版本、待执行操作身份与 `repreview_proposal_id`；同一重新预览服务、提案/效果身份和消费链，knowledge 保持只读。动态任务摘要带实际 Run 身份/版本，信息不足追问。Tool 名称、图标及标签不变；工作台/提案/源稿查询写后刷新。
+- 工具旧参数的执行含义改变，聊天图升为 v21，提示版本分别 v46/v47。旧 v20 聊天轮次通过既有 GRAPH_INCOMPATIBLE 门禁停止后重新提问，不静默续跑；已经建立的 Run 独立恢复，不重做成功项，旧回执继续可查。
+- OpenAPI、生成类型、错误码与中英同步。前端沿 React/TypeScript/shadcn Shell，Pragmatic 仍只排列视图，不改变批量步骤；本票无需 Plate 正文，无新增依赖。
+
+## 验证入口与自动化
+
+统一入口：`uv run --frozen --directory backend python -m scripts.run_tests <backend|frontend|all> <文件或节点>`。日志根 `.pytest-tmp-runs/`；各目录 `result.json` 保存准确命令、源码身份、时间和状态。
+
+| 检查 | 结果和证据 |
+| --- | --- |
+| 首条三档明确延展回归 | RED，3 FAIL：`20261031T010329Z-fa6a2104/backend`；GREEN，3 PASS：`20261031T010541Z-d311cae4/backend` |
+| 初始批量/恢复兼容回归 | 119 PASS/14 FAIL，`20261031T010925Z-4934acad/backend`；旧测试调用缺明确任务/版本、自动追加断言需随协议同步，失败记录保留 |
+| 同步调用及批准夹具 | 87 PASS/2 FAIL，`20261031T011244Z-00fd2ce2/backend`；摘要断言同步身份/版本，测试调度改为公开 claim_one 接缝，避免自动 Worker 在场景准备中提前结束任务 |
+| 原批量/多来源/等待/撤销重试/新稿/恢复/预算/错误码/备份 | 193 PASS/1 FAIL，`20261031T011936Z-a29dfb5e/backend`；旧 v20 回归改为验证明确不兼容停止，未放宽生产恢复门禁 |
+| 固定版本、过期/终态、旧卡、身份依赖、成功后新操作、v62 升级、真实 Agent 装配与聊天兼容 | 11 PASS，`20261031T012835Z-83014a54/backend`；生产 API/迁移 SQLite/实际 Worker，供应商替身仅替换外部模型 |
+| 前端批量卡/持久稿/Shell/绑定输入/双语 | 24 PASS，`20261031T012733Z-5d937013/frontend`；jsdom/MSW，不冒充原生桌面 |
+| 当前完整相关回归 | 正在执行：`20261031T013336Z-488bab0d/backend` |
+| 范围 lint/格式/类型/构建 | PASS，`.tmp/08/check-changed.log`；后续局部源改受影响 lint/格式另过，构建仅有原有路由测试/大包提示 |
+| OpenAPI 契约 | 重新生成后复核，`.tmp/08/generate.log`、`.tmp/08/contracts.log` |
+| 双轴评审、最终全量 | 尚未执行，不以相关回归替代 |
+| 真实模型 | NOT_RUN；实际模型装配、Middleware、聊天 Worker 已通过供应商替身验证，不等同真实模型语义验证 |
+| 真实 Tauri/WebView2、Windows 125%/150%/200% | NOT_RUN；浏览器 viewport/字号不代勾 |
+
+`test_v62_upgrade_keeps_legacy_card_run_and_successful_receipt` 先用生产迁移执行器重放至 v62，升级前验证 user_version 及未来列不存在，再填入该版本合法旧卡、成功回执及待执行步骤；升级后拒绝旧卡直批、保留原 Operation/结果，原 Worker 完成余项。没有从最新库删列伪造旧库。
+
+`test_agent_assembly_produces_bound_extension_without_auto_execution` 经过真实聊天提交、Agent 装配、Middleware、效果记账和生产任务调度，供应商返回带明确 Run/基础版本的 ToolCall；断言产生 PENDING 延展卡，原 Run 不自动扩容，实际模型输入含任务身份。其余接口回归通过公开 HTTP 路由进入真实 SQLite；时序用公开 JobRunner.claim_one 接缝控制，不替换本票领域校验或执行体。
+
+## 隔离浏览器与真实 Worker
+
+- 独立 API `43138`、Vite `1438`，独立目录 `.tmp/08/data-second`。无模型/用户密钥；只模拟官方 Tauri IPC/窗口。browser-use doctor 显示 daemon/连接不可用，使用本机已安装 Python Playwright/Chromium。
+- 先校验令牌、Agent 目录、CORS、官方 IPC 和外观：`.tmp/08/preflight/result.json` PASS。首次 Vite 冷加载 page.goto 30s 超时，重试预热后通过；未扩大超时或放宽检查。
+- 浏览器用旧延展卡的实际键盘 Tab/Shift+Tab/Enter 重新预览，打开新卡、改名保存修订 2，刷新恢复并检查基础版本；Tab 往返到批准与拒绝后 Enter 批准，原 Worker 完成两步骤。重复批准返回同一回执。
+- 会话 `e2952fea-969b-4c44-b62d-0bbc923151d4`，旧卡 `561eaf2d-ab89-47f6-aaad-22fa031b0def`，Run `539664f2-f57f-46a3-b28f-7220d0c08a81`，执行结果 2 Operations 均 SUCCEEDED。新提案/编辑稿实际身份、基础/批准版本及结果见 `.tmp/08/browser-second/browser-result.json`。
+- 六主题代表组合覆盖默认明暗中文 M/1680、Sage 英文 L/1280、Ink 英文 L/1100、暖黄中文 L/1000、Tokyo Night 英文 M/900。逐组经真实偏好 PUT、inspect_appearance、inspect_geometry；截图逐张目视复核，主要内容/动作可达。raw JSON 的 visual 字段由脚本保持 NOT_RUN，人工目视结论单独记录在此；这不代表真实 Windows 缩放。
+- 第一轮浏览器在检查最终逐项结果时过早读取而失败，`.tmp/08/browser-result.json`/`browser.log` 保留；后续实际查询确认原 Run 完成且 2 项成功。第二轮用完整完成事实作条件等待，在独立新数据上复验 PASS，未修改生产业务来迎合驱动器。
+- 截图和 API/浏览器脚本、测试日志、数据目录只作为临时证据，不加入提交。服务在最终全量前停止，仅清理本票创建的进程，保留数据和失败证据。
+
+## 可重复桌面步骤（未验原生）
+
+1. 在有效对话建立批量任务并保持待执行/等待状态，记录 Run 和计划版本；通过明确 EXTEND 请求追加目标或修订待执行项。
+2. 打开工作台核对目标任务/基础版本、既有与追加步骤，编辑并等待保存后批准；检查原身份、依赖、批准修订和实际结果。
+3. 同版本准备两张卡，先批准一张后批准另一张；旧版本拒绝，重新预览生成新卡，旧内容仍可查。取消/结束后重试，不自动合并或新建。
+4. 用升级前数据启动新版，核对旧待确认卡只能重新预览、旧任务继续、成功项不重做。分别在真实 Tauri/WebView2、六主题、中英、大字号及 Windows 125%/150%/200% 检查关键操作和键盘焦点，逐层记录，不以浏览器替代。

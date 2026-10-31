@@ -520,6 +520,8 @@ async def _active_run_summaries(session: AsyncSession, session_id: str) -> list[
             bucket.failed += 1
     return [
         ActiveRunSummary(
+            run_id=run.id,
+            plan_version=run.plan_version,
             status=run.status,
             total=counts[run.id].total,
             succeeded=counts[run.id].succeeded,

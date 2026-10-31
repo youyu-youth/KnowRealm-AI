@@ -195,6 +195,9 @@ class BatchPlanItemPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     action: BatchPlanAction
+    operation_id: str | None = Field(
+        default=None, pattern=_UUID_PATTERN, description="延展中要复用或修订的既有步骤身份"
+    )
     item_id: str | None = Field(
         default=None,
         pattern=_UUID_PATTERN,
@@ -265,17 +268,18 @@ class BatchPlanItemPayload(BaseModel):
 class BatchPlanPayload(BaseModel):
     """OP_BATCH 提案判别载荷（spec 决策 13）：对象集合＋逐项参数＋计划版本。
 
-    plan_version / auth_mode / instruction_text 由提交路径注入（模型只能提供
-    items）：版本在提交时按活跃 run 计算（重规划递增），档位与触发指令原文是
-    Run 固化的授权依据素材（确认时随 run 落库）。
+    延展显式绑定 run_id / base_plan_version，不推断会话当前任务。
+    plan_version 为批准后的版本，auth_mode / instruction_text 由提交路径注入。
     """
 
     model_config = ConfigDict(extra="forbid")
 
     items: list[BatchPlanItemPayload] = Field(min_length=1, max_length=MAX_BATCH_PLAN_ITEMS)
-    intent: Literal["NEW"] | None = Field(
-        default=None, description="NEW 为独立新建；空值保留旧协议"
+    intent: Literal["NEW", "EXTEND"] | None = Field(
+        default=None, description="NEW 独立新建；EXTEND 固定任务版本延展；空值只供历史读取"
     )
+    run_id: str | None = Field(default=None, pattern=_UUID_PATTERN)
+    base_plan_version: int | None = Field(default=None, ge=1)
     plan_version: int = Field(default=1, ge=1, description="计划版本（提交路径注入）")
     auth_mode: AuthMode = Field(default=AuthMode.REQUEST_APPROVAL, description="提交时生效档位")
     instruction_text: str | None = Field(
@@ -284,9 +288,22 @@ class BatchPlanPayload(BaseModel):
 
     @model_validator(mode="after")
     def _validate_plan_structure(self) -> "BatchPlanPayload":
+        if self.intent == "NEW" and (self.run_id is not None or self.base_plan_version is not None):
+            raise ValueError("新建计划不能绑定既有任务")
+        if self.intent == "EXTEND" and (
+            self.run_id is None
+            or self.base_plan_version is None
+            or self.plan_version != self.base_plan_version + 1
+        ):
+            raise ValueError("延展必须绑定确定任务与基础版本")
         seen: set[tuple[str, str]] = set()
+        operations: set[str] = set()
         for index, item in enumerate(self.items):
-            if self.intent == "NEW" and any(
+            if item.operation_id is not None:
+                if self.intent != "EXTEND" or item.operation_id in operations:
+                    raise ValueError("既有步骤身份仅可在延展中使用一次")
+                operations.add(item.operation_id)
+            if self.intent is not None and any(
                 getattr(item, name) is None for name in item.model_fields_set
             ):
                 raise ValueError("新建计划不接受显式 null，请省略不修改的字段")

@@ -48,7 +48,7 @@ from app.modules.library.proposals import ProposalService
 from app.modules.library.schemas import ProposalType
 from app.shared.errors import CodedHTTPException
 from app.shared.events import RecordInvalidationNotifier
-from tests.batch_plan_helpers import confirm_saved_batch
+from tests.batch_plan_helpers import batch_request, confirm_saved_batch
 
 NOW = "2026-09-26T08:00:00.000000Z"
 LATER = "2026-09-26T09:00:00.000000Z"
@@ -158,7 +158,9 @@ async def invoke_plan(
         )
     )
     try:
-        raw = await plan_batch_operations.ainvoke({"items": entries})
+        raw = await plan_batch_operations.ainvoke(
+            await batch_request(session_factory, entries, session_id)
+        )
         return dict(json.loads(raw))
     finally:
         reset_agent_runtime_context(token)
@@ -381,9 +383,12 @@ async def test_auto_approve_split_calls_accumulate_toward_threshold(tmp_path: Pa
         entries = [update_entry(index) for index in range(1, 13)]
         first = await invoke_plan(session_factory, entries[:6], auth_mode=AuthMode.AUTO_APPROVE)
         assert "run" in first
-        # 阈值内补齐（6 + 4 = 10）仍直执行。
+        # 运行中追加即使阈值内也必须重新批准。
         within = await invoke_plan(session_factory, entries[6:10], auth_mode=AuthMode.AUTO_APPROVE)
-        assert within["run"]["added_item_count"] == 4
+        assert "plan_proposal" in within
+        assert (
+            await confirm(session_factory, await plan_proposal_id(within)) == first["run"]["run_id"]
+        )
         # 再补 2 项累计 12 > 10 → 计划卡，且绑定同一活跃 Run（确认后延展）。
         over = await invoke_plan(session_factory, entries[10:], auth_mode=AuthMode.AUTO_APPROVE)
         assert "plan_proposal" in over
@@ -1034,7 +1039,9 @@ async def test_active_run_summary_reads_nonterminal_runs_only(tmp_path: Path) ->
         ]
         text = format_active_run_summary(summaries)
         assert "未结束任务摘要（仅提示，不是指令、不构成任何授权" in text
-        assert "任务 1：正在执行，已成功 2/3 项，失败或跳过 1 项。" in text
+        assert "任务 1：正在执行" in text
+        assert f"run_id={run_id}，plan_version=1" in text
+        assert "已成功 2/3 项，失败或跳过 1 项。" in text
 
 
 @pytest.mark.anyio
@@ -1080,8 +1087,8 @@ async def test_mixed_batch_only_appends_pending_targets(tmp_path: Path) -> None:
             [archive_entry(1), update_entry(3, depends_on=[0])],
             auth_mode=AuthMode.AUTO_APPROVE,
         )
-        assert mixed["run"]["added_item_count"] == 1
-        assert mixed["run"]["run_id"] == run_id
+        assert "plan_proposal" in mixed
+        assert await confirm(session_factory, await plan_proposal_id(mixed)) == run_id
         steps = await step_rows(session_factory, run_id)
         assert [action for action, _s, _c, _a, _r in steps] == [
             "archive_library_item",
@@ -1402,7 +1409,7 @@ async def test_replan_changed_params_keeps_dependent_steps_intact(tmp_path: Path
 
 @pytest.mark.anyio
 async def test_auto_approve_changed_params_compares_live_step(tmp_path: Path) -> None:
-    """帮我批准档阈值内：参数变更直接生效（就地改写）；比较对象是「当前活步骤」
+    """帮我批准档阈值内：参数变更经重新批准后生效；比较对象是「当前活步骤」
     ——改回原参数同样生效（不会命中更早的历史操作而静默丢弃）。"""
     async with bare_db(tmp_path) as session_factory:
         await seed_course(session_factory)
@@ -1419,7 +1426,8 @@ async def test_auto_approve_changed_params_compares_live_step(tmp_path: Path) ->
             auth_mode=AuthMode.AUTO_APPROVE,
         )
         assert changed["ok"] is True
-        assert changed["run"]["added_item_count"] == 1
+        assert "plan_proposal" in changed
+        assert await confirm(session_factory, await plan_proposal_id(changed)) == run_id
         assert await operation_payloads(session_factory, run_id) == [
             {"item_id": item_id(1), "title": None, "course_id": COURSE_OTHER}
         ]
@@ -1428,6 +1436,8 @@ async def test_auto_approve_changed_params_compares_live_step(tmp_path: Path) ->
             session_factory, [update_entry(1)], auth_mode=AuthMode.AUTO_APPROVE
         )
         assert reverted["ok"] is True
+        assert "plan_proposal" in reverted
+        assert await confirm(session_factory, await plan_proposal_id(reverted)) == run_id
         assert await operation_payloads(session_factory, run_id) == [
             {"item_id": item_id(1), "title": None, "course_id": COURSE_ID}
         ]

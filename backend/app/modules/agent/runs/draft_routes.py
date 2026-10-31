@@ -6,8 +6,13 @@ from uuid import UUID
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.agent.runs.draft_schemas import BatchDraftOut, BatchDraftSave
+from app.modules.agent.runs.draft_schemas import (
+    BatchDraftOut,
+    BatchDraftSave,
+    BatchRepreviewRequest,
+)
 from app.modules.agent.runs.drafts import BatchDraftService
+from app.modules.library.schemas import AgentProposalOut
 from app.shared.deps import get_db, require_launch_token
 
 router = APIRouter(
@@ -27,3 +32,12 @@ async def save_batch_draft(
     proposal_id: UUID, body: BatchDraftSave, session: Annotated[AsyncSession, Depends(get_db)]
 ) -> BatchDraftOut:
     return await BatchDraftService.save(session, str(proposal_id), body)
+
+
+@router.post("/{proposal_id}/batch-repreview", response_model=AgentProposalOut)
+async def repreview_batch_plan(
+    proposal_id: UUID,
+    body: BatchRepreviewRequest,
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> AgentProposalOut:
+    return await BatchDraftService.repreview(session, str(proposal_id), body)

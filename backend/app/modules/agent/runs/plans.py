@@ -7,8 +7,8 @@
 - 帮我批准档：阈值内（本会话直接业务目标数与写操作数累计 ≤10，计入已建 / 已完成
   项，拆调用 / 分段 / 重启不重置）直建 Run 并投递 AGENT_RUN 触发 job；超阈值仍出
   计划卡；
-- 完全访问档：不受阈值限制，但已批准计划（proposal_id 非空）的 Run 执行中新增
-  目标超出已批准集合 → 升回确认（spec 用户故事 23）。
+- 完全访问档：新建不受阈值限制。所有档位的延展都绑定确定任务及基础版本，
+  新增目标或修改参数必须重新批准。
 
 确认路径的应用器同样在本模块：确认事务内建 Run（auth_mode / instruction_text /
 proposal_id 固化）＋PLANNED operations（逐项快照随行）＋AGENT_RUN 触发 job；
@@ -26,7 +26,7 @@ from typing import Any, Literal, cast
 
 from pydantic import ValidationError
 from pydantic_core import ErrorDetails
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import utcnow
@@ -73,7 +73,6 @@ from app.modules.agent.runs.schemas import (
 from app.modules.agent.runs.service import (
     count_session_operations,
     enqueue_trigger,
-    find_active_run,
 )
 from app.modules.agent.runtime import (
     CHAT_TURN_CANCELLED,
@@ -137,6 +136,31 @@ def _snapshot_stale() -> CodedHTTPException:
         status_code=409,
         detail="目标已发生变化，提案已失效，请重新预览确认",
     )
+
+
+async def extension_run(
+    session: AsyncSession, payload: BatchPlanPayload, session_id: str | None
+) -> AgentRun:
+    # 先取得写锁，再检查任务；与确认、取消及 Worker 提交串行。
+    await session.execute(
+        update(AgentRun).where(AgentRun.id == payload.run_id).values(updated_at=AgentRun.updated_at)
+    )
+    run = await session.get(AgentRun, payload.run_id, populate_existing=True)
+    if run is None or run.session_id != session_id:
+        raise CodedHTTPException(code="AGENT_RUN_NOT_FOUND", status_code=404, detail="任务不存在")
+    if run.cancel_requested or run.status in RUN_TERMINAL_STATUSES:
+        raise CodedHTTPException(
+            code="AGENT_RUN_ALREADY_FINISHED",
+            status_code=409,
+            detail="任务已结束或取消，不能延展；可明确选择作为新任务重新预览",
+        )
+    if run.plan_version != payload.base_plan_version:
+        raise _snapshot_stale()
+    try:
+        require_plan_out(run.plan_json, run.plan_version)
+    except PlanCorruptError as exc:
+        raise _plan_invalid() from exc
+    return run
 
 
 # 计划损坏（run.plan_json 结构非法）的稳定拒绝文案：写入口径（CodedHTTPException）
@@ -436,7 +460,6 @@ class CompiledBatchPlan:
 
     payload: BatchPlanPayload
     steps: list[_PlanStep]
-    covered: dict[tuple[str, str], LiveStep] | None = None
 
     @classmethod
     def compile(
@@ -452,11 +475,15 @@ class CompiledBatchPlan:
                     status_code=422,
                     detail=f"计划项动作未注册：{action}",
                 )
-            if payload.intent == "NEW":
+            if payload.intent is not None:
                 supplied = {
                     name for name in type(item).model_fields if getattr(item, name) is not None
                 }
-                if supplied - {"action", "depends_on"} - spec.payload_schema.model_fields.keys():
+                if (
+                    supplied
+                    - {"action", "depends_on", "operation_id"}
+                    - spec.payload_schema.model_fields.keys()
+                ):
                     raise _plan_payload_invalid("计划项包含该动作不支持的字段")
                 for name, ref in params_output_refs(
                     item.model_dump(mode="json", exclude_none=True)
@@ -506,6 +533,68 @@ class CompiledBatchPlan:
     def snapshot_json(self) -> str:
         return BatchPlanSnapshot(items=[step.snapshot for step in self.steps]).model_dump_json()
 
+    async def bind_extension(
+        self, session: AsyncSession, run: AgentRun, *, refresh: bool = False
+    ) -> None:
+        """预览时固定待修改的执行身份，不在批准时重新猜测目标。"""
+        covered = await covered_targets(session, run)
+        for step in self.steps:
+            item = step.item
+            previous = covered.get((item.action.value, item.item_id)) if item.item_id else None
+            if (
+                item.operation_id is None
+                and previous is not None
+                and (
+                    previous.status == OperationStatus.PLANNED.value
+                    or previous.params == step.params
+                )
+            ):
+                item.operation_id = previous.operation_id
+        await self.extension_operations(session, run, refresh=refresh)
+
+    async def extension_operations(
+        self, session: AsyncSession, run: AgentRun, *, refresh: bool = False
+    ) -> dict[int, AgentOperation]:
+        plan = require_plan_out(run.plan_json, run.plan_version)
+        entries = {entry.operation_id: entry for entry in plan.items}
+        operations: dict[int, AgentOperation] = {}
+        for step in self.steps:
+            identity = step.item.operation_id
+            if identity is None:
+                continue
+            operation = await session.get(AgentOperation, identity)
+            if (
+                operation is None
+                or operation.run_id != run.id
+                or identity not in entries
+                or operation.action != step.item.action.value
+                or entries[identity].item_id != step.item.item_id
+            ):
+                raise _snapshot_stale()
+            entry = entries[identity]
+            dependencies = [
+                self.payload.items[index].operation_id for index in step.item.depends_on
+            ]
+            if dependencies and dependencies != entry.depends_on:
+                raise _plan_payload_invalid("不支持修改既有步骤的依赖")
+            index_map = {
+                index: entries[item.operation_id].index
+                for index, item in enumerate(self.payload.items)
+                if item.operation_id in entries
+            }
+            if any(ref.step not in index_map for ref in params_output_refs(step.params).values()):
+                raise _plan_payload_invalid("不支持为既有步骤添加新的输出依赖")
+            params = _remap_step_refs(step.params, index_map)
+            if operation.status not in (OperationStatus.PLANNED, OperationStatus.SUCCEEDED) or (
+                operation.status == OperationStatus.SUCCEEDED and entry.params != params
+            ):
+                if refresh:
+                    step.item.operation_id = None
+                    continue
+                raise _snapshot_stale()
+            operations[step.index] = operation
+        return operations
+
     async def route(
         self,
         session: AsyncSession,
@@ -516,31 +605,22 @@ class CompiledBatchPlan:
         """保留三档、会话累计阈值及当前已批准集合分流。"""
         session_operation_count = await count_session_operations(session, session_id)
         covered = await covered_targets(session, active) if active is not None else {}
-        self.covered = covered
+        if active is not None:
+            actionable = [
+                step
+                for step in self.steps
+                if not _covered_unchanged(step.item, step.params, covered)
+            ]
+            return BatchRoute.PLAN_CARD if actionable else BatchRoute.ALREADY_PLANNED
         if auth_mode == AuthMode.REQUEST_APPROVAL:
             return BatchRoute.PLAN_CARD
         # 档位不允许自动执行的项（帮我批准档的 L2/L3）恒出计划卡逐项确认。
         if not all(should_execute_directly(auth_mode, step.spec.level) for step in self.steps):
             return BatchRoute.PLAN_CARD
-        if active is None:
-            # 全新计划（无活跃 Run）：帮我批准档仍受阈值约束，超阈值出计划卡。
-            if (
-                auth_mode == AuthMode.AUTO_APPROVE
-                and session_operation_count + len(self.steps) > AUTO_APPROVE_BATCH_LIMIT
-            ):
-                return BatchRoute.PLAN_CARD
-            return BatchRoute.DIRECT
-        actionable = [
-            step for step in self.steps if not _covered_unchanged(step.item, step.params, covered)
-        ]
-        if not actionable:
-            return BatchRoute.ALREADY_PLANNED
-        if active.status != RunStatus.RUNNING.value:
-            return BatchRoute.PLAN_CARD
-        if active.proposal_id is not None or auth_mode == AuthMode.FULL_ACCESS:
-            # 执行中目标超出固定计划集合（完全访问档亦然，spec 用户故事 23）。
-            return BatchRoute.PLAN_CARD
-        if session_operation_count + len(actionable) > AUTO_APPROVE_BATCH_LIMIT:
+        if (
+            auth_mode == AuthMode.AUTO_APPROVE
+            and session_operation_count + len(self.steps) > AUTO_APPROVE_BATCH_LIMIT
+        ):
             return BatchRoute.PLAN_CARD
         return BatchRoute.DIRECT
 
@@ -557,23 +637,27 @@ class CompiledBatchPlan:
         只 flush，不拥有事务、触发或轮次绑定。确认先重验全部待执行项，
         直提交已在当前事务固化快照；创建类含引用仍不读取未创建对象。
         """
-        covered = self.covered if self.covered is not None else await covered_targets(session, run)
+        existing = (
+            await self.extension_operations(session, run) if self.payload.intent == "EXTEND" else {}
+        )
+        try:
+            plan = require_plan_out(run.plan_json, run.plan_version)
+        except PlanCorruptError as exc:
+            raise _plan_invalid() from exc
+        entries = {entry.operation_id: entry for entry in plan.items}
+        existing_indexes = {
+            index: entries[operation.id].index for index, operation in existing.items()
+        }
         pending: list[tuple[_PlanStep, str | None]] = []
         preset: dict[int, str] = {}
         for step in self.steps:
-            previous = (
-                covered.get((step.item.action.value, step.item.item_id))
-                if step.item.item_id is not None
-                else None
-            )
-            if previous is not None and previous.params == step.params:
-                preset[step.index] = previous.operation_id
+            previous = existing.get(step.index)
+            if previous is not None and entries[previous.id].params == _remap_step_refs(
+                step.params, existing_indexes
+            ):
+                preset[step.index] = previous.id
                 continue
-            replacement = (
-                previous.operation_id
-                if previous is not None and previous.status == OperationStatus.PLANNED.value
-                else None
-            )
+            replacement = previous.id if previous is not None else None
             pending.append((step, replacement))
         if proposal_id is not None:
             for step, _replacement in pending:
@@ -588,10 +672,6 @@ class CompiledBatchPlan:
                 if current != step.snapshot.state:
                     raise _snapshot_stale()
         now = utcnow()
-        try:
-            plan = require_plan_out(run.plan_json, run.plan_version)
-        except PlanCorruptError as exc:
-            raise _plan_invalid() from exc
         entry_by_operation = {entry.operation_id: entry for entry in plan.items}
         base_index = len(plan.items)
         # 原始提交索引 → Run 全局步骤编号：追加批次的引用 step 是本批局部索引，
@@ -603,7 +683,7 @@ class CompiledBatchPlan:
         new_entries: list[BatchPlanItemOut] = []
         updated_params: dict[str, dict[str, Any]] = {}
         dependency_ids = dict(preset)
-        for index, (step, existing_id) in enumerate(pending):
+        for step, existing_id in pending:
             item, spec, params = step.item, step.spec, step.params
             params = _remap_step_refs(params, index_map)
             if existing_id is not None:
@@ -655,9 +735,9 @@ class CompiledBatchPlan:
             session.add(operation)
             await session.flush()
             dependency_ids[step.index] = operation.id
-            index_map[step.index] = base_index + index
+            index_map[step.index] = base_index + len(new_entries)
             entry = BatchPlanItemOut(
-                index=base_index + index,
+                index=base_index + len(new_entries),
                 action=item.action,
                 item_id=item.item_id,
                 params=params,
@@ -715,9 +795,12 @@ async def submit_batch_plan(runtime: AgentRuntimeContext, args: dict[str, Any]) 
     # 已提交结果先于预算与载荷校验恢复（规格 §9）：重放已成功项复用原
     # Run / 计划卡回执，不消耗新写预算、不被每轮上限拦截（先例：submit_undo）。
     # 「已在计划内」纯读结果与失败载荷不记录（重放重新判定，不把失败当成功跳过）。
-    effect_args: dict[str, Any] = {"items": args.get("items") or []}
-    if "intent" in args:
-        effect_args["intent"] = args["intent"]
+    effect_args: dict[str, Any] = {
+        key: args[key]
+        for key in ("items", "intent", "run_id", "base_plan_version", "repreview_proposal_id")
+        if key in args
+    }
+    effect_args["items"] = args.get("items") or []
     try:
         preparation = await prepare_effect(runtime, "plan_batch_operations", effect_args)
     except EffectExecutionError as exc:
@@ -730,13 +813,52 @@ async def submit_batch_plan(runtime: AgentRuntimeContext, args: dict[str, Any]) 
             "error": "OPERATION_PROPOSAL_LIMIT",
             "detail": f"每轮最多执行 {MAX_OPERATION_PROPOSALS_PER_TURN} 条操作",
         }
+    if args.get("repreview_proposal_id") is not None:
+        from app.modules.agent.runs.draft_schemas import BatchRepreviewRequest
+
+        if args.get("items"):
+            return {"ok": False, "error": "PROPOSAL_PAYLOAD_INVALID"}
+        try:
+            request = BatchRepreviewRequest.model_validate(
+                {key: args[key] for key in ("intent", "run_id", "base_plan_version") if key in args}
+            )
+            async with runtime.session_factory() as session, session.begin():
+                if not await runtime.turn_write_allowed(session):
+                    return {"ok": False, "error": CHAT_TURN_CANCELLED}
+                source = await ProposalService.get(session, args["repreview_proposal_id"])
+                if source.session_id != runtime.session_id:
+                    return {"ok": False, "error": "PROPOSAL_NOT_FOUND"}
+                created = await BatchDraftService.repreview_core(session, source.id, request)
+                result = {
+                    "ok": True,
+                    "plan_proposal": {
+                        "proposal_id": created.id,
+                        "plan_version": created.payload["plan_version"],
+                        "item_count": len(created.payload["items"]),
+                    },
+                }
+                if preparation is not None:
+                    await complete_effect(
+                        session, runtime, "plan_batch_operations", effect_args, result=result
+                    )
+                runtime.budget.operations_created += 1
+                return result
+        except ValidationError as exc:
+            return _validation_tool_payload(exc)
+        except CodedHTTPException as exc:
+            return {"ok": False, "error": exc.code, "detail": exc.detail}
     try:
         if args.get("intent") not in (None, "NEW", "EXTEND"):
             return {"ok": False, "error": "PROPOSAL_PAYLOAD_INVALID"}
         plan = BatchPlanPayload.model_validate(
             {
                 "items": args.get("items") or [],
-                "intent": "NEW" if args.get("intent") == "NEW" else None,
+                "intent": args.get("intent") or "NEW",
+                "run_id": args.get("run_id"),
+                "base_plan_version": args.get("base_plan_version"),
+                "plan_version": (args["base_plan_version"] + 1)
+                if isinstance(args.get("base_plan_version"), int)
+                else 1,
             }
         )
     except ValidationError as exc:
@@ -752,28 +874,13 @@ async def submit_batch_plan(runtime: AgentRuntimeContext, args: dict[str, Any]) 
         # 身份失配 → 不建 Run、不落计划卡（取消后禁止新增副作用）。
         if not await runtime.turn_write_allowed(session):
             return {"ok": False, "error": CHAT_TURN_CANCELLED}
-        active = (
-            None if plan.intent == "NEW" else await find_active_run(session, runtime.session_id)
-        )
-        if args.get("intent") == "EXTEND" and active is None:
-            return {"ok": False, "error": "AGENT_RUN_NOT_FOUND"}
-        if active is None and plan.intent is None:
-            plan.intent = "NEW"
+        active = None
+        if plan.intent == "EXTEND":
             try:
-                compiled = CompiledBatchPlan.compile(plan)
+                active = await extension_run(session, plan, runtime.session_id)
+                await compiled.bind_extension(session, active)
             except CodedHTTPException as exc:
                 return {"ok": False, "error": exc.code, "detail": exc.detail}
-        if active is not None:
-            try:
-                require_plan_out(active.plan_json, active.plan_version)
-            except PlanCorruptError:
-                # 活跃任务计划损坏：不追加、也不落新计划卡（确认同样会被拒），
-                # 结构化返回原因由模型转述（先例：目标不可达的拒绝）。
-                return {
-                    "ok": False,
-                    "error": AGENT_RUN_PLAN_INVALID,
-                    "detail": _PLAN_INVALID_DETAIL,
-                }
         route = await compiled.route(session, active, effective_mode, runtime.session_id)
         if route == BatchRoute.ALREADY_PLANNED:
             assert active is not None
@@ -928,7 +1035,7 @@ async def apply_batch_plan(session: AsyncSession, proposal: AgentProposal) -> di
 async def _target_run(
     session: AsyncSession, proposal: AgentProposal, payload: BatchPlanPayload
 ) -> AgentRun:
-    """NEW 始终独立新建；无标记的历史协议保留原延展行为，留工单 08 升级。"""
+    """明确新建或固定版本延展；旧卡只能重新预览。"""
     if payload.intent == "NEW":
         if (
             proposal.target_type is not None
@@ -943,29 +1050,19 @@ async def _target_run(
             instruction_text=payload.instruction_text,
             proposal_id=proposal.id,
         )
-    run: AgentRun | None = None
-    if proposal.target_type == PLAN_TARGET_TYPE and proposal.target_id is not None:
-        run = await session.get(AgentRun, proposal.target_id)
-    elif proposal.session_id is not None:
-        run = await find_active_run(session, proposal.session_id)
-    if run is not None and run.status not in {status.value for status in RUN_TERMINAL_STATUSES}:
-        # 版本单调递增：多张未确认计划卡可能拿到同一提交时版本，确认时以
-        # Run 当前版本为下界（版本是「已批准集合」的组成部分，不能回退）。
-        run.plan_version = max(payload.plan_version, run.plan_version + 1)
-        if run.status == RunStatus.WAITING_USER.value:
-            # 计划卡确认是显式动作：为等待中的任务批准新步骤即继续推进
-            # （唤醒只由显式动作触发，spec 决策 7；不自动猜测可否继续）。
-            run.status = RunStatus.RUNNING.value
-            run.waiting_reason = None
-        run.updated_at = utcnow()
-        return run
-    return await create_run(
-        session,
-        session_id=proposal.session_id,
-        auth_mode=payload.auth_mode.value,
-        instruction_text=payload.instruction_text,
-        proposal_id=proposal.id,
-    )
+    if payload.intent != "EXTEND":
+        raise CodedHTTPException(
+            code="BATCH_PLAN_REPREVIEW_REQUIRED", status_code=409, detail="旧计划需重新预览后批准"
+        )
+    if proposal.target_type != PLAN_TARGET_TYPE or proposal.target_id != payload.run_id:
+        raise _plan_payload_invalid("延展目标与提案不一致")
+    run = await extension_run(session, payload, proposal.session_id)
+    run.plan_version = payload.plan_version
+    if run.status == RunStatus.WAITING_USER.value:
+        run.status = RunStatus.RUNNING.value
+        run.waiting_reason = None
+    run.updated_at = utcnow()
+    return run
 
 
 register_payload_schema(ProposalType.OP_BATCH, BatchPlanPayload)

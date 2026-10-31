@@ -1,0 +1,471 @@
+"""固定任务/版本延展和旧卡重新预览的公开接口回归。"""
+
+import asyncio
+import json
+from pathlib import Path
+from uuid import uuid4
+
+import aiosqlite
+import pytest
+from httpx import AsyncClient
+from sqlalchemy import text
+
+from app.modules.agent.runs.schemas import AuthMode
+from app.modules.agent.runs.worker import advance_run, advance_step
+from app.modules.agent.runtime import (
+    AgentRuntimeContext,
+    bind_agent_runtime_context,
+    reset_agent_runtime_context,
+)
+from app.modules.agent.tools.plan_batch_operations import plan_batch_operations
+from app.modules.jobs.runner import ClaimedJob, JobRunner
+from tests.test_plan_editing import plan_app
+
+COURSE = {
+    "action": "create_course",
+    "name": "Redis",
+    "learning_context": "INTEREST",
+    "depth": "BEGINNER",
+}
+
+
+@pytest.fixture
+def anyio_backend() -> str:
+    return "asyncio"
+
+
+@pytest.fixture(autouse=True)
+def hold_background_claims(monkeypatch: pytest.MonkeyPatch) -> asyncio.Event:
+    # 只控制公开领取接缝的调度时机；执行仍由原 advance_run 验证，不替换领域校验。
+    claim = JobRunner[object, ClaimedJob, object].claim_one
+    gate = asyncio.Event()
+
+    async def gated_claim(self: JobRunner[object, ClaimedJob, object]) -> ClaimedJob | None:
+        try:
+            await asyncio.wait_for(gate.wait(), timeout=0.02)
+        except TimeoutError:
+            return None
+        return await claim(self)
+
+    monkeypatch.setattr(JobRunner, "claim_one", gated_claim)
+    return gate
+
+
+async def approve(client: AsyncClient, pid: str) -> dict[str, object]:
+    draft = (await client.get(f"/api/proposals/{pid}/batch-draft")).json()
+    response = await client.post(
+        f"/api/proposals/{pid}/confirm",
+        json={"draft_id": draft["id"], "draft_revision": draft["revision"]},
+    )
+    assert response.status_code == 200, response.text
+    return response.json()["result"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("mode", list(AuthMode))
+async def test_extension_requires_explicit_run_version_and_approval(
+    tmp_path: Path, mode: AuthMode
+) -> None:
+    async with plan_app(tmp_path) as (client, factory):
+        sid = (await client.post("/api/chat-sessions", json={"scope": "FREE"})).json()["id"]
+        created = await client.post(
+            "/api/proposals",
+            json={
+                "proposal_type": "OP_BATCH",
+                "session_id": sid,
+                "payload": {"intent": "NEW", "items": [COURSE]},
+            },
+        )
+        pid = created.json()["id"]
+        draft = (await client.get(f"/api/proposals/{pid}/batch-draft")).json()
+        applied = await client.post(
+            f"/api/proposals/{pid}/confirm",
+            json={"draft_id": draft["id"], "draft_revision": draft["revision"]},
+        )
+        assert applied.status_code == 200, applied.text
+        run_id = applied.json()["result"]["run_id"]
+        token = bind_agent_runtime_context(
+            AgentRuntimeContext(session_factory=factory, session_id=sid, auth_mode=mode)
+        )
+        try:
+            missing = json.loads(
+                await plan_batch_operations.ainvoke({"intent": "EXTEND", "items": [COURSE]})
+            )
+            assert not missing["ok"], missing
+            result = json.loads(
+                await plan_batch_operations.ainvoke(
+                    {
+                        "intent": "EXTEND",
+                        "run_id": run_id,
+                        "base_plan_version": 1,
+                        "items": [{**COURSE, "name": "Redis 实践"}],
+                    }
+                )
+            )
+        finally:
+            reset_agent_runtime_context(token)
+        assert result["ok"] and "plan_proposal" in result, result
+        extension_id = result["plan_proposal"]["proposal_id"]
+        extension = (await client.get(f"/api/proposals/{extension_id}/batch-draft")).json()
+        assert extension["payload"]["run_id"] == run_id
+        assert extension["payload"]["base_plan_version"] == 1
+        assert (await client.post(f"/api/proposals/{extension_id}/confirm")).status_code == 409
+        approved = await client.post(
+            f"/api/proposals/{extension_id}/confirm",
+            json={"draft_id": extension["id"], "draft_revision": extension["revision"]},
+        )
+        assert approved.status_code == 200, approved.text
+        assert approved.json()["result"]["run_id"] == run_id
+        assert approved.json()["result"]["plan_version"] == 2
+
+
+@pytest.mark.anyio
+async def test_stale_extension_repreviews_once_and_never_retargets_finished_run(
+    tmp_path: Path,
+) -> None:
+    async with plan_app(tmp_path) as (client, factory):
+        created = await client.post(
+            "/api/proposals",
+            json={"proposal_type": "OP_BATCH", "payload": {"intent": "NEW", "items": [COURSE]}},
+        )
+        run_id = (await approve(client, created.json()["id"]))["run_id"]
+        extension = {
+            "proposal_type": "OP_BATCH",
+            "target_type": "agent_run",
+            "target_id": run_id,
+            "payload": {
+                "intent": "EXTEND",
+                "run_id": run_id,
+                "base_plan_version": 1,
+                "plan_version": 2,
+                "items": [{**COURSE, "name": "Redis 实践"}],
+            },
+        }
+        a = await client.post("/api/proposals", json=extension)
+        b = await client.post("/api/proposals", json=extension)
+        assert a.status_code == b.status_code == 201, (a.text, b.text)
+        await approve(client, a.json()["id"])
+        bid = b.json()["id"]
+        draft = (await client.get(f"/api/proposals/{bid}/batch-draft")).json()
+        stale = await client.post(
+            f"/api/proposals/{bid}/confirm", json={"draft_id": draft["id"], "draft_revision": 1}
+        )
+        assert stale.status_code == 422, stale.text
+        assert (await client.get(f"/api/proposals/{bid}/batch-draft")).json()[
+            "error_code"
+        ] == "OPERATION_SNAPSHOT_STALE"
+        preview = await client.post(
+            f"/api/proposals/{bid}/batch-repreview", json={"intent": "EXTEND"}
+        )
+        assert preview.status_code == 200, preview.text
+        assert preview.json()["payload"]["base_plan_version"] == 2
+        repeated = await client.post(
+            f"/api/proposals/{bid}/batch-repreview", json={"intent": "EXTEND"}
+        )
+        assert repeated.json()["id"] == preview.json()["id"]
+        assert preview.json()["status"] == "PENDING"
+        async with factory() as session, session.begin():
+            await session.execute(
+                text("UPDATE agent_runs SET status='CANCELLED', cancel_requested=1 WHERE id=:id"),
+                {"id": run_id},
+            )
+        pid = preview.json()["id"]
+        draft = (await client.get(f"/api/proposals/{pid}/batch-draft")).json()
+        cancelled = await client.post(
+            f"/api/proposals/{pid}/confirm", json={"draft_id": draft["id"], "draft_revision": 1}
+        )
+        assert cancelled.status_code == 422, cancelled.text
+        blocked = await client.post(
+            f"/api/proposals/{pid}/batch-repreview", json={"intent": "EXTEND"}
+        )
+        assert blocked.status_code == 409 and blocked.json()["code"] == "AGENT_RUN_ALREADY_FINISHED"
+        independent = await client.post(
+            f"/api/proposals/{pid}/batch-repreview", json={"intent": "NEW"}
+        )
+        assert independent.status_code == 200, independent.text
+        assert independent.json()["target_id"] is None
+        new_run = (await approve(client, independent.json()["id"]))["run_id"]
+        assert new_run != run_id
+
+
+@pytest.mark.anyio
+async def test_legacy_pending_card_requires_new_preview_without_changing_old_payload(
+    tmp_path: Path,
+) -> None:
+    async with plan_app(tmp_path) as (client, _factory):
+        created = await client.post(
+            "/api/proposals", json={"proposal_type": "OP_BATCH", "payload": {"items": [COURSE]}}
+        )
+        assert created.status_code == 201
+        pid = created.json()["id"]
+        original = created.json()["payload"]
+        denied = await client.post(f"/api/proposals/{pid}/confirm")
+        assert (
+            denied.status_code == 409 and denied.json()["code"] == "BATCH_PLAN_REPREVIEW_REQUIRED"
+        )
+        preview = await client.post(f"/api/proposals/{pid}/batch-repreview", json={"intent": "NEW"})
+        assert preview.status_code == 200, preview.text
+        assert preview.json()["id"] != pid
+        old = (await client.get("/api/proposals")).json()
+        assert next(item for item in old if item["id"] == pid)["payload"] == original
+        await approve(client, preview.json()["id"])
+
+
+@pytest.mark.anyio
+async def test_pending_revision_keeps_identity_dependencies_and_contiguous_append(
+    tmp_path: Path,
+) -> None:
+    async with plan_app(tmp_path) as (client, factory):
+        created = await client.post(
+            "/api/proposals",
+            json={
+                "proposal_type": "OP_BATCH",
+                "payload": {
+                    "intent": "NEW",
+                    "items": [
+                        COURSE,
+                        {
+                            "action": "create_goal",
+                            "goal_type": "SKILL",
+                            "title": "掌握 Redis",
+                            "course_id": {"step": 0, "field": "course_id"},
+                        },
+                    ],
+                },
+            },
+        )
+        run_id = (await approve(client, created.json()["id"]))["run_id"]
+        before = (await client.get(f"/api/agent/runs/{run_id}")).json()["plan"]["items"]
+        revision = {**COURSE, "operation_id": before[0]["operation_id"], "name": "Redis 实践"}
+        extension = await client.post(
+            "/api/proposals",
+            json={
+                "proposal_type": "OP_BATCH",
+                "target_type": "agent_run",
+                "target_id": run_id,
+                "payload": {
+                    "intent": "EXTEND",
+                    "run_id": run_id,
+                    "base_plan_version": 1,
+                    "plan_version": 2,
+                    "items": [revision, {**COURSE, "name": "SQL"}],
+                },
+            },
+        )
+        assert extension.status_code == 201, extension.text
+        pid = extension.json()["id"]
+        bad = await client.put(
+            f"/api/proposals/{pid}/batch-draft",
+            json={"base_revision": 1, "items": [{**COURSE, "name": "SQL"}, revision]},
+        )
+        assert bad.status_code == 422, bad.text
+        await approve(client, pid)
+        detail = (await client.get(f"/api/agent/runs/{run_id}")).json()
+        items = detail["plan"]["items"]
+        assert [item["index"] for item in items] == [0, 1, 2]
+        assert [item["operation_id"] for item in items[:2]] == [
+            item["operation_id"] for item in before
+        ]
+        assert items[1]["depends_on"] == before[1]["depends_on"]
+        assert items[0]["params"]["name"] == "Redis 实践"
+        assert await advance_run(factory, str(run_id)) == "COMPLETED"
+        replay = await approve(client, pid)
+        assert replay["run_id"] == run_id
+        after = (await client.get(f"/api/agent/runs/{run_id}")).json()
+        assert len(after["operations"]) == 3
+
+
+@pytest.mark.anyio
+async def test_revision_that_finished_requires_repreview_and_new_operation(tmp_path: Path) -> None:
+    async with plan_app(tmp_path) as (client, factory):
+        created = await client.post(
+            "/api/proposals",
+            json={
+                "proposal_type": "OP_BATCH",
+                "payload": {"intent": "NEW", "items": [COURSE, {**COURSE, "name": "SQL"}]},
+            },
+        )
+        run_id = (await approve(client, created.json()["id"]))["run_id"]
+        before = (await client.get(f"/api/agent/runs/{run_id}")).json()
+        identity = before["operations"][0]["id"]
+        extension = await client.post(
+            "/api/proposals",
+            json={
+                "proposal_type": "OP_BATCH",
+                "target_type": "agent_run",
+                "target_id": run_id,
+                "payload": {
+                    "intent": "EXTEND",
+                    "run_id": run_id,
+                    "base_plan_version": 1,
+                    "plan_version": 2,
+                    "items": [{**COURSE, "name": "Redis 实践", "operation_id": identity}],
+                },
+            },
+        )
+        assert extension.status_code == 201, extension.text
+        assert await advance_step(factory, str(run_id))
+        succeeded = (await client.get(f"/api/agent/runs/{run_id}")).json()["operations"][0]
+        pid = extension.json()["id"]
+        draft = (await client.get(f"/api/proposals/{pid}/batch-draft")).json()
+        stale = await client.post(
+            f"/api/proposals/{pid}/confirm", json={"draft_id": draft["id"], "draft_revision": 1}
+        )
+        assert stale.status_code == 422, stale.text
+        preview = await client.post(
+            f"/api/proposals/{pid}/batch-repreview", json={"intent": "EXTEND"}
+        )
+        assert preview.status_code == 200, preview.text
+        assert preview.json()["payload"]["items"][0].get("operation_id") is None
+        await approve(client, preview.json()["id"])
+        assert await advance_run(factory, str(run_id)) == "COMPLETED"
+        after = (await client.get(f"/api/agent/runs/{run_id}")).json()
+        assert len(after["operations"]) == 3
+        assert after["operations"][0] == succeeded
+        assert after["plan"]["items"][2]["params"]["name"] == "Redis 实践"
+
+
+@pytest.mark.anyio
+async def test_v62_upgrade_keeps_legacy_card_run_and_successful_receipt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.db import migrations
+
+    historical = tmp_path / "migrations-v62"
+    historical.mkdir()
+    for path in migrations.MIGRATIONS_DIR.glob("*.sql"):
+        if int(path.name[:4]) <= 62:
+            (historical / path.name).write_bytes(path.read_bytes())
+    directory = tmp_path / "KnowRealm"
+    directory.mkdir()
+    db = directory / "knowrealm.db"
+    with monkeypatch.context() as patch:
+        patch.setattr(migrations, "MIGRATIONS_DIR", historical)
+        await migrations.run_migrations(db)
+    run_id, old_id, succeeded_id, pending_id, course_id = (str(uuid4()) for _ in range(5))
+    now = "2026-10-27T00:00:00.000000Z"
+    receipt = {"course_id": course_id}
+    params = {key: value for key, value in COURSE.items() if key != "action"}
+    plan: dict[str, object] = {
+        "plan_version": 1,
+        "items": [
+            {
+                "index": index,
+                "action": "create_course",
+                "item_id": None,
+                "params": params,
+                "operation_id": identity,
+                "depends_on": [],
+            }
+            for index, identity in enumerate((succeeded_id, pending_id))
+        ],
+    }
+    async with aiosqlite.connect(db) as connection:
+        assert await (await connection.execute("PRAGMA user_version")).fetchone() == (62,)
+        columns = await (
+            await connection.execute("PRAGMA table_info(batch_plan_drafts)")
+        ).fetchall()
+        assert "source_proposal_id" not in {row[1] for row in columns}
+        await connection.execute("PRAGMA foreign_keys=ON")
+        await connection.execute(
+            "INSERT INTO courses(id,name,learning_context,depth,status,created_at,updated_at) "
+            "VALUES (?,'Redis 历史','INTEREST','BEGINNER','ACTIVE',?,?)",
+            (course_id, now, now),
+        )
+        await connection.execute(
+            "INSERT INTO agent_runs(id,auth_mode,status,plan_json,created_at,updated_at) "
+            "VALUES (?,'FULL_ACCESS','RUNNING',?,?,?)",
+            (run_id, json.dumps(plan), now, now),
+        )
+        for identity, status in ((succeeded_id, "SUCCEEDED"), (pending_id, "PLANNED")):
+            await connection.execute(
+                "INSERT INTO agent_operations(id,run_id,action,level,payload_json,snapshot_json,"
+                "status,result_json,created_at,updated_at) "
+                "VALUES (?,?,'create_course','L1',?,'{}',?,?,?,?)",
+                (
+                    identity,
+                    run_id,
+                    json.dumps(params),
+                    status,
+                    json.dumps(receipt) if status == "SUCCEEDED" else None,
+                    now,
+                    now,
+                ),
+            )
+        await connection.execute(
+            "INSERT INTO agent_proposals(id,proposal_type,status,target_type,target_id,"
+            "payload_json,created_at) "
+            "VALUES (?,'OP_BATCH','PENDING','agent_run',?,?,?)",
+            (old_id, run_id, json.dumps({"items": [COURSE], "plan_version": 2}), now),
+        )
+        await connection.commit()
+    async with plan_app(tmp_path) as (client, factory):
+        assert (await client.post(f"/api/proposals/{old_id}/confirm")).status_code == 409
+        before = (await client.get(f"/api/agent/runs/{run_id}")).json()
+        assert before["operations"][0]["id"] == succeeded_id
+        assert before["operations"][0]["result"] == receipt
+        assert await advance_run(factory, run_id) == "COMPLETED"
+        after = (await client.get(f"/api/agent/runs/{run_id}")).json()
+        assert [op["id"] for op in after["operations"]] == [succeeded_id, pending_id]
+        assert after["operations"][0]["result"] == receipt
+        assert after["operations"][0]["attempts"] == 1
+        preview = await client.post(
+            f"/api/proposals/{old_id}/batch-repreview", json={"intent": "NEW"}
+        )
+        assert preview.status_code == 200, preview.text
+        async with factory() as session:
+            assert (
+                await session.scalar(text("PRAGMA user_version"))
+                == migrations.supported_user_version()
+            )
+
+
+@pytest.mark.anyio
+async def test_agent_assembly_produces_bound_extension_without_auto_execution(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, hold_background_claims: asyncio.Event
+) -> None:
+    from tests.test_chat_turns import (
+        STUB_REPLY,
+        ToolCallReply,
+        create_session,
+        submit,
+        wait_terminal,
+    )
+    from tests.test_chat_turns_recovery import recovery_app
+
+    arguments: dict[str, object] = {"intent": "EXTEND", "items": [{**COURSE, "name": "SQL"}]}
+    async with recovery_app(
+        tmp_path,
+        monkeypatch,
+        replies=[ToolCallReply("plan_batch_operations", arguments, "extend-08"), STUB_REPLY],
+    ) as (app, client, captured):
+        sid = await create_session(client, scope="FREE")
+        created = await client.post(
+            "/api/proposals",
+            json={
+                "proposal_type": "OP_BATCH",
+                "session_id": sid,
+                "payload": {"intent": "NEW", "items": [COURSE]},
+            },
+        )
+        run_id = (await approve(client, created.json()["id"]))["run_id"]
+        async with app.state.session_factory() as session, session.begin():
+            await session.execute(
+                text("UPDATE agent_runs SET status='WAITING_USER' WHERE id=:id"), {"id": run_id}
+            )
+        arguments.update(run_id=run_id, base_plan_version=1)
+        hold_background_claims.set()
+        submitted = await submit(
+            client, sid, "向这个任务追加 SQL 课程", request_id="extension-08-assembly"
+        )
+        assert submitted.status_code == 202, submitted.text
+        terminal = await wait_terminal(client, submitted.json()["id"])
+        assert terminal["status"] == "COMPLETED", terminal
+        proposals = (await client.get("/api/proposals", params={"session_id": sid})).json()
+        extensions = [p for p in proposals if p["payload"].get("intent") == "EXTEND"]
+        assert len(extensions) == 1 and extensions[0]["status"] == "PENDING"
+        assert extensions[0]["payload"]["run_id"] == run_id
+        assert extensions[0]["payload"]["base_plan_version"] == 1
+        detail = (await client.get(f"/api/agent/runs/{run_id}")).json()
+        assert detail["plan_version"] == 1 and len(detail["operations"]) == 1
+        assert any(str(run_id) in str(message.content) for message in captured[0])

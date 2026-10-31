@@ -50,6 +50,10 @@ CHAT_DELEGATION_GUIDANCE = (
 CHAT_BATCH_PLAN_GUIDANCE = (
     "需要整理两条及以上资料条目时（批量归类、批量改标题、批量归档），"
     "用 plan_batch_operations 工具一次提交这批目标，不要逐条调用单个动作工具。"
+    "新建传 intent=NEW；延展传 intent=EXTEND，并明确传任务摘要中的 run_id 和 plan_version"
+    "作为 base_plan_version；不能按会话当前任务猜测，存在多个目标先追问。"
+    "延展在所有档位都必须重新批准；旧卡或过期卡使用 repreview_proposal_id 重新预览，"
+    "不要重发原操作或把延展改成新建，只有用户明确另做任务时才选 NEW。"
 )
 # 对象枚举指引（插队票 08）：整理 / 修改前先列目标（先列后改），limit 跟随
 # 用户话术（要全部省略、要 N 传 N）；三工具统一形态，规则学一次用三处。
@@ -223,6 +227,8 @@ class ActiveRunSummary:
     succeeded: int
     failed: int
     waiting_reason: str | None = None
+    run_id: str | None = None
+    plan_version: int | None = None
 
 
 def format_active_run_summary(runs: Sequence[ActiveRunSummary]) -> str:
@@ -232,6 +238,8 @@ def format_active_run_summary(runs: Sequence[ActiveRunSummary]) -> str:
     ]
     for index, run in enumerate(runs, start=1):
         parts = [f"任务 {index}：{RUN_SUMMARY_LABELS.get(run.status, run.status)}"]
+        if run.run_id is not None:
+            parts.append(f"run_id={run.run_id}，plan_version={run.plan_version}")
         parts.append(f"已成功 {run.succeeded}/{run.total} 项")
         if run.failed > 0:
             parts.append(f"失败或跳过 {run.failed} 项")

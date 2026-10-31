@@ -1,6 +1,7 @@
 """批量编辑稿只开放计划项，不接收授权或执行状态。"""
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -37,3 +38,12 @@ class BatchDraftOut(BaseModel):
     payload: BatchPlanPayload
     snapshot: BatchPlanSnapshot
     saved_at: datetime
+    source_proposal_id: str | None = None
+
+
+class BatchRepreviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    intent: Literal["NEW", "EXTEND"]
+    run_id: str | None = Field(default=None, pattern=r"^[0-9a-fA-F-]{36}$")
+    base_plan_version: int | None = Field(default=None, ge=1)

@@ -58,7 +58,7 @@ from app.modules.transcript import document_worker
 from app.modules.transcript.document_parser import extract_document
 from app.shared.errors import CodedHTTPException
 from app.shared.events import RecordInvalidationNotifier
-from tests.batch_plan_helpers import confirm_saved_batch
+from tests.batch_plan_helpers import batch_request, confirm_saved_batch
 from tests.plan_draft_helpers import confirm_saved_plan
 
 NOW = "2026-10-04T08:00:00.000000Z"
@@ -169,7 +169,9 @@ async def invoke_plan(
         )
     )
     try:
-        raw = await plan_batch_operations.ainvoke({"items": entries})
+        raw = await plan_batch_operations.ainvoke(
+            await batch_request(session_factory, entries, session_id)
+        )
         return dict(json.loads(raw))
     finally:
         reset_agent_runtime_context(token)
