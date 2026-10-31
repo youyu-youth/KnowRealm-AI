@@ -28,13 +28,36 @@
 | 范围 lint/格式/类型/构建 | PASS，`.tmp/08/check-changed.log`；后续局部源改受影响 lint/格式另过，构建仅有原有路由测试/大包提示 |
 | OpenAPI 契约 | 重新生成后复核，`.tmp/08/generate.log`、`.tmp/08/contracts.log` |
 | 双轴评审 | Standards 0 / Spec 0，固定差异 `1d89c394...080c6f3`，报告见下文 |
-| 最终全量 | 前置范围检查结束后启动，不以相关回归替代 |
+| 最终全量 | `b9aa69b`：前端918 PASS/2 FAIL，后端1612 PASS/8 FAIL；日志 `20261031T014018Z-496849e1`，失败对照及后续修复见下节，未改写为绿灯 |
+| 全量后受影响回归 | 通用操作卡/批量卡/编辑稿/双语74 PASS，`20261031T025108Z-be34f362/frontend`；固定原文19 PASS，`20261031T025821Z-8a370336/backend`；源码对应 `2654697` |
+| 全量后范围检查及补评 | `scripts/check-changed.ps1 -Base b9aa69b` PASS，`.tmp/08/check-post-full.log`；五文件小修 Standards 0/Spec 0 |
 | 真实模型 | NOT_RUN；实际模型装配、Middleware、聊天 Worker 已通过供应商替身验证，不等同真实模型语义验证 |
 | 真实 Tauri/WebView2、Windows 125%/150%/200% | NOT_RUN；浏览器 viewport/字号不代勾 |
 
 `test_v62_upgrade_keeps_legacy_card_run_and_successful_receipt` 先用生产迁移执行器重放至 v62，升级前验证 user_version 及未来列不存在，再填入该版本合法旧卡、成功回执及待执行步骤；升级后拒绝旧卡直批、保留原 Operation/结果，原 Worker 完成余项。没有从最新库删列伪造旧库。
 
 `test_agent_assembly_produces_bound_extension_without_auto_execution` 经过真实聊天提交、Agent 装配、Middleware、效果记账和生产任务调度，供应商返回带明确 Run/基础版本的 ToolCall；断言产生 PENDING 延展卡，原 Run 不自动扩容，实际模型输入含任务身份。其余接口回归通过公开 HTTP 路由进入真实 SQLite；时序用公开 JobRunner.claim_one 接缝控制，不替换本票领域校验或执行体。
+
+## 最终全量及失败对照
+
+最终全量只执行一次：`uv run --frozen --directory backend python -m scripts.run_tests all`，固定提交 `b9aa69b73b679b6d4930f12230a73bca5d746a9a`。前端920项，918过/2失败，运行器1050.65秒；后端1620项，1612过/8失败，运行器3180.68秒。原日志及 `result.json` 保留在 `.pytest-tmp-runs/20261031T014018Z-496849e1/`。前端开始 dirty=false，后端 dirty=true；结束后、修复前确认 tracked diff 为空，业务源码仍为该提交，运行中另有其他会话未跟踪目录。dirty 标记不视为源码快照。
+
+独立 detached 基点为开工提交 `1d89c3944273872fcae58bb1b061268fa51b0753`，目录 `E:\workspace\project\my\KnowRealm-AI-baseline-08-496849e1`。分别用 frozen lockfile 安装自己的 pnpm/uv 依赖，未借用当前 node_modules、.venv 或源码。pnpm11.2.2、uv0.9.22、Python3.13，顺序复测，原命令与节点完整保存在各 `result.json`。基点前端 dirty=false；后端 dirty=true 的唯一状态为生成的 routeTree.gen.ts，其归一化内容 hash 与 HEAD 相同，见 `.tmp/08/baseline-source-check.json`。
+
+| 全量失败 | 对照结果与处理 |
+| --- | --- |
+| ChatOperationProposalCard 过期提示 | 本次回归：恢复通用 OPERATION_SNAPSHOT_STALE 原中英文提示，批量界面改用专属 stalePreview。原测试不改，相关74项通过 |
+| context_pins 固定内容让出可调整材料 | 基点过、当前定向稳定失败。工具定义增大后原材料不足以触发超线：42480+17856<60723。仅把按真实预览计算的材料目标70%调到75%，原“小于80%”、合计超线、固定内容自身可容纳及真实预览/Worker断言全保留；该文件19项通过，未改生产门禁 |
+| toolIcons 唯一图标 | 基点同样49≠50，1 FAIL/1 PASS，12.50秒。未改工具名/映射，不扩大本票范围 |
+| agent_time::test_time_tools_share_call_budget | 基点同样 ok=False，与期望True不符 |
+| context_retrieval::test_source_scope_shared_ref_version_archive_and_material_budget | 基点同样轮次FAILED，与COMPLETED不符 |
+| context_retrieval::test_compacted_source_is_read_through_real_framework_tool | 基点同样未达终态 |
+| server_process::test_second_sidecar_cannot_open_locked_data_directory | 基点同样第二进程10秒内未退出，未扩大超时；真实系统FFmpeg被实际使用，无跳过 |
+| chat_workbench 重启后草稿提交、independent_agents RECORD、parallel_delegations 逆序完成 | 全量分别出现提案计数0、数据库锁、StopIteration；基点和当前相同节点定向均通过。未稳定复现，原因未定，保留风险，不能认定已修复或完全无关 |
+
+基点前端记录 `20261031T025405Z-7553cdc6/frontend`；后端8节点4 FAIL/4 PASS，146.54秒，记录 `20261031T025436Z-18381343/backend`。证据已复制到当前 `.tmp/08/baseline-results/`，安装日志为 `.tmp/08/baseline-{pnpm,uv}-install.log`。当前4节点定向为3 PASS/固定内容1 FAIL，`.pytest-tmp-runs/20261031T025720Z-489d304a/backend`；随后只做上述必要修复，提交 `2654697`，未重跑第二次全量。后续74/19项通过不替代 `b9aa69b` 的全量失败结果。
+
+清理前已确认基点无存活 Python/Node 进程、解析绝对路径与创建目录完全一致。`git worktree remove --force` 返回255“Directory not empty”，Git登记已移除，但该基点目录有残留；未换删除方式继续清理，未影响其他 worktree。浏览器服务此前已停止；临时脚本、数据库、截图、日志和基点残留均不加入提交。
 
 ## 隔离浏览器与真实 Worker
 
@@ -61,4 +84,4 @@
 
 未发现可行动问题：未找到明确的需求遗漏、超出范围或错误实现。已核对固定 Run/基础版本、三档重新批准、旧卡与过期卡重新预览、身份和依赖保持、成功结果保留、执行事务及独立失败记账，以及页面和 Agent 的共用路径。真实模型、Tauri/WebView2、Windows 125%/150%/200% 仍为 NOT_RUN，不能宣称全部验收通过。只读评审，未运行测试。
 
-两轴分别 0 项，均无待修问题；真实环境验收范围另列，不与代码评审结论混合。
+两轴分别 0 项，均无待修问题。全量后提示文案四文件小修及预算夹具一行调整分别补评，Standards 0/Spec 0；只读补评不代替实际74/19项回归。真实环境验收及未稳定复现的全量失败另列，不与代码评审结论混合。
