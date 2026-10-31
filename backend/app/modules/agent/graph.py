@@ -108,6 +108,7 @@ from app.modules.agent.tools.get_current_time import get_current_time
 from app.modules.agent.tools.get_goal import get_goal
 from app.modules.agent.tools.get_plan import get_plan
 from app.modules.agent.tools.get_plan_study import get_plan_study
+from app.modules.agent.tools.get_run import get_run
 from app.modules.agent.tools.get_today_progress import get_today_progress
 from app.modules.agent.tools.list_course_records import list_course_records
 from app.modules.agent.tools.list_goals import list_goals
@@ -178,7 +179,7 @@ from app.modules.llm.service import build_chat_model, write_llm_call_log
 from app.modules.settings.config import LlmProviderConfig
 from app.shared.errors import CodedHTTPException
 
-CHAT_PROMPT_VERSION = "chat-library-scope-v46"
+CHAT_PROMPT_VERSION = "chat-library-scope-v47"
 # 研究会话独立 prompt 版本（研究会话 V1）：研究语义进版本串；评测黄金集回归随
 # 此版本触发。工单 01 起两版随模型可见面变化同步 bump（工单 04：删除与跨课
 # 迁移三工具；工单 05：批量整理计划工具与批量指引；插队票 08：对象枚举工具
@@ -190,13 +191,13 @@ CHAT_PROMPT_VERSION = "chat-library-scope-v46"
 # 指引——四类来源、建目标与末步草案产出步骤）。
 # 工作台 01：生成结果持久可查，完整预览迁入工作台，工具只要求聊天摘要。
 # 工作台 04：绑定目标优先解释省略指代，工具查询不得替换冻结选区。
-CHAT_RESEARCH_PROMPT_VERSION = "chat-research-scope-v47"
+CHAT_RESEARCH_PROMPT_VERSION = "chat-research-scope-v48"
 CHAT_RECURSION_LIMIT = 25
 # 图 / 工具集版本（票 02，规格 §10）：受理时随执行快照固化，续跑前比对——
 # 版本不一致即图状态语义可能变化，保守等待（GRAPH_INCOMPATIBLE）不盲目重放。
 # 工具集合、图结构或 checkpoint 状态语义变化时 bump。
 # 工作台 08：旧批量工具参数不再隐式延展；旧聊天轮次停止后重新提问，Run 独立恢复。
-CHAT_GRAPH_VERSION = "chat-graph-v21"
+CHAT_GRAPH_VERSION = "chat-graph-v22"
 # 计入 llm_call_logs.retrieval_count 的资料检索工具（web_search 是外网检索，不混入）。
 RETRIEVAL_TOOL_NAMES = frozenset({"search_library"})
 
@@ -463,6 +464,7 @@ def resolve_agent_config(
             get_today_progress,
             get_goal,
             get_plan,
+            get_run,
             get_plan_practice,
             get_plan_study,
             confirm_practice_requirements,

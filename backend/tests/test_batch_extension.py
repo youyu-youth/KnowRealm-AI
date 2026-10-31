@@ -2,12 +2,16 @@
 
 import asyncio
 import json
+from collections.abc import AsyncIterator
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 import aiosqlite
 import pytest
 from httpx import AsyncClient
+from langchain_core.messages import ToolMessage
+from langchain_core.outputs import ChatGenerationChunk
 from sqlalchemy import text
 
 from app.modules.agent.runs.schemas import AuthMode
@@ -469,3 +473,145 @@ async def test_agent_assembly_produces_bound_extension_without_auto_execution(
         detail = (await client.get(f"/api/agent/runs/{run_id}")).json()
         assert detail["plan_version"] == 1 and len(detail["operations"]) == 1
         assert any(str(run_id) in str(message.content) for message in captured[0])
+
+
+@pytest.mark.anyio
+async def test_agent_queries_and_revises_pending_course_step(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, hold_background_claims: asyncio.Event
+) -> None:
+    from tests.test_chat_turns import (
+        STUB_REPLY,
+        StubChatModel,
+        StubReply,
+        ToolCallReply,
+        create_session,
+        submit,
+        wait_terminal,
+    )
+    from tests.test_chat_turns_recovery import recovery_app
+
+    query: dict[str, Any] = {}
+    revision: dict[str, Any] = {}
+    replies: list[StubReply] = [
+        ToolCallReply("get_run", query, "read-run"),
+        ToolCallReply("plan_batch_operations", revision, "revise-course"),
+        STUB_REPLY,
+    ]
+
+    class RevisionModel(StubChatModel):
+        async def _astream(
+            self, messages: Any, stop: Any = None, run_manager: Any = None, **kwargs: Any
+        ) -> AsyncIterator[ChatGenerationChunk]:
+            assert "get_run" in {tool.name for tool in kwargs["tools"]}
+            result = next(
+                (m for m in messages if isinstance(m, ToolMessage) and m.name == "get_run"), None
+            )
+            if result is not None:
+                assert isinstance(result.content, str)
+                detail = json.loads(result.content)["run"]
+                step = next(op for op in detail["operations"] if op["status"] == "PLANNED")
+                assert step["payload"]["name"] == "Redis"
+                revision.update(
+                    intent="EXTEND",
+                    run_id=detail["id"],
+                    base_plan_version=detail["plan_version"],
+                    items=[
+                        {
+                            **step["payload"],
+                            "action": step["action"],
+                            "operation_id": step["id"],
+                            "name": "Redis 实战",
+                        }
+                    ],
+                )
+            async for chunk in super()._astream(
+                messages, stop=stop, run_manager=run_manager, **kwargs
+            ):
+                yield chunk
+
+    async with recovery_app(
+        tmp_path,
+        monkeypatch,
+        replies=replies,
+    ) as (app, client, captured):
+        RevisionModel.captured = captured
+        RevisionModel.replies = replies
+        monkeypatch.setattr("app.modules.llm.service.ChatOpenAI", RevisionModel)
+        sid = await create_session(client, scope="FREE")
+        created = await client.post(
+            "/api/proposals",
+            json={
+                "proposal_type": "OP_BATCH",
+                "session_id": sid,
+                "payload": {"intent": "NEW", "items": [COURSE]},
+            },
+        )
+        assert created.status_code == 201, created.text
+        run_id = (await approve(client, created.json()["id"]))["run_id"]
+        before = (await client.get(f"/api/agent/runs/{run_id}")).json()
+        query["run_id"] = run_id
+        async with app.state.session_factory() as session, session.begin():
+            await session.execute(
+                text("UPDATE agent_runs SET status='WAITING_USER' WHERE id=:id"), {"id": run_id}
+            )
+        hold_background_claims.set()
+        submitted = await submit(
+            client, sid, "把尚未执行的建课步骤改名为 Redis 实战", request_id="revise-step"
+        )
+        terminal = await wait_terminal(client, submitted.json()["id"])
+        assert terminal["status"] == "COMPLETED", terminal
+        assert any(isinstance(m, ToolMessage) and m.name == "get_run" for m in captured[1])
+        proposals = (await client.get("/api/proposals", params={"session_id": sid})).json()
+        extension = next(p for p in proposals if p["payload"].get("intent") == "EXTEND")
+        assert extension["status"] == "PENDING"
+        assert extension["payload"]["items"][0]["operation_id"] == before["operations"][0]["id"]
+        pending = (await client.get(f"/api/agent/runs/{run_id}")).json()
+        assert len(pending["operations"]) == 1 and pending["plan_version"] == 1
+        assert pending["operations"][0]["payload"]["name"] == "Redis"
+        await approve(client, extension["id"])
+        after = pending
+        for _ in range(100):
+            after = (await client.get(f"/api/agent/runs/{run_id}")).json()
+            if after["status"] == "COMPLETED":
+                break
+            await asyncio.sleep(0.1)
+        assert after["status"] == "COMPLETED", after
+        assert after["plan_version"] == 2 and len(after["operations"]) == 1
+        assert after["operations"][0]["id"] == before["operations"][0]["id"]
+        assert after["operations"][0]["payload"]["name"] == "Redis 实战"
+        assert after["operations"][0]["attempts"] == 1
+        async with app.state.session_factory() as session:
+            assert (await session.execute(text("SELECT name FROM courses"))).scalars().all() == [
+                "Redis 实战"
+            ]
+
+
+@pytest.mark.anyio
+async def test_run_query_does_not_expose_other_sessions(tmp_path: Path) -> None:
+    from app.modules.agent.tools.get_run import get_run
+
+    async with plan_app(tmp_path) as (client, factory):
+        owner = (await client.post("/api/chat-sessions", json={"scope": "FREE"})).json()["id"]
+        other = (await client.post("/api/chat-sessions", json={"scope": "FREE"})).json()["id"]
+        created = await client.post(
+            "/api/proposals",
+            json={
+                "proposal_type": "OP_BATCH",
+                "session_id": owner,
+                "payload": {"intent": "NEW", "items": [COURSE]},
+            },
+        )
+        run_id = (await approve(client, created.json()["id"]))["run_id"]
+        before = (await client.get(f"/api/agent/runs/{run_id}")).json()
+        runtime = AgentRuntimeContext(
+            session_factory=factory, session_id=other, auth_mode=AuthMode.REQUEST_APPROVAL
+        )
+        token = bind_agent_runtime_context(runtime)
+        try:
+            for target in (run_id, str(uuid4())):
+                result = json.loads(await get_run.ainvoke({"run_id": target}))
+                assert result == {"ok": False, "error": "AGENT_RUN_NOT_FOUND", "run": None}
+            assert runtime.budget.calls_used == 2 and runtime.budget.chars_fed > 0
+        finally:
+            reset_agent_runtime_context(token)
+        assert (await client.get(f"/api/agent/runs/{run_id}")).json() == before

@@ -39,7 +39,7 @@ class BatchPlanItemArgs(BaseModel):
         ),
     )
     operation_id: str | None = Field(
-        default=None, description="要修订的待执行步骤 id；从任务查询取得"
+        default=None, description="要修订的待执行步骤 id；先用 get_run 查询 operations 中的 id"
     )
     item_id: str | None = Field(
         default=None,
@@ -146,7 +146,8 @@ async def plan_batch_operations(**kwargs: Any) -> str:
 
     用户明确要求独立新任务或另一批时传 intent=NEW，绝不合并到正在执行的任务；
     继续原任务传 intent=EXTEND，并传查询得到的 run_id 和 base_plan_version，缺失先查询或追问。
-    修订待执行步骤可传 operation_id；执行中或成功步骤不改写，需再执行时追加新步骤。
+    修订待执行步骤先用 get_run 查询，再传原 operation_id；创建类也必须绑定原编号。
+    执行中或成功步骤不改写，需再执行时追加新步骤。
     延展在所有授权档位都生成计划卡重新批准，过期卡或旧格式卡必须重新预览。
 
     调用后是否需要用户确认由系统按当前授权档位决定：需要时生成一张计划卡（整卡

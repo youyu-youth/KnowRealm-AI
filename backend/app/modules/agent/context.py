@@ -52,6 +52,8 @@ CHAT_BATCH_PLAN_GUIDANCE = (
     "用 plan_batch_operations 工具一次提交这批目标，不要逐条调用单个动作工具。"
     "新建传 intent=NEW；延展传 intent=EXTEND，并明确传任务摘要中的 run_id 和 plan_version"
     "作为 base_plan_version；不能按会话当前任务猜测，存在多个目标先追问。"
+    "修订待执行步骤前先用 get_run 查询原步骤编号和参数，再携带原 operation_id 改参；"
+    "创建类步骤也必须绑定原编号，不按名称匹配或把修改当作追加。"
     "延展在所有档位都必须重新批准；旧卡或过期卡使用 repreview_proposal_id 重新预览，"
     "不要重发原操作或把延展改成新建，只有用户明确另做任务时才选 NEW。"
 )

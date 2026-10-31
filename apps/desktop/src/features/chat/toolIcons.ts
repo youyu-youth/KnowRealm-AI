@@ -10,6 +10,7 @@ import {
   CalendarPlus,
   CheckCheck,
   ClipboardCheck,
+  ClipboardList,
   Clock,
   FileX,
   FileSearch,
@@ -78,6 +79,7 @@ export const TOOL_ICONS: Record<string, typeof Wrench> = {
   get_today_progress: CalendarDays,
   get_goal: Goal,
   get_plan: CalendarCheck2,
+  get_run: ClipboardList,
   list_shared_refs: Share2,
   // 时间
   get_current_time: Clock,

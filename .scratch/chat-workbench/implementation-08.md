@@ -1,6 +1,6 @@
 # 08 固定版本延展与旧卡重新预览
 
-日期：2026-10-31。开工基点 `1d89c3944273872fcae58bb1b061268fa51b0753`；分支 `feat/extend-dev-10-workbench`。功能已实现并提交 `080c6f3`，双轴评审通过，最终全量待执行；真实模型、Tauri/WebView2 和 Windows 系统缩放未验。
+日期：2026-10-31。开工基点 `1d89c3944273872fcae58bb1b061268fa51b0753`；分支 `feat/extend-dev-10-workbench`。08 已实现，固定提交全量结果及原双轴报告见下文；用户复核的锁竞争问题已修复，后续补齐原步骤查询与创建类修订，相关验证另列。真实模型、Tauri/WebView2 和 Windows 系统缩放未验。
 
 ## 实现与接入
 
@@ -93,3 +93,14 @@
 - 先在生产迁移 SQLite 上用独立连接 BEGIN IMMEDIATE 持有真实写锁：两项回归复现原断言失败，日志 `.pytest-tmp-runs/20261031T040500Z-d6119c63/backend`。修复后同两项通过，日志 `20261031T040551Z-0a469b77/backend`；覆盖连续1/3次交接、成功步骤不重做、待执行项/身份/结果不改变、步骤重试次数不消耗，以及锁释放后原 Worker 完成任务。
 - 额外通过公开 AsyncSession.execute 接缝注入一次非临时错误，实际 JobRunner 仍将 Run/job 标为 FAILED、待执行项 SKIPPED，验证临时错误分支没有吞掉系统故障。此项为数据库边界替身，与上述真实锁竞争分别记账。
 - 命令：`uv run --frozen --directory backend python -m scripts.run_tests backend tests/test_agent_batch_run.py tests/test_agent_undo_retry.py tests/test_batch_extension.py tests/test_agent_run_waiting.py`，112 PASS，日志 `20261031T040655Z-0f0e7633/backend`；当前范围 Ruff/格式/Pyright 通过。仅补跑受影响回归，未重复全量、未新增真实模型或原生桌面验收；前述固定提交的全量及双轴报告不覆盖本轮修复。
+
+## 用户复核 P2：Agent 读取原步骤与创建类修订（2026-10-31）
+
+- 核实基点 `04600e0`：模型工具面没有任务详情查询，摘要不包含原操作身份；create_course 无 item_id，无法按资料目标自动绑定原步骤。问题存在。复用只读 Tool → RunHistoryService.get_run_detail 路径补入 get_run，只允许当前会话读取，其他会话与不存在身份统一返回 AGENT_RUN_NOT_FOUND。
+- get_run 返回实际任务版本、取消/执行状态、原计划与步骤身份；修订参数按现有 BatchPlanItemPayload 字段投影，去掉执行载荷的内部默认字段及空缺省值，避免 course_type 等字段无法送回计划工具。原计划仍保留顺序、依赖及引用。查询不批准写入，原 plan_batch_operations → 提案/编辑稿 → 按修订批准 → Run/Operation/Worker 路径不变，不修改匹配算法或按名称猜测身份。
+- 接入：general 全部会话类型挂载，knowledge 仍保持原工具白名单；@budgeted 和 mark_output 复用统一次数、字符与持久消费，查询失败也计入额度。同步操作编号指引、过程图标及中英名称；无新 HTTP 接口、错误码或迁移。提示版本 v47/v48、聊天图 v22，旧 v21 未完成回答沿原 GRAPH_INCOMPATIBLE 门禁停止后重新提问，已建立的 Run 独立恢复。
+- 实际路径验证：公开聊天提交 → 真实 Agent 装配/Middleware → get_run → 生产迁移 SQLite/详情 Service → 模型替身从真实工具结果读取身份和全部修订参数 → plan_batch_operations → 新待批准提案 → 原批准事务 → 实际 Worker。断言批准前原任务版本/名称不变，批准后只保留一个相同身份的建课操作，版本升2、仅执行一次，最终仅创建改名后的课程。仅替换模型供应商，不替换查询、匹配、批准或执行业务。
+- 证据：初始用例遗漏 NEW 导致准备数据失败，日志 `20261031T052752Z-eae24b70/backend`，不算有效 RED；修正后缺查询工具导致轮次失败，RED `20261031T052908Z-eed463ad/backend`。严格使用查询原参数后另复现内部字段不兼容，`20261031T053603Z-c546f3c3/backend`；投影修复后两项通过，`20261031T053804Z-2fd6eca3/backend`。最终替身按正常继承和完整方法签名实现，端到端再次 PASS，`20261031T054832Z-6d60ae5b/backend`。
+- 挂载矩阵、knowledge 白名单、预算及固定内容相关68 PASS：`20261031T053216Z-0de7c63d/backend`；参数投影修复后批量延展/预算/恢复57 PASS：`20261031T054042Z-e3ebb4bf/backend`；新增旧 v21 兼容节点1 PASS：`20261031T054334Z-58cb80fe/backend`。中途误写不存在节点的启动失败日志 `20261031T053144Z-44465ae4/backend` 保留，不算执行通过。
+- 前端消息/双语/图标检查24 PASS、1 FAIL：`20261031T053858Z-b1b389ed/frontend`。唯一图标检查50≠51，原 delete_plan/delete_course 同用 Trash2；原有图标源码 Git blob `f3dc43df64761387aea8b312122426a83c61bbee`、依赖锁 `752d838d447afebceba447189ae207c7271c0ba6` 在当前基点与此前独立复现的 `1d89c394` 完全一致。原49≠50基点证据仍在 `.tmp/08/baseline-results/20261031T025405Z-7553cdc6/frontend`，新增 ClipboardList 未增加重复；不扩大本票修复历史图标问题，也不宣称此套通过。
+- 范围检查最终 PASS：`.tmp/08/check-run-query-final.log`，前端 ESLint/Prettier/类型/构建及后端 Ruff/格式/Pyright 均过。首次类型检查发现测试替身受保护方法访问、变量初始化和继承签名问题，已按正常模型继承修正并重验；未放宽检查。未重跑全量或真实模型/原生桌面，原固定全量及双轴报告不覆盖此增补。

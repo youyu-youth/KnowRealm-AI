@@ -165,6 +165,7 @@ async def test_output_new_production_and_recovery_are_separate(
         ("get_current_time", {"timezone": "invalid/timezone"}, True),
         ("get_current_time", {"timezone": {"invalid": "structure"}}, True),
         ("get_goal", {"goal_id": "missing"}, True),
+        ("get_run", {"run_id": "missing"}, True),
         ("generate_learning_plan", {"goal_id": "missing"}, True),
         ("wait_for_task", {"target_type": "JOB", "target_id": "missing"}, True),
         ("unknown_tool", {}, False),
