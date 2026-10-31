@@ -85,3 +85,11 @@
 未发现可行动问题：未找到明确的需求遗漏、超出范围或错误实现。已核对固定 Run/基础版本、三档重新批准、旧卡与过期卡重新预览、身份和依赖保持、成功结果保留、执行事务及独立失败记账，以及页面和 Agent 的共用路径。真实模型、Tauri/WebView2、Windows 125%/150%/200% 仍为 NOT_RUN，不能宣称全部验收通过。只读评审，未运行测试。
 
 两轴分别 0 项，均无待修问题。全量后提示文案四文件小修及预算夹具一行调整分别补评，Standards 0/Spec 0；只读补评不代替实际74/19项回归。真实环境验收及未稳定复现的全量失败另列，不与代码评审结论混合。
+
+## 用户复核 P2：选步前数据库锁占用（2026-10-31）
+
+- 问题：08 将 Run 写锁提前到选步前，但 OperationalError 分支仍先断言 operation_id 存在；真实 SQLITE_BUSY 因而变成 AssertionError，外层会把 Run 记为 FAILED 并跳过待执行项。
+- 修复：先按原分类器识别临时错误；尚未选步时记录延期日志、停止本次推进，保留 Run=RUNNING，由现有 writeback/enqueue_trigger 交接新触发。已选步骤仍使用原重试额度和独立记账，非临时错误继续上抛。没有新增调度器、模型调用、工具或持久字段。
+- 先在生产迁移 SQLite 上用独立连接 BEGIN IMMEDIATE 持有真实写锁：两项回归复现原断言失败，日志 `.pytest-tmp-runs/20261031T040500Z-d6119c63/backend`。修复后同两项通过，日志 `20261031T040551Z-0a469b77/backend`；覆盖连续1/3次交接、成功步骤不重做、待执行项/身份/结果不改变、步骤重试次数不消耗，以及锁释放后原 Worker 完成任务。
+- 额外通过公开 AsyncSession.execute 接缝注入一次非临时错误，实际 JobRunner 仍将 Run/job 标为 FAILED、待执行项 SKIPPED，验证临时错误分支没有吞掉系统故障。此项为数据库边界替身，与上述真实锁竞争分别记账。
+- 命令：`uv run --frozen --directory backend python -m scripts.run_tests backend tests/test_agent_batch_run.py tests/test_agent_undo_retry.py tests/test_batch_extension.py tests/test_agent_run_waiting.py`，112 PASS，日志 `20261031T040655Z-0f0e7633/backend`；当前范围 Ruff/格式/Pyright 通过。仅补跑受影响回归，未重复全量、未新增真实模型或原生桌面验收；前述固定提交的全量及双轴报告不覆盖本轮修复。

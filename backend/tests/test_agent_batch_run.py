@@ -15,6 +15,7 @@
 """
 
 import json
+import sqlite3
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -23,6 +24,7 @@ from typing import Any, cast
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.engine import create_database
@@ -634,6 +636,97 @@ async def test_advance_executes_all_steps_and_completes(tmp_path: Path) -> None:
         assert archived_result["status"] == "ARCHIVED"
         # 执行后版本戳（undo 版本重验用）随 result 固化。
         assert archived_result["after_updated_at"] is not None
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("lock_cycles", [1, 3])
+async def test_lock_before_step_selection_reschedules_trigger(
+    tmp_path: Path, lock_cycles: int
+) -> None:
+    async with bare_db(tmp_path) as session_factory:
+        await seed_items(session_factory, 3)
+        direct = await invoke_plan(
+            session_factory,
+            [archive_entry(1), archive_entry(2), archive_entry(3)],
+            auth_mode=AuthMode.AUTO_APPROVE,
+        )
+        run_id = cast(str, direct["run"]["run_id"])
+        assert await advance_step(session_factory, run_id)
+        before = await step_rows(session_factory, run_id)
+        assert [row[1] for row in before] == ["SUCCEEDED", "PLANNED", "PLANNED"]
+        original = await run_detail(session_factory, run_id)
+        spec = agent_run_spec(session_factory, RecordInvalidationNotifier())
+        runner = JobRunner(spec, session_factory, RecordInvalidationNotifier())
+        for _ in range(lock_cycles):
+            ctx = await runner.claim_one()
+            assert ctx is not None
+            # 隔离数据库仅有一条池连接：锁冲突立即返回，避免测试等待默认超时。
+            async with session_factory() as session:
+                await session.execute(text("PRAGMA busy_timeout=0"))
+            with sqlite3.connect(tmp_path / "knowrealm.db") as blocker:
+                blocker.execute("BEGIN IMMEDIATE")
+                run_status = await advance(session_factory, run_id)
+            assert run_status == "RUNNING"
+            assert await step_rows(session_factory, run_id) == before
+            assert await spec.writeback(ctx, run_status)
+            jobs = await job_statuses(session_factory)
+            assert jobs[-1] == ("AGENT_RUN", "PENDING")
+            assert all(status == "SUCCEEDED" for _type, status in jobs[:-1])
+
+        assert await runner.process_one()
+        after = await run_detail(session_factory, run_id)
+        assert after["status"] == "COMPLETED"
+        assert [op["id"] for op in after["operations"]] == [
+            op["id"] for op in original["operations"]
+        ]
+        steps = await step_rows(session_factory, run_id)
+        assert steps[0] == before[0]
+        assert all(row[1] == "SUCCEEDED" and row[3] == 1 for row in steps)
+        for index in (1, 2, 3):
+            assert await item_row(session_factory, index) == (f"条目{index}", None, "ARCHIVED")
+        assert all(status == "SUCCEEDED" for _type, status in await job_statuses(session_factory))
+
+
+@pytest.mark.anyio
+async def test_non_transient_error_before_step_selection_remains_system_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with bare_db(tmp_path) as session_factory:
+        await seed_items(session_factory, 2)
+        await invoke_plan(
+            session_factory,
+            [archive_entry(1), archive_entry(2)],
+            auth_mode=AuthMode.AUTO_APPROVE,
+        )
+        original_execute = AsyncSession.execute
+        failed = False
+
+        async def broken(session: AsyncSession, statement: Any, *args: Any, **kwargs: Any) -> Any:
+            nonlocal failed
+            if not failed and str(statement).startswith("UPDATE agent_runs "):
+                failed = True
+                raise OperationalError(
+                    "SQL", {}, sqlite3.OperationalError("no such table: missing")
+                )
+            return await original_execute(session, statement, *args, **kwargs)
+
+        monkeypatch.setattr(AsyncSession, "execute", broken)
+        runner = JobRunner(
+            agent_run_spec(session_factory, RecordInvalidationNotifier()),
+            session_factory,
+            RecordInvalidationNotifier(),
+        )
+        assert await runner.process_one()
+        assert failed
+        assert await job_error_codes(session_factory) == [
+            ("AGENT_RUN", "FAILED", "AGENT_RUN_FAILED")
+        ]
+        async with session_factory() as session:
+            run_id = cast(
+                str, (await session.execute(text("SELECT id FROM agent_runs"))).scalar_one()
+            )
+        assert (await run_detail(session_factory, run_id))["status"] == "FAILED"
+        assert await statuses(session_factory, run_id) == ["SKIPPED", "SKIPPED"]
 
 
 @pytest.mark.anyio

@@ -17,6 +17,8 @@ from uuid import uuid4
 from filelock import FileLock, Timeout
 
 ROOT = Path(__file__).resolve().parents[2]
+MAX_SUMMARY_LINE_CHARS = 500
+MAX_SUMMARY_CHARS = 8000
 
 
 def lock_path() -> Path:
@@ -108,11 +110,21 @@ def run(command: list[str], cwd: Path, output: Path, timeout: float) -> int:
         if metadata["status"] != "PASSED":
             log_path = output / "tests.log"
             if log_path.exists():
-                print(
-                    "\n".join(
-                        log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-40:]
-                    )
+                lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-40:]
+                summary = "\n".join(
+                    line[: MAX_SUMMARY_LINE_CHARS - 1] + "…"
+                    if len(line) > MAX_SUMMARY_LINE_CHARS
+                    else line
+                    for line in lines
                 )
+                truncated = any(len(line) > MAX_SUMMARY_LINE_CHARS for line in lines) or (
+                    len(summary) > MAX_SUMMARY_CHARS
+                )
+                if len(summary) > MAX_SUMMARY_CHARS:
+                    summary = "…\n" + summary[-(MAX_SUMMARY_CHARS - 2) :]
+                print(summary)
+                if truncated:
+                    print(f"摘要已截断，完整日志：{log_path}")
     return code
 
 

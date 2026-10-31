@@ -41,7 +41,7 @@ WAITING_JOB 等待与唤醒（第三阶段工单 06，spec M2 执行闭环）：
 （排序与依赖判定会静默失效，工单 05 review）。
 
 循环有界：每一步必定落定一个操作（成功 / 失败 / 跳过）或转入等待 / 终态，
-步数上界＝操作数＋1，无死循环可能。
+步数上界＝操作数＋1；选步前锁竞争交还调度，不在推进循环内空转。
 """
 
 import json
@@ -491,9 +491,12 @@ async def advance_step(session_factory: async_sessionmaker[AsyncSession], run_id
             # （attempts 递增留痕、保持 PLANNED）后交回推进循环；重试轮从头重检
             # 取消 / 授权 / 版本。耗尽按独立项失败落 FAILED 继续推进其余步骤；
             # 非瞬时 OperationalError 上抛（系统性故障口径不变）。
-            assert operation_id is not None
             if not is_transient_exception(exc):
                 raise
+            if operation_id is None:
+                # 本轮尚未选步：由 writeback 交接新触发，不消耗步骤重试额度。
+                logger.info("agent_run_advance_transient_deferred", run_id=run_id)
+                return False
             if await _record_step_retry(session_factory, run_id, operation_id, plan_version):
                 return True
             await _record_step_failure(

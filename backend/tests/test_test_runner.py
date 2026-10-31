@@ -24,6 +24,35 @@ def test_runner_keeps_command_exit_and_live_output(tmp_path: Path, exit_code: in
     assert "case-id" in (output / "tests.log").read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize(
+    ("width", "count", "truncated"),
+    [(500, 1, False), (501, 1, True), (390, 20, False), (400, 20, True), (20000, 41, True)],
+)
+def test_failure_summary_limits_keep_full_log(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], width: int, count: int, truncated: bool
+) -> None:
+    output = tmp_path / "summary"
+    command = [
+        sys.executable,
+        "-u",
+        "-c",
+        f"print(('文' * {width} + '\\n') * {count} + 'last-error'); raise SystemExit(7)",
+    ]
+    assert run(command, tmp_path, output, 10) == 7
+    console = capsys.readouterr().out.split("\n", 2)[2]
+    summary = console.split("摘要已截断，完整日志：", 1)[0]
+    assert max(len(line) for line in summary.splitlines()) <= 500
+    assert len(summary.rstrip("\n")) <= 8000
+    assert summary.endswith("last-error\n")
+    assert ("摘要已截断，完整日志：" in console) is truncated
+    if truncated:
+        assert "…" in summary and str(output / "tests.log") in console
+    expected = ("文" * width + "\n") * count + "last-error\n"
+    assert (output / "tests.log").read_text(encoding="utf-8") == expected
+    if not truncated:
+        assert summary == expected
+
+
 def test_runner_timeout_keeps_diagnostics_and_stops_its_child(tmp_path: Path) -> None:
     output = tmp_path / "timeout"
     child = [sys.executable, "-u", "-c", "import time; print('hanging-child'); time.sleep(60)"]
