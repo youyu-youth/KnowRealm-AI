@@ -372,7 +372,7 @@ async def test_adjustable_material_yields_to_pins_in_preview_and_worker(
         await configure(client, 80000)
         url = f"/api/chat-sessions/{sid}/context"
         base = (await client.get(url)).json()["next_estimate"]
-        target_size = max(800, int((base["usable_budget"] * 0.7 - base["input_tokens"]) / 1.5))
+        target_size = max(800, int((base["usable_budget"] * 0.75 - base["input_tokens"]) / 1.5))
         material = "材" * target_size
         async with app.state.session_factory() as db, db.begin():
             await db.execute(

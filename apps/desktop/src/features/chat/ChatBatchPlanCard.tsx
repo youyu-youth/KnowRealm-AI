@@ -298,7 +298,10 @@ function ActionablePlan({
         <p role="alert" className="text-destructive text-label">
           {proposal.error_code
             ? t(`chat.batchPlan.failedDetail`, {
-                reason: t(`errors.${proposal.error_code}`, proposal.error_code),
+                reason:
+                  proposal.error_code === "OPERATION_SNAPSHOT_STALE"
+                    ? t("chat.batchDraft.stalePreview")
+                    : t(`errors.${proposal.error_code}`, proposal.error_code),
               })
             : t("chat.batchPlan.failed")}
         </p>

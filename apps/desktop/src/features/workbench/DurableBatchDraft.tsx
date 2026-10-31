@@ -90,7 +90,9 @@ export function DurableBatchDraft({
       ) : null}
       {saved.data.error_code ? (
         <p role="alert" className="text-label text-destructive">
-          {t(`errors.${saved.data.error_code}`, saved.data.error_code)}
+          {saved.data.error_code === "OPERATION_SNAPSHOT_STALE"
+            ? t("chat.batchDraft.stalePreview")
+            : t(`errors.${saved.data.error_code}`, saved.data.error_code)}
         </p>
       ) : null}
       <fieldset className="min-w-0" disabled={busy || settled || stale}>
