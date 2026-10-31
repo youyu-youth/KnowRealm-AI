@@ -212,7 +212,6 @@ docs/code-review/
 .scratch/**.log
 opencode.jsonc
 .mcp.json
-img
 
 docs/research
 docs/sessions
@@ -224,3 +223,5 @@ docs/improve-codebase-architecture
 graduation-project-related
 
 .scratch/desktop-theme-system
+
+/img
