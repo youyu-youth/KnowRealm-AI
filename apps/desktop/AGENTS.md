@@ -8,6 +8,8 @@ Tauri 2 壳 + React 19 + Vite 7 + TanStack Router（file-based）+ Tailwind CSS 
 
 ## 常用命令
 
+构建可分发安装包、验证下载文件或验收安装版时，先读[发布与安装验收](../../docs/agents/releasing.md)。
+
 | 命令（本目录内执行）                  | 说明                                                                                                                                                        |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm dev`                            | Vite dev server，端口 1420（strictPort）。仓库根执行用 `pnpm --filter @knowrealm/desktop dev`（无根 package.json，workspace 由 `pnpm-workspace.yaml` 定义） |
