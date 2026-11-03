@@ -877,7 +877,8 @@ async def test_t09_multi_effect_third_committed_only_completes_rest(
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
-    "stored_graph_version", [CHAT_GRAPH_VERSION, "chat-graph-v21", "chat-graph-v20"]
+    "stored_graph_version",
+    [CHAT_GRAPH_VERSION, "chat-graph-v22", "chat-graph-v21", "chat-graph-v20"],
 )
 async def test_t10_graph_done_assistant_missing_backfills_without_model(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stored_graph_version: str | None

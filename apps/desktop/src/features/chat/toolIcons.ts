@@ -11,6 +11,7 @@ import {
   CheckCheck,
   ClipboardCheck,
   ClipboardList,
+  ClipboardPen,
   Clock,
   FileX,
   FileSearch,
@@ -80,6 +81,7 @@ export const TOOL_ICONS: Record<string, typeof Wrench> = {
   get_goal: Goal,
   get_plan: CalendarCheck2,
   get_run: ClipboardList,
+  get_batch_plan: ClipboardPen,
   list_shared_refs: Share2,
   // 时间
   get_current_time: Clock,

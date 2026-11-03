@@ -118,8 +118,17 @@ class BatchPlanToolArgs(BaseModel):
     repreview_proposal_id: str | None = Field(
         default=None, description="重新预览已有计划卡的 id，不能与 items 同传；明确 NEW 或 EXTEND"
     )
+    proposal_id: str | None = Field(
+        default=None, description="修改尚未批准的计划卡编号；先用 get_batch_plan 查询，保留原稿身份"
+    )
+    base_revision: int | None = Field(
+        default=None, description="修改待批准计划时必填，get_batch_plan 返回的实际草稿 revision"
+    )
     intent: Literal["NEW", "EXTEND"] | None = Field(
-        default=None, description="NEW 新建独立任务；EXTEND 固定任务版本延展；省略按新建处理"
+        default=None,
+        description=(
+            "NEW 独立新建；EXTEND 已批准任务延展；修改待批准卡时省略，由 proposal_id 指定原稿"
+        ),
     )
     run_id: str | None = Field(default=None, description="EXTEND 必填，明确目标 Run，先查询消歧")
     base_plan_version: int | None = Field(
@@ -145,6 +154,9 @@ async def plan_batch_operations(**kwargs: Any) -> str:
     建目标步骤输出 goal_id）。
 
     用户明确要求独立新任务或另一批时传 intent=NEW，绝不合并到正在执行的任务；
+    尚未批准的计划追加或改参，先用 get_batch_plan 读取实际保存稿，再传 proposal_id、
+    base_revision 和完整 items，更新原卡且仍等批准；不要重发 NEW 制造两张可执行卡。
+    保存原稿不等于执行，不要声称旧卡作废；只有工具返回的实际状态才可信。
     继续原任务传 intent=EXTEND，并传查询得到的 run_id 和 base_plan_version，缺失先查询或追问。
     修订待执行步骤先用 get_run 查询，再传原 operation_id；创建类也必须绑定原编号。
     执行中或成功步骤不改写，需再执行时追加新步骤。
@@ -162,7 +174,14 @@ async def plan_batch_operations(**kwargs: Any) -> str:
     if runtime is None:
         return json.dumps({"ok": False, "error": "AGENT_CONTEXT_UNBOUND"}, ensure_ascii=False)
     args: dict[str, Any] = {"items": _plan_items(kwargs)}
-    for name in ("intent", "run_id", "base_plan_version", "repreview_proposal_id"):
+    for name in (
+        "intent",
+        "run_id",
+        "base_plan_version",
+        "repreview_proposal_id",
+        "proposal_id",
+        "base_revision",
+    ):
         if kwargs.get(name) is not None:
             args[name] = kwargs[name]
     payload = await submit_batch_plan(runtime, args)

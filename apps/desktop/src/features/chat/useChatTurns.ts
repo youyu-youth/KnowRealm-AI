@@ -133,6 +133,9 @@ export function useChatTurns(sessionId: string) {
       queryKey: [...libraryKeys.all, "plan-draft"],
     });
     void queryClient.invalidateQueries({
+      queryKey: [...libraryKeys.all, "batch-draft"],
+    });
+    void queryClient.invalidateQueries({
       queryKey: [...libraryKeys.all, "plan-draft-change"],
     });
     void queryClient.invalidateQueries({

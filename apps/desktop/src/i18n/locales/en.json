@@ -2969,6 +2969,7 @@
       "jumpToLatest": "Jump to latest",
       "toolNames": {
         "get_run": "View batch task steps",
+        "get_batch_plan": "View pending batch plans",
         "delegate_knowledge": "Delegate local knowledge task",
         "retry_plan_practice_grading": "Retry unscored plan practice questions",
         "list_recent_assets": "Recent learning outputs",

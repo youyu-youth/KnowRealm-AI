@@ -216,7 +216,7 @@ describe("useChatTurns 订阅与失效", () => {
     });
   });
 
-  it("done 后失效提案查询并清除在途态", async () => {
+  it("done 后失效提案和批量稿查询并清除在途态", async () => {
     const { invalidate, result } = await setup(
       (handlers) =>
         new Promise((resolve) => {
@@ -228,6 +228,9 @@ describe("useChatTurns 订阅与失效", () => {
       expect(invalidate).toHaveBeenCalledWith(
         expect.objectContaining({ queryKey: PROPOSALS_KEY }),
       );
+      expect(invalidate).toHaveBeenCalledWith({
+        queryKey: [...libraryKeys.all, "batch-draft"],
+      });
       expect(result.current.isStreaming).toBe(false);
     });
   });

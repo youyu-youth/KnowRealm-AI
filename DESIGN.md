@@ -496,9 +496,10 @@ frontmatter 给出完整目标色值；以下规定使用关系。颜色通过�
 - 术语遵循 `GLOSSARY.md`，Record、学习资产、课程 Concept、知识点和 Agent Run 不混用。修改 UI 文案必须同步 zh/en，完整句子进入资源文件，不运行时拼接。
 - 列表时间按当前语言与本地时区显示；详情提供完整日期时间。相对时间仅作补充，hover/详情可查确定时间。时长、百分比和计数保持同一指标口径一致。
 - 操作反馈默认 100–160ms，面板/浮层 160–220ms，退出可更短；只在有助于理解关系时动画。高频列表、输入和窗口缩放可即时响应。
+- 简单的 hover、pressed、颜色与透明度反馈优先使用 CSS transition/keyframes；元素进出、布局过渡、手势联动等确有需要时使用 [Motion](https://motion.dev/docs/react)（React 入口为 `motion/react`）。不为使用库而增加动效，不统一迁移已有稳定实现，也不为同类效果再引入其他动效库。
 - 只优先动画 transform/opacity；禁止大面积 blur、布局属性动画和常驻 will-change。拖拽、导航、取消可随时打断，不等待动画完成。
 - 学习状态交接可以局部强调约 180–280ms，不锁操作、不播放庆祝，不将每次完成编排成全页仪式。
-- `prefers-reduced-motion: reduce` 下取消空间位移与循环装饰，使用即时切换或短透明度变化；文字与静态状态始终完整。不为纯动效新增依赖。
+- `prefers-reduced-motion: reduce` 下取消空间位移与循环装饰，使用即时切换或短透明度变化；文字与静态状态始终完整。使用 Motion 时设置 `MotionConfig reducedMotion="user"`，需要单独处理的循环或手势动效通过 `useReducedMotion` 适配；CSS 动效仍通过媒体查询适配。
 
 ## Do's and Don'ts
 

@@ -2946,6 +2946,7 @@
       "jumpToLatest": "回到最新",
       "toolNames": {
         "get_run": "查看批量任务步骤",
+        "get_batch_plan": "查看待批准计划",
         "delegate_knowledge": "委派本地知识任务",
         "retry_plan_practice_grading": "重试计划练习未评分题",
         "list_recent_assets": "查询近期学习产出",

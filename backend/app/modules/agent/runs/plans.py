@@ -46,6 +46,7 @@ from app.modules.agent.operations.registry import (
 )
 from app.modules.agent.operations.shared_ref import ADD_SHARED_REF_ACTION
 from app.modules.agent.operations.text_record_add import ADD_TEXT_RECORD_ACTION
+from app.modules.agent.runs.draft_schemas import BatchDraftSave
 from app.modules.agent.runs.drafts import BatchDraftService
 from app.modules.agent.runs.models import AgentOperation, AgentRun
 from app.modules.agent.runs.schemas import (
@@ -797,7 +798,15 @@ async def submit_batch_plan(runtime: AgentRuntimeContext, args: dict[str, Any]) 
     # 「已在计划内」纯读结果与失败载荷不记录（重放重新判定，不把失败当成功跳过）。
     effect_args: dict[str, Any] = {
         key: args[key]
-        for key in ("items", "intent", "run_id", "base_plan_version", "repreview_proposal_id")
+        for key in (
+            "items",
+            "intent",
+            "run_id",
+            "base_plan_version",
+            "repreview_proposal_id",
+            "proposal_id",
+            "base_revision",
+        )
         if key in args
     }
     effect_args["items"] = args.get("items") or []
@@ -813,6 +822,48 @@ async def submit_batch_plan(runtime: AgentRuntimeContext, args: dict[str, Any]) 
             "error": "OPERATION_PROPOSAL_LIMIT",
             "detail": f"每轮最多执行 {MAX_OPERATION_PROPOSALS_PER_TURN} 条操作",
         }
+    if args.get("proposal_id") is not None:
+        if any(
+            args.get(key) is not None
+            for key in ("intent", "run_id", "base_plan_version", "repreview_proposal_id")
+        ):
+            return {"ok": False, "error": "PROPOSAL_PAYLOAD_INVALID"}
+        try:
+            request = BatchDraftSave.model_validate(
+                {"base_revision": args.get("base_revision"), "items": args["items"]}
+            )
+            async with runtime.session_factory() as session, session.begin():
+                if not await runtime.turn_write_allowed(session):
+                    return {"ok": False, "error": CHAT_TURN_CANCELLED}
+                proposal = await ProposalService.get(session, args["proposal_id"])
+                if (
+                    proposal.session_id != runtime.session_id
+                    or proposal.proposal_type != ProposalType.OP_BATCH
+                ):
+                    return {"ok": False, "error": "PROPOSAL_NOT_FOUND"}
+                saved = await BatchDraftService.save_core(session, proposal.id, request)
+                result = {
+                    "ok": True,
+                    "plan_proposal": {
+                        "proposal_id": proposal.id,
+                        "plan_version": saved.payload.plan_version,
+                        "draft_revision": saved.revision,
+                        "item_count": len(saved.payload.items),
+                        "detail": "原计划已更新，仍待批准；未新建任务，未执行任何步骤",
+                    },
+                }
+                if preparation is not None:
+                    await complete_effect(
+                        session, runtime, "plan_batch_operations", effect_args, result=result
+                    )
+                runtime.budget.operations_created += 1
+                return result
+        except ValidationError as exc:
+            return _validation_tool_payload(exc)
+        except CodedHTTPException as exc:
+            return {"ok": False, "error": exc.code, "detail": exc.detail}
+    if args.get("base_revision") is not None:
+        return {"ok": False, "error": "PROPOSAL_PAYLOAD_INVALID"}
     if args.get("repreview_proposal_id") is not None:
         from app.modules.agent.runs.draft_schemas import BatchRepreviewRequest
 

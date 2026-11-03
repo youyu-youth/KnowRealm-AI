@@ -110,61 +110,71 @@ class BatchDraftService:
 
     @staticmethod
     async def save(session: AsyncSession, proposal_id: str, body: BatchDraftSave) -> BatchDraftOut:
+        async with session.begin():
+            return await BatchDraftService.save_core(session, proposal_id, body)
+
+    @staticmethod
+    async def save_core(
+        session: AsyncSession, proposal_id: str, body: BatchDraftSave
+    ) -> BatchDraftOut:
         from app.modules.agent.runs.plans import CompiledBatchPlan, extension_run
 
-        async with session.begin():
-            # 与确认/拒绝共用提案写锁，避免保存和批准各自读到旧状态。
-            claim = await session.execute(
-                update(AgentProposal)
-                .where(
-                    AgentProposal.id == proposal_id, AgentProposal.status.in_(("PENDING", "FAILED"))
-                )
-                .values(status=AgentProposal.status)
+        # 与确认/拒绝共用提案写锁，避免保存和批准各自读到旧状态。
+        claim = await session.execute(
+            update(AgentProposal)
+            .where(AgentProposal.id == proposal_id, AgentProposal.status.in_(("PENDING", "FAILED")))
+            .values(status=AgentProposal.status)
+        )
+        if not isinstance(claim, CursorResult) or claim.rowcount != 1:
+            await ProposalService.get(session, proposal_id)
+            raise draft_conflict()
+        proposal = await ProposalService.get(session, proposal_id)
+        draft = await BatchDraftService.find(session, proposal_id)
+        if draft is None or draft.revision != body.base_revision:
+            raise draft_conflict()
+        previous = BatchPlanPayload.model_validate_json(draft.payload_json)
+        try:
+            payload = BatchPlanPayload.model_validate(
+                {
+                    **previous.model_dump(exclude_none=True),
+                    "items": [item.model_dump(exclude_none=True) for item in body.items],
+                }
             )
-            if not isinstance(claim, CursorResult) or claim.rowcount != 1:
-                await ProposalService.get(session, proposal_id)
-                raise draft_conflict()
-            proposal = await ProposalService.get(session, proposal_id)
-            draft = await BatchDraftService.find(session, proposal_id)
-            if draft is None or draft.revision != body.base_revision:
-                raise draft_conflict()
-            previous = BatchPlanPayload.model_validate_json(draft.payload_json)
-            try:
-                payload = BatchPlanPayload.model_validate(
-                    {
-                        **previous.model_dump(exclude_none=True),
-                        "items": [item.model_dump(exclude_none=True) for item in body.items],
-                    }
-                )
-            except ValidationError as exc:
-                raise CodedHTTPException(
-                    code="PROPOSAL_PAYLOAD_INVALID",
-                    status_code=422,
-                    detail="计划依赖或参数不符合要求",
-                ) from exc
-            if len(previous.items) != len(payload.items) or any(
+        except ValidationError as exc:
+            raise CodedHTTPException(
+                code="PROPOSAL_PAYLOAD_INVALID",
+                status_code=422,
+                detail="计划依赖或参数不符合要求",
+            ) from exc
+        if (
+            len(payload.items) < len(previous.items)
+            or (previous.intent != "NEW" and len(payload.items) != len(previous.items))
+            or any(
                 old.action != new.action
                 or old.depends_on != new.depends_on
                 or old.operation_id != new.operation_id
-                for old, new in zip(previous.items, payload.items, strict=True)
-            ):
-                raise CodedHTTPException(
-                    code="PROPOSAL_PAYLOAD_INVALID",
-                    status_code=422,
-                    detail="不支持删除、重排步骤或修改依赖",
+                for old, new in zip(
+                    previous.items, payload.items[: len(previous.items)], strict=True
                 )
-            compiled = CompiledBatchPlan.compile(payload)
-            if payload.intent == "EXTEND":
-                run = await extension_run(session, payload, proposal.session_id)
-                await compiled.extension_operations(session, run)
-            await compiled.capture_snapshots(session)
-            draft.payload_json = payload.model_dump_json(exclude_none=True)
-            draft.snapshot_json = compiled.snapshot_json()
-            draft.revision += 1
-            draft.updated_at = utcnow()
-            proposal.error_code = None
-            await session.flush()
-            return BatchDraftService.out(draft, proposal)
+            )
+        ):
+            raise CodedHTTPException(
+                code="PROPOSAL_PAYLOAD_INVALID",
+                status_code=422,
+                detail="不支持删除、重排步骤或修改依赖",
+            )
+        compiled = CompiledBatchPlan.compile(payload)
+        if payload.intent == "EXTEND":
+            run = await extension_run(session, payload, proposal.session_id)
+            await compiled.extension_operations(session, run)
+        await compiled.capture_snapshots(session)
+        draft.payload_json = payload.model_dump_json(exclude_none=True)
+        draft.snapshot_json = compiled.snapshot_json()
+        draft.revision += 1
+        draft.updated_at = utcnow()
+        proposal.error_code = None
+        await session.flush()
+        return BatchDraftService.out(draft, proposal)
 
     @staticmethod
     async def bind_confirmation(
