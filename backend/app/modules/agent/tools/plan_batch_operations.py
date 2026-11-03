@@ -101,6 +101,12 @@ class BatchPlanItemArgs(BaseModel):
             ' {"step": 序号, "field": "goal_id"}（指向本计划内建目标步骤的输出）'
         ),
     )
+    daily_limit_minutes: int | None = Field(
+        default=None,
+        ge=1,
+        le=1440,
+        description="明确每日上限分钟数（generate_plan_draft）；用户说每天最多/不得超过时传入",
+    )
     depends_on: list[int] | None = Field(
         default=None,
         description="依赖的计划项序号（0 起，必须更早）；依赖项未成功则本项跳过",
@@ -149,7 +155,8 @@ async def plan_batch_operations(**kwargs: Any) -> str:
     learning_context；ingest_library_item 给 url；ingest_local_document 给 path
     （用户明确给出的本地文件路径）；add_text_record_to_course 给 content；
     add_shared_ref 给 library_item_id；create_goal 给 goal_type 与 title；
-    generate_plan_draft 给 goal_id。后一步参数可引用前一步的输出：
+    generate_plan_draft 给 goal_id；明确每日最多时另传 daily_limit_minutes，
+    不以目标的每日投入代替硬上限。后一步参数可引用前一步的输出：
     参数值写成 {"step": 步骤序号, "field": "输出字段"}（如建课步骤输出 course_id、
     建目标步骤输出 goal_id）。
 

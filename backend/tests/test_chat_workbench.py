@@ -16,6 +16,7 @@ from app.modules.llm import service as llm_service
 from app.modules.llm.service import OpenAiCompatiblePlanDraftModel, StructuredModelResult
 from tests.test_chat_turns import (
     GatedReply,
+    StubChatModel,
     ToolCallReply,
     create_session,
     db_rows,
@@ -331,6 +332,19 @@ async def test_background_generation_keeps_direct_run_and_messageless_proposal(
 ) -> None:
     started = asyncio.Event()
     release = asyncio.Event()
+    original_bind_tools = StubChatModel.bind_tools
+    declared_limits: list[dict[str, Any]] = []
+
+    def bind_tools(model: StubChatModel, tools: Any, **kwargs: Any) -> Any:
+        for tool in tools:
+            if getattr(tool, "name", None) == "plan_batch_operations":
+                schema = tool.get_input_schema().model_json_schema()
+                limit = schema["$defs"]["BatchPlanItemArgs"]["properties"]["daily_limit_minutes"]
+                assert {"type": "integer", "minimum": 1, "maximum": 1440} in limit["anyOf"]
+                declared_limits.append(limit)
+        return original_bind_tools(model, tools, **kwargs)
+
+    monkeypatch.setattr(StubChatModel, "bind_tools", bind_tools)
 
     async def model_output(_self: object, **_kwargs: Any) -> StructuredModelResult:
         started.set()
@@ -385,6 +399,7 @@ async def test_background_generation_keeps_direct_run_and_messageless_proposal(
         assert submitted.status_code == 202
         try:
             await asyncio.wait_for(started.wait(), timeout=15)
+            assert declared_limits
             running = (await client.get(f"/api/chat-sessions/{session_id}/workbench")).json()
             run = next(item for item in running["items"] if item["kind"] == "run")
             job = next(item for item in running["items"] if item["kind"] == "generation")
