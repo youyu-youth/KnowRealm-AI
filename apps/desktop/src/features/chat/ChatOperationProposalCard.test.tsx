@@ -75,6 +75,35 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
 
 const SESSION_ID = "session-1";
 
+it("创建工作稿确认卡展示明确关联的课程和对话", async () => {
+  listProposals.mockResolvedValue([
+    proposalFixture({
+      proposal_type: "OP_DOCUMENT_CREATE",
+      payload: {
+        request_id: "document-linked",
+        title: "关联工作稿",
+        course_id: "target-course",
+        session_id: "linked-session",
+      },
+    }),
+  ]);
+  get.mockImplementation((id: string) =>
+    Promise.resolve({
+      id,
+      name: id === "target-course" ? "指定课程" : "其他课程",
+    }),
+  );
+  server.use(
+    http.get(`${TEST_SIDECAR_URL}/api/chat-sessions/linked-session`, () =>
+      HttpResponse.json({ id: "linked-session", title: "指定对话" }),
+    ),
+  );
+  renderWithQuery(<ChatOperationProposalCard sessionId={SESSION_ID} />);
+  expect(await screen.findByText("关联工作稿")).toBeVisible();
+  expect(await screen.findByText("指定课程")).toBeVisible();
+  expect(await screen.findByText("指定对话")).toBeVisible();
+});
+
 it("固定确认卡展示动作、目标和预期版本，确认后显示持久结果", async () => {
   const proposal = proposalFixture({
     proposal_type: "OP_CONTEXT_PIN",

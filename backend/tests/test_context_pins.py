@@ -382,7 +382,7 @@ async def test_adjustable_material_yields_to_pins_in_preview_and_worker(
         before = (await client.get(url)).json()["next_estimate"]
         assert before["input_tokens"] < before["usable_budget"] * 0.8
         # 固定项占用剩余空间，使完整材料超线，但固定项自身仍能容纳完整工具定义。
-        pin_size = int((base["usable_budget"] - base["input_tokens"]) * 0.9 / 12)
+        pin_size = int((base["usable_budget"] - base["input_tokens"]) * 0.95 / 12)
         assert pin_size > 0, base
         pin = "固定原文" * pin_size
         assert before["input_tokens"] + len(pin.encode()) > before["usable_budget"], before

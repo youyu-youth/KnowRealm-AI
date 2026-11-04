@@ -2,6 +2,7 @@ import { OpenDocumentButton } from "@/features/documents/OpenDocumentButton";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { agentKeys } from "@/features/agent/api/authMode";
 import { chatKeys } from "@/features/chat/api/keys";
+import { chatApi } from "@/features/chat/api/chatSessions";
 import { DurablePlanDraft } from "@/features/workbench/DurablePlanDraft";
 import {
   planDraftApi,
@@ -565,6 +566,52 @@ function RecordMovePreviewFields({ payload, snapshot, t }: PreviewFieldsProps) {
       <p className="text-label text-muted-foreground">
         {t("chat.operationProposal.recordMove.hint")}
       </p>
+    </>
+  );
+}
+
+function DocumentCreatePreviewFields({ payload, t }: PreviewFieldsProps) {
+  const courseId = fieldString(payload, "course_id");
+  const sessionId = fieldString(payload, "session_id");
+  const chat = useQuery({
+    queryKey: chatKeys.detail(sessionId ?? ""),
+    queryFn: () => chatApi.get(sessionId ?? ""),
+    enabled: sessionId !== null,
+  });
+  return (
+    <>
+      <div className="flex gap-2">
+        <dt className="text-label text-muted-foreground shrink-0">
+          {t("documents.title")}
+        </dt>
+        <dd className="text-label text-ink min-w-0 break-words">
+          {fieldString(payload, "title")}
+        </dd>
+      </div>
+      {courseId ? (
+        <div className="flex gap-2">
+          <dt className="text-label text-muted-foreground shrink-0">
+            {t("chat.operationProposal.textRecord.targetCourse")}
+          </dt>
+          <dd className="text-label text-ink min-w-0 break-words">
+            <TextRecordCourseName courseId={courseId} />
+          </dd>
+        </div>
+      ) : null}
+      {sessionId ? (
+        <div className="flex gap-2">
+          <dt className="text-label text-muted-foreground shrink-0">
+            {t("documents.linkedChat")}
+          </dt>
+          <dd className="text-label text-ink min-w-0 break-words">
+            {chat.isError
+              ? t("chat.errorTitle")
+              : chat.data
+                ? (chat.data.title ?? t("chat.untitled"))
+                : t("chat.loading")}
+          </dd>
+        </div>
+      ) : null}
     </>
   );
 }
@@ -1498,12 +1545,7 @@ const CARD_BY_TYPE: Record<string, OperationCardSpec> = {
   },
   OP_DOCUMENT_CREATE: {
     label: (key) => `chat.operationProposal.documentCreate.${key}`,
-    PreviewFields: ({ payload, t }) => (
-      <div>
-        <dt>{t("documents.title")}</dt>
-        <dd>{fieldString(payload, "title")}</dd>
-      </div>
-    ),
+    PreviewFields: DocumentCreatePreviewFields,
     SettledRow: ({ status, result, t }) =>
       status === "APPLIED" && typeof result?.document_id === "string" ? (
         <OpenDocumentButton documentId={result.document_id} />

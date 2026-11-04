@@ -2877,7 +2877,8 @@
         "change_context_rules": "Change context settings",
         "list_context_history": "List history turn identities",
         "update_plan_draft": "Update plan draft tasks",
-        "rewrite_plan_draft": "Rewrite plan draft"
+        "rewrite_plan_draft": "Rewrite plan draft",
+        "create_workspace_document": "Create document draft"
       }
     },
     "coursePicker": {
@@ -3586,7 +3587,8 @@
         "retry_plan_practice_grading": "Retry unscored plan practice questions",
         "cancel_practice_preparation": "Cancel practice matching",
         "update_plan_draft": "Update plan draft tasks",
-        "rewrite_plan_draft": "Rewrite plan draft"
+        "rewrite_plan_draft": "Rewrite plan draft",
+        "create_workspace_document": "Create document draft"
       },
       "operationStatus": {
         "PLANNED": "Planned",
@@ -4430,6 +4432,8 @@
     "link": "Link",
     "insert": "Insert",
     "undo": "Undo",
-    "redo": "Redo"
+    "redo": "Redo",
+    "retryLoad": "Reload",
+    "linkedChat": "Linked conversation"
   }
 }

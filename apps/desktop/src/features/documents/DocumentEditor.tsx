@@ -31,7 +31,7 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
         </p>
         {saved.isError ? (
           <Button variant="outline" onClick={() => void saved.refetch()}>
-            {t("documents.retry")}
+            {t("documents.retryLoad")}
           </Button>
         ) : null}
       </div>

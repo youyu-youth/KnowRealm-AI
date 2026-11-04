@@ -43,18 +43,61 @@
 - 原生进程退出并重启后，文稿标题、完整JSON、修订及节点身份与重启前一致，见 `real-model.json` 的restart=PASS和 `before-restart.json`。
 - 真实模型已知消费42551 tokens（41799+752），无错误码；细分见 `real-model-usage.json`。
 
-## 最终全量
+## 最终全量与分段补跑
 
-尚未运行；将在源码固定提交后，经统一入口 `uv run --frozen --directory backend python -m scripts.run_tests all` 顺序执行一次，并回写实际结果。
+冻结版本为 `394d06b6c70877d4ebcd26d878d98bbb7562b937`。统一入口 `python -m scripts.run_tests all` 只启动一次，原运行和剩余补跑期间业务源码保持该版本；文档工作区改动单独登记，不把dirty标记当源码快照。
 
-已知历史风险：此前相关前端批次 `.pytest-tmp-runs/20261104T023724Z-88decb97/frontend/` 为79通过/1失败；失败为工具图标唯一性断言52≠53。开工HEAD中 `delete_plan` 与 `delete_course` 已同用Trash2；本票新增工具使用独立FilePlus2，未改历史删除工具。全量出现的其他失败仍须按实际来源核对，不以历史记录自动豁免。
+| 运行范围 | 结果 | 证据目录 |
+| --- | --- | --- |
+| 原全量前端 | 921 passed / 1 failed，98文件全部结束 | `.pytest-tmp-runs/20261104T025751Z-6b82a653/frontend/` |
+| 原全量后端 | 1657项中已结束512项，停滞后终止，查询派生INCOMPLETE；原RUNNING记录保留 | 同一运行的 `backend/` |
+| 后台等待文件独立诊断 | 12 passed，75.32秒；诊断套件上限180秒 | `.pytest-tmp-runs/20261104T033702Z-8a201abe/backend/` |
+| 原剩余清单对应70文件 | 1131 passed / 6 failed，1137项全部结束，2073.05秒 | `.pytest-tmp-runs/20261104T033936Z-0776f85d/backend/` |
+
+原全量停在 `test_chat_turns_background.py::test_t16_wait_releases_slot_and_resumes_original_result[False]`。线程诊断和只读临时库显示主轮次WAITING_JOB、WEB_FETCH为RUNNING，尚未创建第二会话。停止后确认运行器和测试进程均退出，再按原continuation清单接续；该文件先独立12项通过，其他70文件随后按统一入口补跑。未修改超时或生产逻辑来掩盖问题。原停滞原因尚未确定，不能因单文件通过认定已修复。
+
+原剩余清单已分别覆盖；分段结果不能相加冒充一次完整全量通过。前端唯一失败是工具图标唯一性断言52≠53，开工HEAD中两个删除工具已同用Trash2，本票工具使用独立FilePlus2。
+
+### 独立基点复测
+
+基点 `d8920a5b01d2ada4918e4d99cd48269013f8568e`，专用detached worktree `E:/workspace/project/my/KnowRealm-AI-baseline-10-d8920a5`。分别以frozen锁文件安装独立node_modules和.venv，不借用当前依赖或源码；pnpm11.2.2、Python3.13.12。
+
+- 后端相同7节点：6 failed / 1 passed，79.63秒，运行 `20261104T072254Z-2eec16b1`。
+- 前端图标文件：1 failed / 1 passed，旧断言51≠52同形复现，运行 `20261104T072854Z-1d104835`。
+- 完整日志、result及原生收集/完成清单已复制到 `.tmp/10/baseline-results/`。基点前端运行只产生routeTree换行差异，归一化内容SHA256与HEAD一致，见 `baseline-source-check.json`。
+
+| 后端节点 | 基点与本次结果 |
+| --- | --- |
+| agent_time: time_tools_share_call_budget | 两边失败，预期成功却返回失败 |
+| context_retrieval: source_scope_shared_ref_version_archive_and_material_budget | 两边轮次FAILED而非COMPLETED |
+| context_retrieval: compacted_source_is_read_through_real_framework_tool | 两边未达终态 |
+| context_retrieval: large_output_projection_preserves_snapshot_and_is_readable | 两边轮次FAILED |
+| conversation_compaction: invalid_summary...[150-COMPLETED] | 两边均违反原“输入可容纳”夹具前提；基点input45466，本次46159，budget均44723，未修改此历史用例或放宽生产预算 |
+| parallel_delegations: long_reports_remain_readable_after_budget_projection | 两边轮次FAILED |
+| context_pins: adjustable_material_yields_to_pins_in_preview_and_worker | 基点通过，本次场景前提失败，按下文校准 |
+
+### 全量后的必要收尾
+
+- 新工具定义计入输入成本后，固定项测试的 `45516 + 15168 = 60684` 未超过原usable_budget60723，差39，尚未触发原本要验证的“材料让位”。仅把固定内容长度比例0.9改为0.95，增加固定内容；预算80000及全部场景/业务断言保持不变。公开预览无错误、实际Worker保留固定项/移除可调整材料的原断言重新通过，运行 `.pytest-tmp-runs/20261104T073045Z-0d83e6fb/backend/`。不增加测试或修改生产算法。
+- 补齐操作历史和自动执行回执的新工具中英名称；首次读取失败按钮显示“重新加载”，保存失败仍显示“重试保存”。
+- 创建确认卡补齐显式关联的课程及对话名称，复用原课程查询与chatApi，按提案参数读取，不按当前焦点换对象。新增一个公开卡片用例，先红后实现，验证关联对话不同于当前对话。
+- 末次相关前端5文件86项全部通过：`.pytest-tmp-runs/20261104T085117Z-888ec1eb/frontend/`。含新关联预览、工作稿保存恢复、执行回执、操作历史和双语一致性。
+- 最终范围规范/格式/类型/构建见 `.tmp/10/check-changed-delivery.log`；两轴复核均0项未解决。没有再跑第二次全量，原全量对应394d06b，不把局部通过写成最终源码全量通过。
 
 ## 人工剩余与重现步骤
 
 1. 在新数据目录打开任意聊天，点击新建工作稿，编辑标题、正文及各类基础格式，等待显示实际已保存修订；关闭对象重开、切换聊天、重启后回查。
 2. general明确创建独立空白稿，按当前授权批准；从操作回执打开，核对真实身份。knowledge不能创建。
 3. 两个窗口/请求使用同一旧修订保存，核对后提交者提示失败、编辑保留；选择重试或明确丢弃后重新读取，不能静默覆盖。
-4. 在真实中文输入法中验证组合态、候选选择、选区和控件焦点：NOT_RUN，保留用户验收。Unicode输入和jsdom不代替此项。
+4. 在真实中文输入法中验证组合态、候选选择、选区和控件焦点：NOT_RUN。用户已明确选择“保留手动验收”，Unicode输入和jsdom不代替此项。
 5. Windows125%/150%/200%缩放：按用户约束不执行，分别待用户验收。
 
-环境恢复结果将在专用进程退出后补记；仅清理本票创建的进程，保留隔离数据和失败证据。
+`environment-restored.json`：本票原生壳、sidecar及Vite进程均已退出；桌面配置和原窗口状态恢复后哈希一致，未修改Windows缩放。首次清理对Vite身份条件过严而保留进程，核对PID26520、完整命令及启动时间后只停止该进程。保留隔离数据、失败记录和本票脚本；未修改用户原数据或停止其他进程。
+
+## 输入法尝试、环境恢复与残留
+
+`ime/report.json`：使用computer-use在第二个专用Tauri窗口尝试真实n/i/h/a/o按键，观察到外置拼音组合窗口；桌面同时被用户操作，按键保护机制拦截候选提交。正文未取得composition事件，不能证明真实IME兼容性；用户随后明确选择“保留手动验收”，已停止物理输入。未使用Win快捷键、未修改输入法模式或Windows缩放。
+
+`environment-restored.json`及 `ime/environment-restored.json`：两轮本票原生壳、sidecar及Vite进程已退出，各自启动前的桌面配置和窗口状态恢复后哈希一致。第二轮使用新的备份，未覆盖用户两轮之间的设置。隔离数据和失败证据保留，临时脚本/日志/连接令牌不入库。
+
+基点清理前已确认专用目录绝对路径、不是目录链接且无其Python/Node进程。`git worktree remove --force` 返回255（Directory not empty），目录未完全移除；残留 `E:/workspace/project/my/KnowRealm-AI-baseline-10-d8920a5`，见 `.tmp/10/baseline-cleanup.json`。没有更换删除方式重试，也未删除之前09工单残留。

@@ -2854,7 +2854,8 @@
         "change_context_rules": "修改上下文设置",
         "list_context_history": "查看历史轮次身份",
         "update_plan_draft": "修改学习稿任务",
-        "rewrite_plan_draft": "重写学习计划编辑稿"
+        "rewrite_plan_draft": "重写学习计划编辑稿",
+        "create_workspace_document": "创建工作稿"
       }
     },
     "coursePicker": {
@@ -3563,7 +3564,8 @@
         "retry_plan_practice_grading": "重试计划练习未评分题",
         "cancel_practice_preparation": "取消练习匹配",
         "update_plan_draft": "修改学习稿任务",
-        "rewrite_plan_draft": "重写学习计划编辑稿"
+        "rewrite_plan_draft": "重写学习计划编辑稿",
+        "create_workspace_document": "创建工作稿"
       },
       "operationStatus": {
         "PLANNED": "待执行",
@@ -4407,6 +4409,8 @@
     "link": "链接",
     "insert": "插入",
     "undo": "撤销",
-    "redo": "重做"
+    "redo": "重做",
+    "retryLoad": "重新加载",
+    "linkedChat": "关联对话"
   }
 }
