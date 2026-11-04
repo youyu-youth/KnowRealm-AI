@@ -47,5 +47,6 @@ export default defineConfig(async () => ({
   },
   test: {
     setupFiles: ["./src/test/setup.ts"],
+    server: { deps: { inline: ["@platejs/math"] } },
   },
 }));

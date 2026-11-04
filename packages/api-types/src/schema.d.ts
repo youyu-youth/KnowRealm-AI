@@ -3222,6 +3222,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspace-documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Document */
+        post: operations["create_document_api_workspace_documents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspace-documents/{document_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Document */
+        get: operations["get_document_api_workspace_documents__document_id__get"];
+        /** Save Document */
+        put: operations["save_document_api_workspace_documents__document_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5740,6 +5775,7 @@ export interface components {
             /** Usable Budget */
             usable_budget: number;
         };
+        JsonValue: unknown;
         /**
          * KnowledgePointAction
          * @enum {string}
@@ -7334,7 +7370,7 @@ export interface components {
          * ProposalType
          * @enum {string}
          */
-        ProposalType: "OP_PLAN_DRAFT_UPDATE" | "OP_PLAN_DRAFT_REWRITE" | "ORGANIZE" | "MEMORY" | "RESEARCH_INGEST" | "COURSE_CREATE" | "TEXT_RECORD_ADD" | "OP_COURSE_UPDATE" | "OP_COURSE_ARCHIVE" | "OP_COURSE_RESTORE" | "OP_LIBRARY_ITEM_UPDATE" | "OP_LIBRARY_ITEM_ARCHIVE" | "OP_LIBRARY_ITEM_RESTORE" | "OP_RECORD_SOFT_DELETE" | "OP_COURSE_SOFT_DELETE" | "OP_RECORD_MOVE_COURSE" | "OP_BATCH" | "OP_UNDO" | "OP_GOAL_CREATE" | "OP_GOAL_UPDATE" | "OP_CONTEXT_PIN" | "OP_CONTEXT_RULES" | "OP_PLAN_CONFIRM" | "OP_PLAN_ITEM_UPDATE" | "OP_PLAN_ITEM_COMPLETE" | "OP_PLAN_DELETE" | "OP_PLAN_REGENERATE" | "OP_SHARED_REF_ADD" | "OP_SHARED_REF_REMOVE" | "OP_LIBRARY_ITEM_INGEST" | "OP_LOCAL_DOCUMENT_INGEST" | "OP_PLAN_DRAFT" | "OP_PRACTICE_REQUIREMENTS" | "OP_PRACTICE_PREPARE" | "OP_PRACTICE_CANCEL" | "OP_PRACTICE_ROUND_START" | "OP_PRACTICE_GRADING_RETRY";
+        ProposalType: "OP_DOCUMENT_CREATE" | "OP_PLAN_DRAFT_UPDATE" | "OP_PLAN_DRAFT_REWRITE" | "ORGANIZE" | "MEMORY" | "RESEARCH_INGEST" | "COURSE_CREATE" | "TEXT_RECORD_ADD" | "OP_COURSE_UPDATE" | "OP_COURSE_ARCHIVE" | "OP_COURSE_RESTORE" | "OP_LIBRARY_ITEM_UPDATE" | "OP_LIBRARY_ITEM_ARCHIVE" | "OP_LIBRARY_ITEM_RESTORE" | "OP_RECORD_SOFT_DELETE" | "OP_COURSE_SOFT_DELETE" | "OP_RECORD_MOVE_COURSE" | "OP_BATCH" | "OP_UNDO" | "OP_GOAL_CREATE" | "OP_GOAL_UPDATE" | "OP_CONTEXT_PIN" | "OP_CONTEXT_RULES" | "OP_PLAN_CONFIRM" | "OP_PLAN_ITEM_UPDATE" | "OP_PLAN_ITEM_COMPLETE" | "OP_PLAN_DELETE" | "OP_PLAN_REGENERATE" | "OP_SHARED_REF_ADD" | "OP_SHARED_REF_REMOVE" | "OP_LIBRARY_ITEM_INGEST" | "OP_LOCAL_DOCUMENT_INGEST" | "OP_PLAN_DRAFT" | "OP_PRACTICE_REQUIREMENTS" | "OP_PRACTICE_PREPARE" | "OP_PRACTICE_CANCEL" | "OP_PRACTICE_ROUND_START" | "OP_PRACTICE_GRADING_RETRY";
         /** PurgeResultOut */
         PurgeResultOut: {
             /** Operations Deleted */
@@ -8720,7 +8756,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "goal" | "plan" | "proposal" | "run" | "generation";
+            kind: "goal" | "plan" | "proposal" | "run" | "generation" | "document";
             /** Message Id */
             message_id?: string | null;
             /** Preview */
@@ -8753,6 +8789,74 @@ export interface components {
              * @default false
              */
             unavailable: boolean;
+        };
+        /** WorkspaceDocumentCreate */
+        WorkspaceDocumentCreate: {
+            /**
+             * Course Id
+             * @description 明确要求关联的课程，可不归课程
+             */
+            course_id?: string | null;
+            /**
+             * Request Id
+             * @description 稳定请求身份，重试保持相同值
+             */
+            request_id: string;
+            /**
+             * Session Id
+             * @description 明确要求关联的对话，可独立存在
+             */
+            session_id?: string | null;
+            /**
+             * Title
+             * @description 工作稿标题，不按标题去重
+             */
+            title: string;
+        };
+        /** WorkspaceDocumentOut */
+        WorkspaceDocumentOut: {
+            /** Body */
+            body: {
+                [key: string]: components["schemas"]["JsonValue"];
+            }[];
+            /** Course Id */
+            course_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Format Version */
+            format_version: number;
+            /** Id */
+            id: string;
+            /** Revision */
+            revision: number;
+            /** Session Id */
+            session_id: string | null;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** WorkspaceDocumentSave */
+        WorkspaceDocumentSave: {
+            /** Base Revision */
+            base_revision: number;
+            /** Body */
+            body: {
+                [key: string]: components["schemas"]["JsonValue"];
+            }[];
+            /**
+             * Format Version
+             * @constant
+             */
+            format_version: 1;
+            /** Title */
+            title: string;
         };
     };
     responses: never;
@@ -22866,6 +22970,111 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_document_api_workspace_documents_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceDocumentCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceDocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_document_api_workspace_documents__document_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceDocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_document_api_workspace_documents__document_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceDocumentSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceDocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

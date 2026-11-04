@@ -85,7 +85,7 @@ export function WorkbenchViews({
               }}
               onClose={() => {
                 rememberPosition(itemKey(item));
-                if (item.kind === "proposal")
+                if (item.kind === "proposal" || item.kind === "document")
                   setRetainedKeys((keys) =>
                     keys.includes(itemKey(item))
                       ? keys

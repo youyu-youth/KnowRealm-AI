@@ -17,6 +17,7 @@ from app.modules.learning_plan.draft_models import LearningPlanDraft
 from app.modules.learning_plan.models import LearningGoal, LearningPlan
 from app.modules.learning_plan.service import GoalService
 from app.modules.library.models import AgentProposal
+from app.modules.workspace_document.models import WorkspaceDocument
 from app.shared.errors import CodedHTTPException
 
 PLAN_PROPOSAL_TYPES = frozenset(
@@ -35,7 +36,7 @@ PLAN_PROPOSAL_TYPES = frozenset(
 
 
 class WorkbenchItemOut(BaseModel):
-    kind: Literal["goal", "plan", "proposal", "run", "generation"]
+    kind: Literal["goal", "plan", "proposal", "run", "generation", "document"]
     id: str
     title: str
     status: str
@@ -315,4 +316,20 @@ async def workbench_catalog(session: AsyncSession, session_id: str) -> Workbench
                 version=plan.plan_version,
             )
         )
+    documents = await session.scalars(
+        select(WorkspaceDocument)
+        .where(WorkspaceDocument.session_id == session_id, WorkspaceDocument.deleted_at.is_(None))
+        .order_by(WorkspaceDocument.created_at)
+    )
+    items.extend(
+        WorkbenchItemOut(
+            kind="document",
+            id=doc.id,
+            title=doc.title,
+            status="DRAFT",
+            course_id=doc.course_id,
+            draft_revision=doc.revision,
+        )
+        for doc in documents
+    )
     return WorkbenchOut(items=items)

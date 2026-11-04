@@ -13,6 +13,7 @@ import {
   ClipboardList,
   ClipboardPen,
   Clock,
+  FilePlus2,
   FileX,
   FileSearch,
   FilePenLine,
@@ -101,6 +102,7 @@ export const TOOL_ICONS: Record<string, typeof Wrench> = {
   update_goal: SquarePen,
   // 课程与资料
   create_course: FolderPlus,
+  create_workspace_document: FilePlus2,
   update_course: FolderPen,
   archive_course: FolderArchive,
   restore_course: ArchiveRestore,

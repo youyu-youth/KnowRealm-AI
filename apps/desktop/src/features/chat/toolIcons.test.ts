@@ -22,6 +22,7 @@ describe("过程行图标映射", () => {
       "web_search",
       "list_course_records",
       "create_course",
+      "create_workspace_document",
       "update_plan_draft",
       "rewrite_plan_draft",
     ]) {

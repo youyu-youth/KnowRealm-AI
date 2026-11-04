@@ -1,3 +1,4 @@
+import { OpenDocumentButton } from "@/features/documents/OpenDocumentButton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -60,6 +61,11 @@ function ExecutedResultRow({
       </p>
     );
   }
+  if (
+    action === "create_workspace_document" &&
+    typeof result.document_id === "string"
+  )
+    return <OpenDocumentButton documentId={result.document_id} />;
   if (action === "create_course" && typeof result.course_id === "string") {
     return (
       <Link

@@ -116,6 +116,7 @@ from app.modules.transcript.cache_lifecycle import CacheLifecycleService
 from app.modules.transcript.document_worker import document_spec
 from app.modules.transcript.integrations.tencent import TencentAsrClient
 from app.modules.transcript.segments import SegmentService
+from app.modules.workspace_document.routes import router as workspace_documents_router
 from app.shared.deps import require_launch_token
 from app.shared.events import RecordInvalidationNotifier
 from app.shared.schemas import ErrorResponse
@@ -553,6 +554,7 @@ def create_app(
     app.include_router(agent_runs_routes.router)
     app.include_router(batch_drafts_router)
     app.include_router(profile.router)
+    app.include_router(workspace_documents_router)
 
     # 统一 HTTP 错误序列化：{detail, code, params?}（CodedHTTPException 携带码；
     # 框架级 404/405 等裸星形异常回退 HTTP_ERROR，见 ADR-0017）。

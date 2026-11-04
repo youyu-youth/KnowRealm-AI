@@ -2836,6 +2836,15 @@
         "reject": "Cancel deletion",
         "version": "Version {{version}}, plan items: {{count}}",
         "warning": "Delete this version and its items while keeping the goal, materials and existing learning results. Older versions stay inactive. Restoration is currently unavailable."
+      },
+      "documentCreate": {
+        "title": "Create document draft",
+        "accept": "Create",
+        "reject": "Reject",
+        "applied": "Created",
+        "rejected": "Creation rejected",
+        "failed": "Creation failed",
+        "failedDetail": "Creation failed: {{reason}}"
       }
     },
     "authMode": {
@@ -2980,7 +2989,8 @@
         "change_context_rules": "Change context settings",
         "list_context_history": "List history turn identities",
         "update_plan_draft": "Update plan draft tasks",
-        "rewrite_plan_draft": "Rewrite plan draft"
+        "rewrite_plan_draft": "Rewrite plan draft",
+        "create_workspace_document": "Create a blank draft"
       }
     },
     "turn": {
@@ -3282,7 +3292,8 @@
         "plan": "Learning plan",
         "proposal": "Plan proposal",
         "run": "Execution task",
-        "generation": "Plan generation"
+        "generation": "Plan generation",
+        "document": "Document draft"
       },
       "status": {
         "PENDING": "Pending",
@@ -3303,7 +3314,8 @@
         "INTERRUPTED": "Interrupted",
         "SUPERSEDED": "Historical version",
         "PAUSED": "Paused",
-        "PARTIAL_COMPLETED": "Partially completed"
+        "PARTIAL_COMPLETED": "Partially completed",
+        "DRAFT": "Draft"
       }
     },
     "planChanges": {
@@ -4222,7 +4234,10 @@
     "PLAN_STUDY_UNAVAILABLE": "This plan item is currently read only. Return to the plan and refresh.",
     "PLAN_STUDY_SOURCE_INVALID": "The linked material is unavailable. Select another material.",
     "PLAN_STUDY_VISIT_STALE": "This plan study visit expired. Start again from the plan item.",
-    "PLAN_STUDY_CONFIRMATION_REQUIRED": "Confirm the specific material before changing the link."
+    "PLAN_STUDY_CONFIRMATION_REQUIRED": "Confirm the specific material before changing the link.",
+    "WORKSPACE_DOCUMENT_NOT_FOUND": "Draft not found or deleted",
+    "WORKSPACE_DOCUMENT_REQUEST_CONFLICT": "Creation request parameters changed; start a new request",
+    "WORKSPACE_DOCUMENT_REVISION_CONFLICT": "Draft changed in another window; keep your edits before reloading"
   },
   "agent": {
     "run": {
@@ -4385,5 +4400,36 @@
     "viewResult": "View study record",
     "recordField": "Linked material",
     "refreshSource": "Refresh material"
+  },
+  "documents": {
+    "create": "New draft",
+    "untitled": "Untitled draft",
+    "open": "Open draft",
+    "editor": "Document editor",
+    "title": "Title",
+    "body": "Document body",
+    "loading": "Loading draft",
+    "retry": "Retry save",
+    "reload": "Reload and discard unsaved edits",
+    "preview": "Preview",
+    "edit": "Continue editing",
+    "saving": "Saving",
+    "saved": "Saved r{{revision}}",
+    "failed": "Not saved",
+    "unsupported": "Unsupported content is preserved and shown read-only",
+    "formatting": "Text formatting",
+    "heading": "Heading",
+    "paragraph": "Paragraph",
+    "bold": "Bold",
+    "italic": "Italic",
+    "bullets": "Bulleted list",
+    "numbered": "Numbered list",
+    "table": "Table",
+    "code": "Code block",
+    "formula": "Equation",
+    "link": "Link",
+    "insert": "Insert",
+    "undo": "Undo",
+    "redo": "Redo"
   }
 }

@@ -1,0 +1,133 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+import { expect, it, vi } from "vitest";
+import { DocumentEditor } from "@/features/documents/DocumentEditor";
+import { server } from "@/mocks/server";
+import { TEST_SIDECAR_URL } from "@/mocks/handlers";
+import { renderWithQuery } from "@/test/test-utils";
+
+vi.mock("@/services/tauri/sidecar", () => ({
+  getSidecarConfig: vi.fn().mockResolvedValue({
+    baseUrl: "http://127.0.0.1:43127",
+    token: "test-launch-token",
+  }),
+}));
+
+it("保存失败保留编辑，重试使用原修订；预览和重新挂载读取已提交正文", async () => {
+  let document = {
+    id: "doc-1",
+    title: "原始工作稿",
+    body: [{ id: "node-1", type: "p", children: [{ text: "中文正文" }] }],
+    format_version: 1,
+    revision: 1,
+    course_id: null,
+    session_id: null,
+    created_at: "2026-11-04T00:00:00Z",
+    updated_at: "2026-11-04T00:00:00Z",
+  };
+  let fail = true;
+  const revisions: number[] = [];
+  server.use(
+    http.get(`${TEST_SIDECAR_URL}/api/workspace-documents/doc-1`, () =>
+      HttpResponse.json(document),
+    ),
+    http.put(
+      `${TEST_SIDECAR_URL}/api/workspace-documents/doc-1`,
+      async ({ request }) => {
+        const body = (await request.json()) as typeof document & {
+          base_revision: number;
+        };
+        revisions.push(body.base_revision);
+        if (fail)
+          return HttpResponse.json(
+            { code: "INTERNAL_ERROR", detail: "保存失败" },
+            { status: 500 },
+          );
+        document = {
+          ...document,
+          title: body.title,
+          body: body.body,
+          revision: document.revision + 1,
+        };
+        return HttpResponse.json(document);
+      },
+    ),
+  );
+  const view = renderWithQuery(<DocumentEditor documentId="doc-1" />);
+  const title = await screen.findByRole("textbox", { name: "标题" });
+  expect(
+    await screen.findByRole("textbox", { name: "文稿正文" }),
+  ).toHaveTextContent("中文正文");
+  fireEvent.change(title, { target: { value: "未丢失的编辑" } });
+  expect(await screen.findByText("尚未保存")).toBeVisible();
+  expect(title).toHaveValue("未丢失的编辑");
+  fail = false;
+  fireEvent.click(screen.getByRole("button", { name: "重试保存" }));
+  expect(await screen.findByText("已保存 r2")).toBeVisible();
+  expect(revisions).toEqual([1, 1]);
+  fireEvent.click(screen.getByRole("button", { name: "预览" }));
+  await waitFor(() =>
+    expect(screen.getByLabelText("文稿正文")).toHaveAttribute(
+      "contenteditable",
+      "false",
+    ),
+  );
+  view.unmount();
+  renderWithQuery(<DocumentEditor documentId="doc-1" />);
+  expect(await screen.findByRole("textbox", { name: "标题" })).toHaveValue(
+    "未丢失的编辑",
+  );
+  expect(document.body[0].id).toBe("node-1");
+});
+
+it("未知节点只读呈现，修改标题不会删去未知正文", async () => {
+  const body = [
+    {
+      id: "future-1",
+      type: "future",
+      custom: { v: 2 },
+      children: [{ text: "保留内容" }],
+    },
+  ];
+  const document = {
+    id: "future",
+    title: "未来稿",
+    body,
+    format_version: 1,
+    revision: 1,
+    course_id: null,
+    session_id: null,
+    created_at: "2026-11-04T00:00:00Z",
+    updated_at: "2026-11-04T00:00:00Z",
+  };
+  let received: unknown;
+  server.use(
+    http.get(`${TEST_SIDECAR_URL}/api/workspace-documents/future`, () =>
+      HttpResponse.json(document),
+    ),
+    http.put(
+      `${TEST_SIDECAR_URL}/api/workspace-documents/future`,
+      async ({ request }) => {
+        received = await request.json();
+        return HttpResponse.json({ ...document, title: "改标题", revision: 2 });
+      },
+    ),
+  );
+  renderWithQuery(<DocumentEditor documentId="future" />);
+  expect(await screen.findByText(/包含暂不支持的内容/)).toBeVisible();
+  expect(
+    screen.queryByRole("textbox", { name: "文稿正文" }),
+  ).not.toBeInTheDocument();
+  fireEvent.change(screen.getByRole("textbox", { name: "标题" }), {
+    target: { value: "改标题" },
+  });
+  await screen.findByText("已保存 r2");
+  expect(received).toEqual({
+    base_revision: 1,
+    title: "改标题",
+    body,
+    format_version: 1,
+  });
+});

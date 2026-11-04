@@ -258,6 +258,8 @@ export function ChatWorkbench({
         }}
       >
         <WorkbenchToolbar
+          sessionId={sessionId}
+          onOpenDocument={openItem}
           layout={layout}
           patch={patch}
           maximized={maximized}

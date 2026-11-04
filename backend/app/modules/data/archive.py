@@ -39,6 +39,7 @@ EMPTY_LIBRARY_SQL = (
     "SELECT 1 FROM profile LIMIT 1",
     "SELECT 1 FROM learning_plan_drafts LIMIT 1",
     "SELECT 1 FROM batch_plan_drafts LIMIT 1",
+    "SELECT 1 FROM workspace_documents LIMIT 1",
 )
 
 

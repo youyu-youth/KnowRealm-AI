@@ -1,3 +1,4 @@
+import { OpenDocumentButton } from "@/features/documents/OpenDocumentButton";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { agentKeys } from "@/features/agent/api/authMode";
 import { chatKeys } from "@/features/chat/api/keys";
@@ -1494,6 +1495,21 @@ const CARD_BY_TYPE: Record<string, OperationCardSpec> = {
           : t("chat.operationProposal.contextPin.rejected")}
       </p>
     ),
+  },
+  OP_DOCUMENT_CREATE: {
+    label: (key) => `chat.operationProposal.documentCreate.${key}`,
+    PreviewFields: ({ payload, t }) => (
+      <div>
+        <dt>{t("documents.title")}</dt>
+        <dd>{fieldString(payload, "title")}</dd>
+      </div>
+    ),
+    SettledRow: ({ status, result, t }) =>
+      status === "APPLIED" && typeof result?.document_id === "string" ? (
+        <OpenDocumentButton documentId={result.document_id} />
+      ) : (
+        <p>{t("chat.operationProposal.documentCreate.rejected")}</p>
+      ),
   },
   COURSE_CREATE: {
     label: (key) => `chat.operationProposal.${key}`,

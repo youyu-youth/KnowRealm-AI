@@ -1,0 +1,118 @@
+import { useEffect, useRef } from "react";
+import katex from "katex";
+import {
+  PlateElement,
+  type PlateElementProps,
+  useEditorRef,
+  useReadOnly,
+} from "platejs/react";
+import { useTranslation } from "react-i18next";
+import { Input } from "@/components/ui/input";
+
+export function DocumentNode(props: PlateElementProps) {
+  const { element } = props;
+  const editor = useEditorRef();
+  const readOnly = useReadOnly();
+  const { t } = useTranslation();
+  const math = useRef<HTMLSpanElement>(null);
+  const expression =
+    typeof element.texExpression === "string" ? element.texExpression : "";
+  const equation =
+    element.type === "equation" || element.type === "inline_equation";
+  useEffect(() => {
+    if (equation && math.current)
+      katex.render(expression, math.current, {
+        throwOnError: false,
+        trust: false,
+        displayMode: element.type === "equation",
+      });
+  }, [equation, expression, element.type]);
+  if (equation)
+    return (
+      <PlateElement
+        {...props}
+        as={element.type === "inline_equation" ? "span" : "div"}
+      >
+        <span
+          contentEditable={false}
+          className="inline-block max-w-full overflow-x-auto p-2"
+        >
+          <span ref={math} />
+          {!readOnly ? (
+            <Input
+              aria-label={t("documents.formula")}
+              value={expression}
+              onChange={(event) =>
+                editor.tf.setNodes(
+                  { texExpression: event.target.value },
+                  { at: editor.api.findPath(element) },
+                )
+              }
+            />
+          ) : null}
+        </span>
+        {props.children}
+      </PlateElement>
+    );
+  if (element.type === "a") {
+    const url =
+      typeof element.url === "string" && /^(https?:|mailto:)/i.test(element.url)
+        ? element.url
+        : undefined;
+    return (
+      <PlateElement
+        {...props}
+        as="a"
+        attributes={{
+          ...props.attributes,
+          href: url,
+          target: "_blank",
+          rel: "noopener noreferrer",
+        }}
+        className="text-primary underline underline-offset-4"
+      />
+    );
+  }
+  const tags = {
+    p: "p",
+    h1: "h1",
+    h2: "h2",
+    h3: "h3",
+    h4: "h4",
+    h5: "h5",
+    h6: "h6",
+    blockquote: "blockquote",
+    ul: "ul",
+    ol: "ol",
+    li: "li",
+    lic: "div",
+    code_block: "pre",
+    code_line: "div",
+    table: "table",
+    tr: "tr",
+    td: "td",
+    th: "th",
+  } as const;
+  const tag = tags[element.type as keyof typeof tags] ?? "div";
+  return (
+    <PlateElement
+      {...props}
+      as={tag}
+      className={
+        element.type.startsWith("h")
+          ? "text-ink-strong mt-6 mb-3 text-lg font-semibold"
+          : element.type === "code_block"
+            ? "bg-surface-subtle my-3 overflow-x-auto rounded-md p-3 font-mono text-sm whitespace-pre"
+            : element.type === "ul"
+              ? "my-2 list-disc pl-6"
+              : element.type === "ol"
+                ? "my-2 list-decimal pl-6"
+                : element.type === "td" || element.type === "th"
+                  ? "border-border min-w-24 border p-2 align-top"
+                  : element.type === "table"
+                    ? "my-3 w-full border-collapse"
+                    : "my-1 break-words"
+      }
+    />
+  );
+}

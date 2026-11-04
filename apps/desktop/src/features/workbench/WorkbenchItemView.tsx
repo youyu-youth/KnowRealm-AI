@@ -1,3 +1,4 @@
+import { DocumentEditor } from "@/features/documents/DocumentEditor";
 import { useTranslation } from "react-i18next";
 import { AgentRunProgress } from "@/features/agent/AgentRunProgress";
 import { ChatOperationProposalCard } from "@/features/chat/ChatOperationProposalCard";
@@ -20,6 +21,8 @@ export function WorkbenchItemView({
   const { t } = useTranslation();
   const workspace = useWorkbench();
   switch (item.kind) {
+    case "document":
+      return <DocumentEditor documentId={item.id} />;
     case "goal":
       return <WorkbenchGoalView item={item} />;
     case "plan":

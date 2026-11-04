@@ -8,12 +8,15 @@ import {
   PanelRight,
   RotateCcw,
 } from "lucide-react";
+import { CreateDocumentButton } from "@/features/documents/CreateDocumentButton";
 import { Button } from "@/components/ui/button";
 import { AppTooltip } from "@/components/common/AppTooltip";
 import { Separator } from "@/components/ui/separator";
 import type { WorkbenchLayout } from "@/features/workbench/workbenchStore";
 
 export function WorkbenchToolbar({
+  sessionId,
+  onOpenDocument,
   layout,
   patch,
   maximized,
@@ -24,6 +27,8 @@ export function WorkbenchToolbar({
   toolsVisible,
   showTools,
 }: {
+  sessionId: string;
+  onOpenDocument: (key: string) => void;
   layout: WorkbenchLayout;
   patch: (patch: Partial<WorkbenchLayout>) => void;
   maximized: boolean;
@@ -50,6 +55,7 @@ export function WorkbenchToolbar({
         <Columns2 aria-hidden="true" />
         {t(layout.open ? "chat.workbench.close" : "chat.workbench.open")}
       </Button>
+      <CreateDocumentButton sessionId={sessionId} onOpen={onOpenDocument} />
       {layout.open ? (
         <div className="flex items-center gap-1">
           <Separator orientation="vertical" className="mr-2 h-4 self-center" />

@@ -4,7 +4,7 @@ import { z } from "zod";
 
 const key = z
   .string()
-  .regex(/^(goal|plan|proposal|run|generation):[a-zA-Z0-9_-]{1,64}$/);
+  .regex(/^(goal|plan|proposal|run|generation|document):[a-zA-Z0-9_-]{1,64}$/);
 const layoutSchema = z.object({
   open: z.boolean(),
   keys: z.array(key),
