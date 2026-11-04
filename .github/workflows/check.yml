@@ -35,13 +35,13 @@ jobs:
           $paths = git -c core.quotepath=false diff --name-only --no-renames -z "$base...HEAD" --
           if ($LASTEXITCODE -ne 0) { throw '无法收集回归路径。' }
           $patterns = @(
-            '^apps/desktop/src/features/(chat|workbench|learningPlan)/',
-            '^apps/desktop/src/pages/chat[./$-]',
+            '^apps/desktop/src/features/(chat|workbench|learningPlan|documents)/',
+            '^apps/desktop/src/pages/(chat|documents)[./$-]',
             '^apps/desktop/src/(test/|components/(ui|common)/|services/http/|i18n/)',
             '^apps/desktop/(package\.json|vite\.config\.|vitest\.config\.|tsconfig)',
-            '^backend/app/(modules/(agent|learning_plan|library|course|record|settings|llm|jobs)/|db/|core/|main\.py$)',
+            '^backend/app/(modules/(agent|learning_plan|workspace_document|library|course|record|settings|llm|jobs)/|db/|core/|main\.py$)',
             '^backend/migrations/',
-            '^backend/tests/(test_(bound_input|chat_turns|chat_workbench|context_budget|context_pins|plan_editing)\.py|conftest\.py|plan_draft_helpers\.py)$',
+            '^backend/tests/(test_(bound_input|chat_turns|chat_workbench|context_budget|context_pins|plan_editing|workspace_documents)\.py|conftest\.py|plan_draft_helpers\.py)$',
             '^backend/tests/.*fixture\.py$',
             '^backend/(pyproject\.toml|uv\.lock|scripts/run_tests\.py)$',
             '^packages/api-types/',
@@ -77,6 +77,7 @@ jobs:
         run: >-
           uv run --frozen --directory backend python -m scripts.run_tests frontend
           src/features/workbench
+          src/features/documents
           src/features/chat/BoundInputFlow.test.tsx
           src/features/chat/ChatMessageList.test.tsx
           src/features/chat/useChatTurns.test.tsx
@@ -88,6 +89,7 @@ jobs:
           tests/test_bound_input.py
           tests/test_chat_turns.py
           tests/test_chat_workbench.py
+          tests/test_workspace_documents.py
           tests/test_context_budget.py
           tests/test_context_pins.py
           tests/test_plan_editing.py
