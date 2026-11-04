@@ -144,9 +144,14 @@ async def workbench_catalog(session: AsyncSession, session_id: str) -> Workbench
         )
     )
     job_operations: dict[str, AgentOperation] = {}
+    document_ids: set[str] = set()
     for operation in operations:
         payload = object_json(operation.payload_json)
         result = object_json(operation.result_json)
+        if operation.action == "create_workspace_document" and operation.status == "SUCCEEDED":
+            document_id = string_field(result, "document_id")
+            if document_id:
+                document_ids.add(document_id)
         goal_id = string_field(payload, "goal_id") or string_field(result, "goal_id")
         if goal_id:
             goal_ids.add(goal_id)
@@ -318,7 +323,10 @@ async def workbench_catalog(session: AsyncSession, session_id: str) -> Workbench
         )
     documents = await session.scalars(
         select(WorkspaceDocument)
-        .where(WorkspaceDocument.session_id == session_id, WorkspaceDocument.deleted_at.is_(None))
+        .where(
+            or_(WorkspaceDocument.session_id == session_id, WorkspaceDocument.id.in_(document_ids)),
+            WorkspaceDocument.deleted_at.is_(None),
+        )
         .order_by(WorkspaceDocument.created_at)
     )
     items.extend(

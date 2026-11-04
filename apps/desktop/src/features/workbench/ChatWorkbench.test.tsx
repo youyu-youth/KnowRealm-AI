@@ -11,6 +11,7 @@ import { WorkbenchItemView } from "@/features/workbench/WorkbenchItemView";
 import { WorkbenchContext } from "@/features/workbench/WorkbenchContext";
 import { useWorkbenchStore } from "@/features/workbench/workbenchStore";
 import type { WorkbenchItem } from "@/features/workbench/api";
+import { OpenDocumentButton } from "@/features/documents/OpenDocumentButton";
 
 vi.mock("@/services/tauri/sidecar", () => ({
   getSidecarConfig: vi.fn().mockResolvedValue({
@@ -47,6 +48,66 @@ beforeEach(() => {
       HttpResponse.json({ items, unavailable: false }),
     ),
   );
+});
+
+it("Agent 独立文稿从回执打开到工作台，目录保留且重新进入可恢复", async () => {
+  const document = {
+    id: "agent-doc",
+    title: "Agent 文稿验收",
+    body: [{ id: "node-1", type: "p", children: [{ text: "" }] }],
+    format_version: 1,
+    revision: 1,
+    course_id: null,
+    session_id: null,
+    created_at: "2026-11-04T00:00:00Z",
+    updated_at: "2026-11-04T00:00:00Z",
+  };
+  server.use(
+    http.get(`${TEST_SIDECAR_URL}/api/chat-sessions/chat-agent/workbench`, () =>
+      HttpResponse.json({
+        items: [
+          {
+            kind: "document",
+            id: document.id,
+            title: document.title,
+            status: "DRAFT",
+          },
+        ],
+        unavailable: false,
+      }),
+    ),
+    http.get(`${TEST_SIDECAR_URL}/api/workspace-documents/agent-doc`, () =>
+      HttpResponse.json(document),
+    ),
+  );
+  const renderWorkspace = () =>
+    renderWithQuery(
+      <ChatWorkbench sessionId="chat-agent" tools={null}>
+        <p>原聊天内容</p>
+        <OpenDocumentButton documentId={document.id} />
+      </ChatWorkbench>,
+    );
+  const view = renderWorkspace();
+  const open = await screen.findByRole("button", { name: "打开工作稿" });
+  await waitFor(() => expect(open).toBeEnabled());
+  fireEvent.click(open);
+  expect(await screen.findByRole("textbox", { name: "标题" })).toHaveValue(
+    document.title,
+  );
+  expect(screen.getByText("原聊天内容")).toBeVisible();
+  const directory = screen.getByRole("navigation", { name: "对象目录" });
+  expect(
+    within(directory).getByRole("button", { name: /Agent 文稿验收/ }),
+  ).toBeVisible();
+  expect(screen.getAllByRole("region", { name: document.title })).toHaveLength(
+    1,
+  );
+  view.unmount();
+  renderWorkspace();
+  expect(await screen.findByRole("textbox", { name: "标题" })).toHaveValue(
+    document.title,
+  );
+  expect(screen.getByText("原聊天内容")).toBeVisible();
 });
 
 it("旧生成记录不猜测同目标新稿，失败重试沿原对话入口", () => {

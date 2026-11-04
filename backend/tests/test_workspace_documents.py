@@ -94,6 +94,13 @@ async def test_agent_creation_uses_controlled_entry(
         assert result["revision"] == 1
         document = (await client.get(f"/api/workspace-documents/{result['document_id']}")).json()
         assert document["title"] == args["title"] and document["session_id"] is None
+        catalog = (await client.get(f"/api/chat-sessions/{chat_id}/workbench")).json()
+        assert [item["id"] for item in catalog["items"] if item["kind"] == "document"] == [
+            document["id"]
+        ]
+        other_chat = await create_session(client)
+        other_catalog = (await client.get(f"/api/chat-sessions/{other_chat}/workbench")).json()
+        assert not any(item["kind"] == "document" for item in other_catalog["items"])
         # 页面与 Agent 的请求身份共享同一原子创建入口。
         assert (await client.post("/api/workspace-documents", json=args)).json()["id"] == document[
             "id"
@@ -105,6 +112,10 @@ async def test_agent_creation_uses_controlled_entry(
             proposal = next(p for p in pending if p["status"] == "PENDING")
             repeated = await client.post(f"/api/proposals/{proposal['id']}/confirm", json={})
             assert repeated.json()["result"]["document_id"] == document["id"]
+        catalog = (await client.get(f"/api/chat-sessions/{chat_id}/workbench")).json()
+        assert [item["id"] for item in catalog["items"] if item["kind"] == "document"] == [
+            document["id"]
+        ]
 
 
 @pytest.mark.anyio
