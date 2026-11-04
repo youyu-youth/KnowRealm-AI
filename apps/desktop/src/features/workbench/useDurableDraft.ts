@@ -69,10 +69,10 @@ export function useDurableDraft<D extends { revision: number; payload: P }, P>({
     client.setQueryData<PendingEdit<D, P>>(editingKey, {
       payload,
       base,
-      error: null,
+      error: pending?.error ?? null,
     });
     renderInput();
-    save.mutate(payload);
+    if (!pending?.error) save.mutate(payload);
   };
   const retry = () => {
     const pending = client.getQueryData<PendingEdit<D, P> | null>(editingKey);

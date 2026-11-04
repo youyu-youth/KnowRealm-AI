@@ -15,7 +15,7 @@ vi.mock("@/services/tauri/sidecar", () => ({
   }),
 }));
 
-it("保存失败保留编辑，重试使用原修订；预览和重新挂载读取已提交正文", async () => {
+it.each([500, 409])("保存失败（%s）保留提示，重试最新编辑", async (status) => {
   let document = {
     id: "doc-1",
     title: "原始工作稿",
@@ -42,8 +42,14 @@ it("保存失败保留编辑，重试使用原修订；预览和重新挂载读�
         revisions.push(body.base_revision);
         if (fail)
           return HttpResponse.json(
-            { code: "INTERNAL_ERROR", detail: "保存失败" },
-            { status: 500 },
+            {
+              code:
+                status === 409
+                  ? "WORKSPACE_DOCUMENT_REVISION_CONFLICT"
+                  : "INTERNAL_ERROR",
+              detail: "保存失败",
+            },
+            { status },
           );
         document = {
           ...document,
@@ -63,6 +69,12 @@ it("保存失败保留编辑，重试使用原修订；预览和重新挂载读�
   fireEvent.change(title, { target: { value: "未丢失的编辑" } });
   expect(await screen.findByText("尚未保存")).toBeVisible();
   expect(title).toHaveValue("未丢失的编辑");
+  const alert = screen.getByRole("alert");
+  fireEvent.change(title, { target: { value: "未丢失的编辑 更多内容" } });
+  expect(screen.getByRole("alert")).toBe(alert);
+  expect(alert).toBeVisible();
+  expect(title).toHaveValue("未丢失的编辑 更多内容");
+  expect(revisions).toEqual([1]);
   fail = false;
   fireEvent.click(screen.getByRole("button", { name: "重试保存" }));
   expect(await screen.findByText("已保存 r2")).toBeVisible();
@@ -77,7 +89,7 @@ it("保存失败保留编辑，重试使用原修订；预览和重新挂载读�
   view.unmount();
   renderWithQuery(<DocumentEditor documentId="doc-1" />);
   expect(await screen.findByRole("textbox", { name: "标题" })).toHaveValue(
-    "未丢失的编辑",
+    "未丢失的编辑 更多内容",
   );
   expect(document.body[0].id).toBe("node-1");
 });

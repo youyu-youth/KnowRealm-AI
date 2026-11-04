@@ -99,6 +99,9 @@ it("保存编辑后按实际修订批准，保存失败保留输入并禁止批�
   fireEvent.change(workbench.getByRole("textbox", { name: "名称" }), {
     target: { value: "工作台修正稿" },
   });
+  expect(workbench.getByRole("alert")).toBeVisible();
+  expect(accept).toBeDisabled();
+  fireEvent.click(workbench.getByRole("button", { name: "重试保存" }));
   await waitFor(() => expect(accept).toBeEnabled());
   expect(name).toHaveValue("工作台修正稿");
   fireEvent.click(accept);
