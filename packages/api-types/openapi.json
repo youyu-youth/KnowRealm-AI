@@ -734,6 +734,185 @@
         "title": "AgentRunOut",
         "type": "object"
       },
+      "AnswerCitationStatus": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "citation": {
+            "$ref": "#/components/schemas/ChatCitationOut"
+          }
+        },
+        "required": [
+          "citation",
+          "available"
+        ],
+        "title": "AnswerCitationStatus",
+        "type": "object"
+      },
+      "AnswerExcerptCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_content": {
+            "maxLength": 2000000,
+            "minLength": 1,
+            "title": "Expected Content",
+            "type": "string"
+          },
+          "message_id": {
+            "format": "uuid",
+            "title": "Message Id",
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "selection": {
+            "anyOf": [
+              {
+                "maxLength": 100000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selection"
+          },
+          "session_id": {
+            "format": "uuid",
+            "title": "Session Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "session_id",
+          "message_id",
+          "expected_content"
+        ],
+        "title": "AnswerExcerptCreate",
+        "type": "object"
+      },
+      "AnswerExcerptOut": {
+        "additionalProperties": false,
+        "properties": {
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/ChatCitationOut"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "content_version": {
+            "title": "Content Version",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_selection": {
+            "title": "Is Selection",
+            "type": "boolean"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "source_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Source Ids",
+            "type": "array"
+          },
+          "turn_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turn Id"
+          }
+        },
+        "required": [
+          "id",
+          "session_id",
+          "message_id",
+          "turn_id",
+          "content_version",
+          "content",
+          "is_selection",
+          "citations",
+          "source_ids"
+        ],
+        "title": "AnswerExcerptOut",
+        "type": "object"
+      },
+      "AnswerSourceOut": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/AnswerCitationStatus"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content"
+          },
+          "content_version": {
+            "title": "Content Version",
+            "type": "string"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "message_id",
+          "content_version",
+          "available",
+          "content",
+          "citations"
+        ],
+        "title": "AnswerSourceOut",
+        "type": "object"
+      },
       "ApplyReviewRequest": {
         "properties": {
           "decisions": {
@@ -36847,6 +37026,124 @@
           }
         },
         "summary": "Create Document",
+        "tags": [
+          "workspace-documents"
+        ]
+      }
+    },
+    "/api/workspace-documents/answer-excerpts": {
+      "post": {
+        "operationId": "create_answer_excerpt_api_workspace_documents_answer_excerpts_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerExcerptCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerExcerptOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Answer Excerpt",
+        "tags": [
+          "workspace-documents"
+        ]
+      }
+    },
+    "/api/workspace-documents/answer-excerpts/{excerpt_id}/source": {
+      "get": {
+        "operationId": "answer_excerpt_source_api_workspace_documents_answer_excerpts__excerpt_id__source_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "excerpt_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Excerpt Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerSourceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Answer Excerpt Source",
         "tags": [
           "workspace-documents"
         ]

@@ -4,6 +4,12 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.workspace_document.excerpt_schemas import (
+    AnswerExcerptCreate,
+    AnswerExcerptOut,
+    AnswerSourceOut,
+)
+from app.modules.workspace_document.excerpts import AnswerExcerptService
 from app.modules.workspace_document.schemas import (
     DocumentHistorySummary,
     DocumentListOut,
@@ -22,6 +28,20 @@ router = APIRouter(
     tags=["workspace-documents"],
     dependencies=[Depends(require_launch_token)],
 )
+
+
+@router.post("/answer-excerpts", response_model=AnswerExcerptOut, status_code=201)
+async def create_answer_excerpt(
+    data: AnswerExcerptCreate, session: AsyncSession = Depends(get_db)
+) -> AnswerExcerptOut:
+    return await AnswerExcerptService.create(session, data)
+
+
+@router.get("/answer-excerpts/{excerpt_id}/source", response_model=AnswerSourceOut)
+async def answer_excerpt_source(
+    excerpt_id: UUID, session: AsyncSession = Depends(get_db)
+) -> AnswerSourceOut:
+    return await AnswerExcerptService.source(session, str(excerpt_id))
 
 
 @router.get("", response_model=DocumentListOut)

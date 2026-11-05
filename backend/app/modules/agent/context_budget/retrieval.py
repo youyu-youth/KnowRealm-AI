@@ -943,6 +943,12 @@ async def _validate_tool_sources(
             await WorkspaceDocumentService.get(session, raw["document_id"])
             for source_id in [f"document:{raw['document_id']}", *raw.get("source_ids", [])]:
                 await require_source_allowed(session, chat.id, source_id, rules)
+                if source_id.startswith("excerpt:"):
+                    from app.modules.workspace_document.excerpts import AnswerExcerptService
+
+                    await AnswerExcerptService.require_allowed(
+                        session, await AnswerExcerptService.get(session, source_id[8:])
+                    )
         return
     if name == "delegate_knowledge":
         from app.modules.agent.delegations.service import validate_report

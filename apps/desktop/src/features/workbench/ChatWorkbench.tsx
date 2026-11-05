@@ -10,11 +10,18 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { useQueryClient } from "@tanstack/react-query";
+import type { components } from "@knowrealm/api-types";
+import type { AnswerNavigation } from "@/features/documents/answerExcerpts";
 import { FileText, ListTree } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
-import { itemKey, useWorkbenchItems } from "@/features/workbench/api";
+import {
+  itemKey,
+  useWorkbenchItems,
+  workbenchKey,
+} from "@/features/workbench/api";
 import { itemTitle, itemStatus } from "@/features/workbench/itemLabels";
 import { WorkbenchContext } from "@/features/workbench/WorkbenchContext";
 import { WorkbenchResizeHandle } from "@/features/workbench/WorkbenchResizeHandle";
@@ -28,12 +35,15 @@ export function ChatWorkbench({
   sessionId,
   children,
   tools,
+  sourceNavigation: search,
 }: {
   sessionId: string;
   children: ReactNode;
   tools: ReactNode;
+  sourceNavigation?: AnswerNavigation;
 }) {
   const { t } = useTranslation();
+  const client = useQueryClient();
   const query = useWorkbenchItems(sessionId);
   const layout = useWorkbenchStore(
     (state) => state.sessions[sessionId] ?? defaultLayout,
@@ -60,8 +70,16 @@ export function ChatWorkbench({
   );
   const [maximized, setMaximized] = useState(false);
   const [pane, setPane] = useState<"chat" | "workbench" | "tools">(
-    layout.open ? "workbench" : "chat",
+    search?.message ? "chat" : layout.open ? "workbench" : "chat",
   );
+  const [locatedMessage, setLocatedMessage] = useState(search?.message);
+  if (locatedMessage !== search?.message) {
+    setLocatedMessage(search?.message);
+    if (search?.message) {
+      setPane("chat");
+      setMaximized(false);
+    }
+  }
   const [width, setWidth] = useState<number | null>(null);
   const [preview, setPreview] = useState<Partial<WorkbenchLayout>>({});
   const [announcement, setAnnouncement] = useState("");
@@ -179,7 +197,14 @@ export function ChatWorkbench({
   );
   const openItem = useCallback(
     (key: string) => {
-      if (!available || !items.some((item) => itemKey(item) === key)) return;
+      const catalog = client.getQueryData<
+        components["schemas"]["WorkbenchOut"]
+      >(workbenchKey(sessionId));
+      if (
+        catalog?.unavailable ||
+        !catalog?.items.some((item) => itemKey(item) === key)
+      )
+        return;
       const current =
         useWorkbenchStore.getState().sessions[sessionId] ?? defaultLayout;
       patch({
@@ -193,7 +218,7 @@ export function ChatWorkbench({
       setPane("workbench");
       locate(key);
     },
-    [available, items, sessionId, patch, locate],
+    [client, sessionId, patch, locate],
   );
   const move = useCallback(
     (from: string, to: string | number) => {
@@ -211,16 +236,39 @@ export function ChatWorkbench({
     },
     [sessionId, patch, t, locate],
   );
+  const openedFromSource = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!search?.openDocument) openedFromSource.current = undefined;
+    if (
+      search?.openDocument &&
+      openedFromSource.current !== search.openDocument &&
+      items.some(
+        (item) => item.kind === "document" && item.id === search.openDocument,
+      )
+    ) {
+      openedFromSource.current = search.openDocument;
+      openItem(`document:${search.openDocument}`);
+    }
+  }, [search?.openDocument, items, openItem]);
   const context = useMemo(
     () => ({
       sessionId,
       items,
       openItem,
+      rememberPosition,
       sendMessage: dispatchMessage,
       registerSend,
       canSend,
     }),
-    [sessionId, items, openItem, dispatchMessage, registerSend, canSend],
+    [
+      sessionId,
+      items,
+      openItem,
+      rememberPosition,
+      dispatchMessage,
+      registerSend,
+      canSend,
+    ],
   );
   const chatMax =
     width === null

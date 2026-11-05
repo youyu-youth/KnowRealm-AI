@@ -68,6 +68,10 @@ class WorkspaceDocumentSave(BaseModel):
             if node_id in ids:
                 raise ValueError("正文节点身份不能重复")
             ids.add(node_id)
+            if node.get("type") == "answer_reference":
+                from app.modules.workspace_document.excerpt_schemas import AnswerReferenceNode
+
+                AnswerReferenceNode.model_validate(node)
             pending.extend(children)
         return body
 

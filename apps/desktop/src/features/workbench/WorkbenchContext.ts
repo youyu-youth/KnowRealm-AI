@@ -5,6 +5,7 @@ export const WorkbenchContext = createContext<{
   sessionId?: string;
   items: WorkbenchItem[];
   openItem: (key: string) => void;
+  rememberPosition?: (key: string) => void;
   sendMessage: (text: string) => void;
   canSend: boolean;
   registerSend: (send: ((text: string) => void) | null) => () => void;

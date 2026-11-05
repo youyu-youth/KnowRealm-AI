@@ -31,7 +31,11 @@ export function DocumentToolbar({
             () =>
               editor.tf.setNodes(
                 { type: "h2" },
-                { match: (node) => editor.api.isBlock(node) },
+                {
+                  match: (node) =>
+                    editor.api.isBlock(node) &&
+                    node.type !== "answer_reference",
+                },
               ),
           ],
           [
@@ -39,7 +43,11 @@ export function DocumentToolbar({
             () =>
               editor.tf.setNodes(
                 { type: "p" },
-                { match: (node) => editor.api.isBlock(node) },
+                {
+                  match: (node) =>
+                    editor.api.isBlock(node) &&
+                    node.type !== "answer_reference",
+                },
               ),
           ],
           ["bold", () => editor.tf.toggleMark("bold")],

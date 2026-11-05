@@ -276,13 +276,24 @@ class WorkspaceDocumentService:
             if parent:
                 sources.add(f"document:{parent}")
 
-        def visit(node: JsonValue, included: bool, inherited_sources: set[str]) -> None:
+        async def visit(node: JsonValue, included: bool, inherited_sources: set[str]) -> None:
             if not isinstance(node, dict):
                 return
             identity = node.get("id")
             if isinstance(identity, str) and identity in selected:
                 found.add(identity)
                 included = True
+            if node.get("type") == "answer_reference" and included:
+                from app.modules.workspace_document.excerpt_schemas import AnswerReferenceNode
+                from app.modules.workspace_document.excerpts import AnswerExcerptService
+
+                reference = AnswerReferenceNode.model_validate(node)
+                excerpt = await AnswerExcerptService.get(session, reference.excerpt.id)
+                await AnswerExcerptService.require_allowed(session, excerpt)
+                sources.update(inherited_sources | set(excerpt.source_ids))
+                sources.add(f"excerpt:{excerpt.id}")
+                parts.append(excerpt.content + "\n")
+                return
             source = node.get("source_id")
             if isinstance(source, str) and source.startswith(("record:", "library:", "document:")):
                 inherited_sources = inherited_sources | {source}
@@ -297,7 +308,7 @@ class WorkspaceDocumentService:
             children = node.get("children")
             if isinstance(children, list):
                 for child in children:
-                    visit(child, included, inherited_sources)
+                    await visit(child, included, inherited_sources)
                 if included:
                     url = node.get("url")
                     if isinstance(url, str):
@@ -305,7 +316,7 @@ class WorkspaceDocumentService:
                     parts.append("\n")
 
         for node in document.body:
-            visit(cast(JsonValue, node), not selected, set())
+            await visit(cast(JsonValue, node), not selected, set())
         text = "".join(parts).rstrip("\n")
         if (
             found != selected
@@ -457,6 +468,9 @@ class WorkspaceDocumentService:
                 .values(revision=WorkspaceDocument.revision)
             )
             initial = await WorkspaceDocumentService.get(session, document_id)
+            from app.modules.workspace_document.excerpts import AnswerExcerptService
+
+            await AnswerExcerptService.validate_nodes(session, data.body)
             if initial.revision == 1:
                 await WorkspaceDocumentService.checkpoint(session, initial, "created")
             changed = await session.scalar(

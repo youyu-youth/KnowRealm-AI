@@ -63,3 +63,12 @@ class WorkspaceDocumentRequest(Base):
     )
     parameters_json: Mapped[str] = mapped_column(Text)
     result_json: Mapped[str] = mapped_column(Text)
+
+
+class WorkspaceAnswerExcerpt(Base):
+    __tablename__ = "workspace_answer_excerpts"
+
+    # 来源身份保留在快照中，不随聊天或资料删除级联清理用户摘录。
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    request_json: Mapped[str] = mapped_column(Text)
+    snapshot_json: Mapped[str] = mapped_column(Text)

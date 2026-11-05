@@ -24,16 +24,19 @@ import { settingsKeys } from "@/features/settings/api/keys";
 import { settingsApi } from "@/features/settings/api/settings";
 import { ApiError } from "@/services/http/client";
 import { DocumentLibrary } from "@/features/documents/DocumentLibrary";
+import type { AnswerNavigation } from "@/features/documents/answerExcerpts";
 
 type ChatWorkspaceProps = {
   sessionId?: string;
   initialPrompt?: string;
+  sourceNavigation?: AnswerNavigation;
 };
 
 /** AI 对话三栏工作区：对话记录 | 对话 | 上下文面板。 */
 export function ChatWorkspace({
   sessionId,
   initialPrompt,
+  sourceNavigation,
 }: ChatWorkspaceProps) {
   const { t } = useTranslation();
   const sessions = useQuery({
@@ -126,6 +129,7 @@ export function ChatWorkspace({
         )
       ) : (
         <ChatConversationView
+          sourceNavigation={sourceNavigation}
           aiAvailable={providerReady}
           agentId={detail.data.agent_id}
           key={sessionId}
@@ -168,7 +172,12 @@ export function ChatWorkspace({
         <ChatSessionSidebar sessions={sessions} activeSessionId={sessionId} />
       </div>
       {sessionId !== undefined && detail.isSuccess ? (
-        <ChatWorkbench key={sessionId} sessionId={sessionId} tools={tools}>
+        <ChatWorkbench
+          key={sessionId}
+          sessionId={sessionId}
+          tools={tools}
+          sourceNavigation={sourceNavigation}
+        >
           {conversation}
         </ChatWorkbench>
       ) : (

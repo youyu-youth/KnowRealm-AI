@@ -132,6 +132,8 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
         preview={preview}
         onChange={change}
         onUseNodes={!pending ? bind : undefined}
+        documentId={documentId}
+        onEdit={() => setPreview(false)}
       />
     </section>
   );

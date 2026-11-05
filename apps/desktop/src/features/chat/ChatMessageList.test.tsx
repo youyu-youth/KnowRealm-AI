@@ -53,6 +53,36 @@ const BASE = {
   defaultRecordId: null,
 };
 
+it("来源定位完成后，消息刷新不抢走继续输入的焦点", async () => {
+  const first = assistantMessage("定位的原回答");
+  const view = renderWithQuery(
+    <>
+      <ChatMessageList
+        {...BASE}
+        messages={[first]}
+        streamingText={null}
+        sourceNavigation={{ message: first.id }}
+      />
+      <input aria-label="继续输入" />
+    </>,
+  );
+  const original = screen.getByText("定位的原回答").closest("li");
+  expect(original).toHaveFocus();
+  screen.getByRole("textbox", { name: "继续输入" }).focus();
+  view.rerender(
+    <>
+      <ChatMessageList
+        {...BASE}
+        messages={[first, { ...assistantMessage("新回答"), id: "m-2" }]}
+        streamingText={null}
+        sourceNavigation={{ message: first.id }}
+      />
+      <input aria-label="继续输入" />
+    </>,
+  );
+  expect(screen.getByRole("textbox", { name: "继续输入" })).toHaveFocus();
+});
+
 function assistantMessage(content: string): ChatMessage {
   return {
     id: "m-1",

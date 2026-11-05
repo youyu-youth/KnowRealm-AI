@@ -3240,6 +3240,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspace-documents/answer-excerpts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Answer Excerpt */
+        post: operations["create_answer_excerpt_api_workspace_documents_answer_excerpts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspace-documents/answer-excerpts/{excerpt_id}/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Answer Excerpt Source */
+        get: operations["answer_excerpt_source_api_workspace_documents_answer_excerpts__excerpt_id__source_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspace-documents/{document_id}": {
         parameters: {
             query?: never;
@@ -3543,6 +3577,70 @@ export interface components {
             updated_at: string;
             /** Waiting Reason */
             waiting_reason: string | null;
+        };
+        /** AnswerCitationStatus */
+        AnswerCitationStatus: {
+            /** Available */
+            available: boolean;
+            citation: components["schemas"]["ChatCitationOut"];
+        };
+        /** AnswerExcerptCreate */
+        AnswerExcerptCreate: {
+            /** Expected Content */
+            expected_content: string;
+            /**
+             * Message Id
+             * Format: uuid
+             */
+            message_id: string;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /** Selection */
+            selection?: string | null;
+            /**
+             * Session Id
+             * Format: uuid
+             */
+            session_id: string;
+        };
+        /** AnswerExcerptOut */
+        AnswerExcerptOut: {
+            /** Citations */
+            citations: components["schemas"]["ChatCitationOut"][];
+            /** Content */
+            content: string;
+            /** Content Version */
+            content_version: string;
+            /** Id */
+            id: string;
+            /** Is Selection */
+            is_selection: boolean;
+            /** Message Id */
+            message_id: string;
+            /** Session Id */
+            session_id: string;
+            /** Source Ids */
+            source_ids: string[];
+            /** Turn Id */
+            turn_id: string | null;
+        };
+        /** AnswerSourceOut */
+        AnswerSourceOut: {
+            /** Available */
+            available: boolean;
+            /** Citations */
+            citations: components["schemas"]["AnswerCitationStatus"][];
+            /** Content */
+            content: string | null;
+            /** Content Version */
+            content_version: string;
+            /** Message Id */
+            message_id: string;
+            /** Session Id */
+            session_id: string;
         };
         /** ApplyReviewRequest */
         ApplyReviewRequest: {
@@ -23203,6 +23301,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceDocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_answer_excerpt_api_workspace_documents_answer_excerpts_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerExcerptCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswerExcerptOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_excerpt_source_api_workspace_documents_answer_excerpts__excerpt_id__source_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                excerpt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswerSourceOut"];
                 };
             };
             /** @description Validation Error */

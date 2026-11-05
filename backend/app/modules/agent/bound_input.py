@@ -109,6 +109,12 @@ async def validate_snapshot(
         for source_id in document.source_ids:
             # 已合法保存的摘录不实时读取原资料；排除仍约束这些明确来源。
             await require_source_allowed(session, session_id, source_id)
+            if source_id.startswith("excerpt:"):
+                from app.modules.workspace_document.excerpts import AnswerExcerptService
+
+                await AnswerExcerptService.require_allowed(
+                    session, await AnswerExcerptService.get(session, source_id[8:])
+                )
     if snapshot.target:
         draft = await session.get(LearningPlanDraft, str(snapshot.target.object_id))
         if draft is None or draft.deleted_at is not None:

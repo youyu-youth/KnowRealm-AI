@@ -61,6 +61,7 @@ import { cn } from "@/lib/utils";
 import { ProviderSetupGuide } from "@/components/common/ProviderSetupGuide";
 import { useWorkbench } from "@/features/workbench/WorkbenchContext";
 import { BoundInputBar } from "@/features/chat/BoundInputBar";
+import type { AnswerNavigation } from "@/features/documents/answerExcerpts";
 
 type ChatConversationViewProps = {
   aiAvailable?: boolean;
@@ -78,6 +79,7 @@ type ChatConversationViewProps = {
   libraryItemDeleted: boolean;
   messages: UseQueryResult<ChatMessage[]>;
   initialPrompt?: string;
+  sourceNavigation?: AnswerNavigation;
 };
 
 /** 中栏对话区：标题栏 + 范围 chips + 建议卡 + 消息流 + 输入区。 */
@@ -97,6 +99,7 @@ export function ChatConversationView({
   libraryItemDeleted,
   messages,
   initialPrompt,
+  sourceNavigation,
 }: ChatConversationViewProps) {
   const { t, i18n } = useTranslation();
   useLearningVisit(
@@ -377,6 +380,7 @@ export function ChatConversationView({
           </div>
         ) : (
           <ChatMessageList
+            sourceNavigation={sourceNavigation}
             messages={messages.data}
             streamingText={streamedText}
             responseProcess={responseProcess}

@@ -18,6 +18,11 @@ import { ChatResponseProcess } from "@/features/chat/ChatResponseProcess";
 import { ChatTurnPartialOutput } from "@/features/chat/ChatTurnPartialOutput";
 import { ChatTurnRevisions } from "@/features/chat/ChatTurnRevisions";
 import { Link } from "@tanstack/react-router";
+import { AnswerExcerptButton } from "@/features/documents/AnswerExcerptButton";
+import {
+  answerSourceElements,
+  type AnswerNavigation,
+} from "@/features/documents/answerExcerpts";
 
 type ChatMessageListProps = {
   messages: ChatMessage[];
@@ -32,6 +37,7 @@ type ChatMessageListProps = {
   sessionId: string;
   /** RECORD 会话的挂载记录，作为保存目标默认值；其它范围为空。 */
   defaultRecordId: string | null;
+  sourceNavigation?: AnswerNavigation;
 };
 
 const messageTimeFormatter = new Intl.DateTimeFormat("zh-CN", {
@@ -82,10 +88,12 @@ export function ChatMessageList({
   showEmptyHint = true,
   sessionId,
   defaultRecordId,
+  sourceNavigation: search,
 }: ChatMessageListProps) {
   const { t } = useTranslation();
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const locatedMessage = useRef<string | undefined>(undefined);
   const followRef = useRef(true);
   // 用户滚动意图：滚轮 / 触摸 / 滚动键 / 滚动条按下才置位，回到最新后清零。
   // 钉底回执与布局位移（内容增高、收缩夹紧 scrollTop）都不置位。
@@ -134,8 +142,45 @@ export function ChatMessageList({
       ? currentProcess
       : responseProcess;
 
+  useEffect(() => {
+    if (!search?.message) {
+      locatedMessage.current = undefined;
+      return;
+    }
+    if (locatedMessage.current === search.message) return;
+    const message = Array.from(
+      contentRef.current?.querySelectorAll<HTMLElement>(
+        "[data-answer-message-id]",
+      ) ?? [],
+    ).find((element) => element.dataset.answerMessageId === search.message);
+    if (!message) return;
+    locatedMessage.current = search.message;
+    followRef.current = false;
+    userScrollRef.current = true;
+    message.scrollIntoView?.({ block: "center" });
+    message.focus({ preventScroll: true });
+  }, [search?.message, messages]);
+
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
+      {search?.returnDocument ? (
+        <Link
+          to={
+            search.returnSession ? "/chat/$sessionId" : "/documents/$documentId"
+          }
+          params={
+            search.returnSession
+              ? { sessionId: search.returnSession }
+              : { documentId: search.returnDocument }
+          }
+          search={
+            search.returnSession ? { openDocument: search.returnDocument } : {}
+          }
+          className="text-primary text-label px-4 py-2 underline underline-offset-4"
+        >
+          {t("documents.excerpts.return")}
+        </Link>
+      ) : null}
       <div
         ref={scrollRef}
         className="min-h-0 flex-1 overflow-y-auto"
@@ -245,51 +290,73 @@ export function ChatMessageList({
                     <ChatTurnRevisions revisions={message.turn?.revisions} />
                   </li>
                 ) : (
-                  <li key={message.id} className="flex min-w-0 flex-col gap-3">
-                    {(() => {
-                      const stripped = stripPlanDraftBlocks(message.content);
-                      if (stripped !== null && stripped.rest !== "") {
-                        // 草案 JSON（任意位置）+ 中文复述：移除 JSON 段只渲染中文。
+                  <li
+                    key={message.id}
+                    data-answer-message-id={message.id}
+                    tabIndex={-1}
+                    className="flex min-w-0 flex-col gap-3"
+                  >
+                    <div
+                      data-answer-body
+                      ref={(element) => {
+                        if (element)
+                          answerSourceElements.set(element, {
+                            message,
+                            sessionId,
+                          });
+                      }}
+                    >
+                      {(() => {
+                        const stripped = stripPlanDraftBlocks(message.content);
+                        if (stripped !== null && stripped.rest !== "") {
+                          // 草案 JSON（任意位置）+ 中文复述：移除 JSON 段只渲染中文。
+                          return (
+                            <ChatMarkdown
+                              content={stripped.rest}
+                              citations={message.citations ?? []}
+                            />
+                          );
+                        }
+                        if (stripped !== null) {
+                          return (
+                            <PlanDraftJsonBlock
+                              raw={stripped.blocks[0].json}
+                              itemCount={stripped.blocks.reduce(
+                                (total, block) => total + block.itemCount,
+                                0,
+                              )}
+                            />
+                          );
+                        }
                         return (
                           <ChatMarkdown
-                            content={stripped.rest}
+                            content={message.content}
                             citations={message.citations ?? []}
                           />
                         );
-                      }
-                      if (stripped !== null) {
-                        return (
-                          <PlanDraftJsonBlock
-                            raw={stripped.blocks[0].json}
-                            itemCount={stripped.blocks.reduce(
-                              (total, block) => total + block.itemCount,
-                              0,
-                            )}
-                          />
-                        );
-                      }
-                      return (
-                        <ChatMarkdown
-                          content={message.content}
-                          citations={message.citations ?? []}
-                        />
-                      );
-                    })()}
+                      })()}
+                    </div>
                     <ChatPlanSummaries messageId={message.id} />
                     {/* 对话转知识点（对话转学习资产 V1）：messages 里的回答均已落库，可直接保存。 */}
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-muted-foreground hover:text-ink h-auto w-fit cursor-pointer gap-1.5 px-2 py-1"
-                      onClick={() => setSaveTarget(message)}
-                    >
-                      <BookmarkPlus
-                        data-icon="inline-start"
-                        aria-hidden="true"
-                        className="size-3.5"
+                    <div className="flex flex-wrap items-center gap-1">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-muted-foreground hover:text-ink h-auto w-fit cursor-pointer gap-1.5 px-2 py-1"
+                        onClick={() => setSaveTarget(message)}
+                      >
+                        <BookmarkPlus
+                          data-icon="inline-start"
+                          aria-hidden="true"
+                          className="size-3.5"
+                        />
+                        {t("chat.saveKp.action")}
+                      </Button>
+                      <AnswerExcerptButton
+                        message={message}
+                        sessionId={sessionId}
                       />
-                      {t("chat.saveKp.action")}
-                    </Button>
+                    </div>
                   </li>
                 ),
               )}
