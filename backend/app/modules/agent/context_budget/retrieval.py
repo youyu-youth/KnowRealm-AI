@@ -818,6 +818,7 @@ async def validate_read_results(
             "search_context",
             "search_library",
             "delegate_knowledge",
+            "read_workspace_document",
         ):
             result.append(message)
             continue
@@ -888,7 +889,7 @@ async def validate_read_results(
                         session, session_id, body, logical_call_id=message.tool_call_id
                     )
                     await validate_evidence(session, chat, body.get("citations"))
-            elif message.name == "search_library":
+            elif message.name in ("search_library", "read_workspace_document"):
                 async with factory() as session:
                     chat, segment, _ = await _scope(session, session_id)
                     await _validate_tool_sources(
@@ -925,9 +926,24 @@ async def _validate_tool_sources(
     rules: ContextRules | None = None,
     cache: _ReadCache | None = None,
 ) -> None:
-    if name not in ("search_library", "read_context", "search_context", "delegate_knowledge"):
+    if name not in (
+        "search_library",
+        "read_context",
+        "search_context",
+        "delegate_knowledge",
+        "read_workspace_document",
+    ):
         return
     raw = json.loads(content)
+    if name == "read_workspace_document":
+        if raw.get("ok"):
+            from app.modules.agent.context_budget.rules import require_source_allowed
+            from app.modules.workspace_document.service import WorkspaceDocumentService
+
+            await WorkspaceDocumentService.get(session, raw["document_id"])
+            for source_id in [f"document:{raw['document_id']}", *raw.get("source_ids", [])]:
+                await require_source_allowed(session, chat.id, source_id, rules)
+        return
     if name == "delegate_knowledge":
         from app.modules.agent.delegations.service import validate_report
 
@@ -1109,6 +1125,10 @@ async def validate_compaction_sources(
                         raise CodedHTTPException(
                             code="CONTEXT_SOURCE_STALE", status_code=409, detail="摘要来源已变化"
                         )
+            elif message.name == "read_workspace_document":
+                await _validate_tool_sources(
+                    session, chat, message.name, message.text, segment, pinned=False, rules=rules
+                )
 
 
 async def validate_summary_messages(

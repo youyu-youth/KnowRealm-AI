@@ -1,15 +1,20 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useEditorRef } from "platejs/react";
+import { useEditorRef, useEditorSelector } from "platejs/react";
 import { TablePlugin } from "@platejs/table/react";
 import { ListPlugin } from "@platejs/list-classic/react";
 import { CodeBlockPlugin } from "@platejs/code-block/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-export function DocumentToolbar() {
+export function DocumentToolbar({
+  onUseNodes,
+}: {
+  onUseNodes?: (nodeIds: string[]) => void;
+}) {
   const { t } = useTranslation();
   const editor = useEditorRef();
+  const hasSelection = useEditorSelector((editor) => !!editor.selection, []);
   const [link, setLink] = useState<string | null>(null);
   return (
     <div
@@ -90,6 +95,27 @@ export function DocumentToolbar() {
       >
         {t("documents.link")}
       </Button>
+      {onUseNodes ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={!hasSelection}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            const ids = Array.from(
+              editor.api.nodes({
+                match: (node) => editor.api.isBlock(node),
+                mode: "highest",
+              }),
+            )
+              .map(([node]) => node.id)
+              .filter((id): id is string => typeof id === "string");
+            if (ids.length) onUseNodes(ids);
+          }}
+        >
+          {t("documents.useSelection")}
+        </Button>
+      ) : null}
       {link !== null ? (
         <form
           className="flex w-full gap-2"

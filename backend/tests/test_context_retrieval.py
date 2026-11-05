@@ -556,7 +556,7 @@ async def test_output_and_cursor_survive_worker_restart_without_reexecution(
         replies=[ToolCallReply("durable_temporary", {}), GatedReply(("在途",), asyncio.Event())],
     ) as (app, client, captured):
         sid = await create_session(client)
-        await configure(client, 60000)
+        await configure(client)
         turn = (await submit(client, sid, "获取", request_id="output-restart")).json()["id"]
         async with asyncio.timeout(15):
             while len(captured) < 2:

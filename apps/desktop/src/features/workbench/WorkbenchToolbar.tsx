@@ -9,6 +9,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { CreateDocumentButton } from "@/features/documents/CreateDocumentButton";
+import { DocumentLibrary } from "@/features/documents/DocumentLibrary";
 import { Button } from "@/components/ui/button";
 import { AppTooltip } from "@/components/common/AppTooltip";
 import { Separator } from "@/components/ui/separator";
@@ -56,6 +57,7 @@ export function WorkbenchToolbar({
         {t(layout.open ? "chat.workbench.close" : "chat.workbench.open")}
       </Button>
       <CreateDocumentButton sessionId={sessionId} onOpen={onOpenDocument} />
+      <DocumentLibrary sessionId={sessionId} onOpen={onOpenDocument} />
       {layout.open ? (
         <div className="flex items-center gap-1">
           <Separator orientation="vertical" className="mr-2 h-4 self-center" />

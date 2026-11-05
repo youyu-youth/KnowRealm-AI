@@ -8,6 +8,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.modules.learning_plan.draft_schemas import PlanDraftContent
+from app.modules.workspace_document.schemas import DocumentReadSelection, DocumentReadSnapshot
 
 
 class BoundObject(BaseModel):
@@ -37,6 +38,9 @@ class BoundInputRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     target: BoundObject | None = None
     materials: list[BoundMaterial] = Field(default_factory=list[BoundMaterial], max_length=8)
+    documents: list[DocumentReadSelection] = Field(
+        default_factory=list[DocumentReadSelection], max_length=8
+    )
 
 
 class BoundMaterialSnapshot(BaseModel):
@@ -54,3 +58,4 @@ class BoundInputSnapshot(BaseModel):
     target_content: PlanDraftContent | None = None
     source_ids: list[str] = Field(default_factory=list[str])
     materials: list[BoundMaterialSnapshot] = Field(default_factory=list[BoundMaterialSnapshot])
+    documents: list[DocumentReadSnapshot] = Field(default_factory=list[DocumentReadSnapshot])

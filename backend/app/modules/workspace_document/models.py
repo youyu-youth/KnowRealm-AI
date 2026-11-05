@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, ISODateTime, utcnow
@@ -26,3 +26,40 @@ class WorkspaceDocument(Base):
     created_at: Mapped[datetime] = mapped_column(ISODateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(ISODateTime, default=utcnow)
     deleted_at: Mapped[datetime | None] = mapped_column(ISODateTime, default=None)
+
+
+class WorkspaceDocumentHistory(Base):
+    __tablename__ = "workspace_document_history"
+
+    document_id: Mapped[str] = mapped_column(
+        ForeignKey("workspace_documents.id", ondelete="CASCADE"), primary_key=True
+    )
+    revision: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title: Mapped[str] = mapped_column(String(200))
+    body_json: Mapped[str] = mapped_column(Text)
+    format_version: Mapped[int] = mapped_column(Integer)
+    reason: Mapped[str] = mapped_column(String(40))
+    created_at: Mapped[datetime] = mapped_column(ISODateTime, default=utcnow)
+
+
+class WorkspaceDocumentSession(Base):
+    __tablename__ = "workspace_document_sessions"
+
+    document_id: Mapped[str] = mapped_column(
+        ForeignKey("workspace_documents.id", ondelete="CASCADE"), primary_key=True
+    )
+    session_id: Mapped[str] = mapped_column(
+        ForeignKey("chat_sessions.id", ondelete="CASCADE"), primary_key=True
+    )
+    is_linked: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class WorkspaceDocumentRequest(Base):
+    __tablename__ = "workspace_document_requests"
+
+    request_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    document_id: Mapped[str] = mapped_column(
+        ForeignKey("workspace_documents.id", ondelete="CASCADE")
+    )
+    parameters_json: Mapped[str] = mapped_column(Text)
+    result_json: Mapped[str] = mapped_column(Text)

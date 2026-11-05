@@ -3,7 +3,15 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 DocumentTitle = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
@@ -74,8 +82,106 @@ class WorkspaceDocumentOut(BaseModel):
     session_id: str | None
     created_at: datetime
     updated_at: datetime
+    deleted_at: datetime | None = None
 
 
 class WorkspaceDocumentCreated(BaseModel):
     document_id: str
     revision: int
+
+
+class DocumentListQuery(BaseModel):
+    scope: Literal["CURRENT", "ALL", "DELETED"] = "CURRENT"
+    session_id: UUID | None = None
+    query: str = Field(default="", max_length=200)
+    offset: int = Field(default=0, ge=0)
+    limit: int = Field(default=30, ge=1, le=100)
+
+
+class DocumentSummary(BaseModel):
+    id: str
+    title: str
+    revision: int
+    course_id: str | None
+    updated_at: datetime
+    deleted_at: datetime | None
+
+
+class DocumentListOut(BaseModel):
+    items: list[DocumentSummary]
+    total: int
+
+
+class DocumentHistorySummary(BaseModel):
+    revision: int
+    title: str
+    reason: str
+    created_at: datetime
+
+
+class DocumentManagement(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    request_id: str = Field(min_length=1, max_length=128)
+    base_revision: int = Field(ge=1)
+    action: Literal["copy", "delete", "restore", "restore_revision", "checkpoint", "link", "unlink"]
+    revision: int | None = Field(default=None, ge=1)
+    title: DocumentTitle | None = None
+    session_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def require_action_parameters(self) -> "DocumentManagement":
+        if (self.action == "restore_revision") != (self.revision is not None):
+            raise ValueError("仅恢复历史时必须指定 revision")
+        if self.action in ("link", "unlink") and self.session_id is None:
+            raise ValueError("关联操作需要明确 session_id")
+        if self.title is not None and self.action != "copy":
+            raise ValueError("只有副本可以指定新标题")
+        if self.session_id is not None and self.action not in ("copy", "link", "unlink"):
+            raise ValueError("此操作不接受 session_id")
+        return self
+
+
+class DocumentManagementResult(WorkspaceDocumentCreated):
+    action: str
+    deleted: bool
+
+
+class DocumentReadSelection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    document_id: UUID
+    revision: int = Field(ge=1)
+    node_ids: list[str] = Field(default_factory=list[str], max_length=100)
+    start: int = Field(default=0, ge=0)
+    end: int | None = Field(default=None, ge=1)
+
+    @model_validator(mode="after")
+    def valid_range(self) -> "DocumentReadSelection":
+        if self.end is not None and self.end <= self.start:
+            raise ValueError("选区结束必须在起点之后")
+        if len(set(self.node_ids)) != len(self.node_ids):
+            raise ValueError("节点身份不能重复")
+        return self
+
+
+class DocumentReadSnapshot(DocumentReadSelection):
+    title: str
+    content: str
+    source_ids: list[str] = Field(default_factory=list[str])
+
+
+class DocumentOperation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    document_id: UUID = Field(description="明确的工作稿身份")
+    base_revision: int = Field(ge=1, description="实际当前修订，变化后需重新发起")
+    request_id: str = Field(min_length=1, max_length=128, description="稳定请求身份")
+
+
+class DocumentCopy(DocumentOperation):
+    title: DocumentTitle | None = None
+    session_id: UUID | None = None
+
+
+class DocumentRestoreRevision(DocumentOperation):
+    revision: int = Field(ge=1, description="历史列表中保留的修订")

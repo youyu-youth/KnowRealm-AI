@@ -1,17 +1,23 @@
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   documentApi,
   documentKey,
+  documentListKey,
+  documentHistoryKey,
   type DocumentContent,
 } from "@/features/documents/api";
 import { PlateDocument } from "@/features/documents/PlateDocument";
+import { DocumentActions } from "@/features/documents/DocumentActions";
+import { useDocumentBinding } from "@/features/documents/useDocumentBinding";
 import { useDurableDraft } from "@/features/workbench/useDurableDraft";
 
 export function DocumentEditor({ documentId }: { documentId: string }) {
   const { t } = useTranslation();
+  const client = useQueryClient();
   const [preview, setPreview] = useState(false);
   const { saved, pending, payload, change, retry, reload } = useDurableDraft<
     Awaited<ReturnType<typeof documentApi.get>>,
@@ -20,10 +26,18 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
     key: documentKey(documentId),
     scope: `workspace-document:${documentId}`,
     read: () => documentApi.get(documentId),
-    write: (revision, content) =>
-      documentApi.save(documentId, revision, content),
+    write: async (revision, content) => {
+      const document = await documentApi.save(documentId, revision, content);
+      void client.invalidateQueries({ queryKey: documentListKey });
+      void client.invalidateQueries({
+        queryKey: documentHistoryKey(documentId),
+      });
+      void client.invalidateQueries({ queryKey: ["chat-workbench"] });
+      return document;
+    },
   });
-  if (!saved.data || !payload)
+  const bind = useDocumentBinding(saved.data);
+  if (!saved.data || !payload || (saved.isError && !pending))
     return (
       <div className="p-4">
         <p role={saved.isError ? "alert" : "status"}>
@@ -57,6 +71,7 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
         >
           {t(preview ? "documents.edit" : "documents.preview")}
         </Button>
+        <DocumentActions document={saved.data} disabled={!!pending} />
         <span
           role="status"
           className="text-label text-muted-foreground tabular-nums"
@@ -90,6 +105,7 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
         content={payload}
         preview={preview}
         onChange={change}
+        onUseNodes={!pending ? bind : undefined}
       />
     </section>
   );

@@ -124,6 +124,11 @@ export function useChatTurns(sessionId: string) {
   }, []);
 
   const invalidateTurnSideEffects = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: ["workspace-document"] });
+    void queryClient.invalidateQueries({ queryKey: ["workspace-documents"] });
+    void queryClient.invalidateQueries({
+      queryKey: ["workspace-document-history"],
+    });
     // 全部流结束路径统一失效提案 / 直执行 / 任务 / 共享引用查询（工单 02/05
     // 先例）：断开仅停止接收，已落库的提案与回执经查询恢复。
     void queryClient.invalidateQueries({

@@ -257,12 +257,31 @@ async def capture_rule_state(
                 )
         else:
             kind, _, target = change.source_id.partition(":")
+            if kind == "document":
+                from app.modules.workspace_document.service import WorkspaceDocumentService
+
+                document = await WorkspaceDocumentService.get(session, target)
+                version = str(document.revision)
+                if version != change.source_version:
+                    raise CodedHTTPException(
+                        code="CONTEXT_SOURCE_STALE", status_code=409, detail="稿件修订已变化"
+                    )
+                return RuleStateSnapshot(
+                    version=state.version,
+                    segment=state.segment,
+                    rules=rules,
+                    source_version=version,
+                )
             explicit = await session.scalar(
                 text(
                     "SELECT 1 FROM chat_turns t, "
                     "json_each(t.execution_json, '$.bound_input.materials') m "
                     "WHERE t.session_id = :sid "
-                    "AND json_extract(m.value, '$.source_id') = :source LIMIT 1"
+                    "AND json_extract(m.value, '$.source_id') = :source "
+                    "UNION ALL SELECT 1 FROM chat_turns t, "
+                    "json_each(t.execution_json, '$.bound_input.documents') d, "
+                    "json_each(d.value, '$.source_ids') s "
+                    "WHERE t.session_id = :sid AND s.value = :source LIMIT 1"
                 ),
                 {"sid": session_id, "source": change.source_id},
             )

@@ -3229,7 +3229,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** List Documents */
+        get: operations["list_documents_api_workspace_documents_get"];
         put?: never;
         /** Create Document */
         post: operations["create_document_api_workspace_documents_post"];
@@ -3250,6 +3251,57 @@ export interface paths {
         get: operations["get_document_api_workspace_documents__document_id__get"];
         /** Save Document */
         put: operations["save_document_api_workspace_documents__document_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspace-documents/{document_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Document History */
+        get: operations["document_history_api_workspace_documents__document_id__history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspace-documents/{document_id}/manage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Manage Document */
+        post: operations["manage_document_api_workspace_documents__document_id__manage_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspace-documents/{document_id}/revisions/{revision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Document Revision */
+        get: operations["document_revision_api_workspace_documents__document_id__revisions__revision__get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -3814,12 +3866,16 @@ export interface components {
         };
         /** BoundInputRequest */
         BoundInputRequest: {
+            /** Documents */
+            documents?: components["schemas"]["DocumentReadSelection"][];
             /** Materials */
             materials?: components["schemas"]["BoundMaterial"][];
             target?: components["schemas"]["BoundObject"] | null;
         };
         /** BoundInputSnapshot */
         BoundInputSnapshot: {
+            /** Documents */
+            documents?: components["schemas"]["DocumentReadSnapshot"][];
             /** Materials */
             materials?: components["schemas"]["BoundMaterialSnapshot"][];
             /** Request Id */
@@ -5182,7 +5238,7 @@ export interface components {
             expected_version: number;
             /**
              * Source Id
-             * @description record:或library:资料身份
+             * @description record:、library:或document:材料身份
              */
             source_id?: string | null;
             /**
@@ -5524,12 +5580,106 @@ export interface components {
              */
             relation_id: string;
         };
+        /** DocumentHistorySummary */
+        DocumentHistorySummary: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Reason */
+            reason: string;
+            /** Revision */
+            revision: number;
+            /** Title */
+            title: string;
+        };
         /** DocumentImportAccepted */
         DocumentImportAccepted: {
             /** Job Id */
             job_id: string;
             /** Record Id */
             record_id: string;
+        };
+        /** DocumentListOut */
+        DocumentListOut: {
+            /** Items */
+            items: components["schemas"]["DocumentSummary"][];
+            /** Total */
+            total: number;
+        };
+        /** DocumentManagement */
+        DocumentManagement: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "copy" | "delete" | "restore" | "restore_revision" | "checkpoint" | "link" | "unlink";
+            /** Base Revision */
+            base_revision: number;
+            /** Request Id */
+            request_id: string;
+            /** Revision */
+            revision?: number | null;
+            /** Session Id */
+            session_id?: string | null;
+            /** Title */
+            title?: string | null;
+        };
+        /** DocumentManagementResult */
+        DocumentManagementResult: {
+            /** Action */
+            action: string;
+            /** Deleted */
+            deleted: boolean;
+            /** Document Id */
+            document_id: string;
+            /** Revision */
+            revision: number;
+        };
+        /** DocumentReadSelection */
+        DocumentReadSelection: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** End */
+            end?: number | null;
+            /** Node Ids */
+            node_ids?: string[];
+            /** Revision */
+            revision: number;
+            /**
+             * Start
+             * @default 0
+             */
+            start: number;
+        };
+        /** DocumentReadSnapshot */
+        DocumentReadSnapshot: {
+            /** Content */
+            content: string;
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** End */
+            end?: number | null;
+            /** Node Ids */
+            node_ids?: string[];
+            /** Revision */
+            revision: number;
+            /** Source Ids */
+            source_ids?: string[];
+            /**
+             * Start
+             * @default 0
+             */
+            start: number;
+            /** Title */
+            title: string;
         };
         /**
          * DocumentSegmentOut
@@ -5565,6 +5715,24 @@ export interface components {
              * @description 该文档全文 content 内的起始字符偏移
              */
             start_offset: number | null;
+        };
+        /** DocumentSummary */
+        DocumentSummary: {
+            /** Course Id */
+            course_id: string | null;
+            /** Deleted At */
+            deleted_at: string | null;
+            /** Id */
+            id: string;
+            /** Revision */
+            revision: number;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /**
          * EducationStage
@@ -7370,7 +7538,7 @@ export interface components {
          * ProposalType
          * @enum {string}
          */
-        ProposalType: "OP_DOCUMENT_CREATE" | "OP_PLAN_DRAFT_UPDATE" | "OP_PLAN_DRAFT_REWRITE" | "ORGANIZE" | "MEMORY" | "RESEARCH_INGEST" | "COURSE_CREATE" | "TEXT_RECORD_ADD" | "OP_COURSE_UPDATE" | "OP_COURSE_ARCHIVE" | "OP_COURSE_RESTORE" | "OP_LIBRARY_ITEM_UPDATE" | "OP_LIBRARY_ITEM_ARCHIVE" | "OP_LIBRARY_ITEM_RESTORE" | "OP_RECORD_SOFT_DELETE" | "OP_COURSE_SOFT_DELETE" | "OP_RECORD_MOVE_COURSE" | "OP_BATCH" | "OP_UNDO" | "OP_GOAL_CREATE" | "OP_GOAL_UPDATE" | "OP_CONTEXT_PIN" | "OP_CONTEXT_RULES" | "OP_PLAN_CONFIRM" | "OP_PLAN_ITEM_UPDATE" | "OP_PLAN_ITEM_COMPLETE" | "OP_PLAN_DELETE" | "OP_PLAN_REGENERATE" | "OP_SHARED_REF_ADD" | "OP_SHARED_REF_REMOVE" | "OP_LIBRARY_ITEM_INGEST" | "OP_LOCAL_DOCUMENT_INGEST" | "OP_PLAN_DRAFT" | "OP_PRACTICE_REQUIREMENTS" | "OP_PRACTICE_PREPARE" | "OP_PRACTICE_CANCEL" | "OP_PRACTICE_ROUND_START" | "OP_PRACTICE_GRADING_RETRY";
+        ProposalType: "OP_DOCUMENT_CREATE" | "OP_DOCUMENT_COPY" | "OP_DOCUMENT_DELETE" | "OP_DOCUMENT_RESTORE" | "OP_DOCUMENT_RESTORE_REVISION" | "OP_PLAN_DRAFT_UPDATE" | "OP_PLAN_DRAFT_REWRITE" | "ORGANIZE" | "MEMORY" | "RESEARCH_INGEST" | "COURSE_CREATE" | "TEXT_RECORD_ADD" | "OP_COURSE_UPDATE" | "OP_COURSE_ARCHIVE" | "OP_COURSE_RESTORE" | "OP_LIBRARY_ITEM_UPDATE" | "OP_LIBRARY_ITEM_ARCHIVE" | "OP_LIBRARY_ITEM_RESTORE" | "OP_RECORD_SOFT_DELETE" | "OP_COURSE_SOFT_DELETE" | "OP_RECORD_MOVE_COURSE" | "OP_BATCH" | "OP_UNDO" | "OP_GOAL_CREATE" | "OP_GOAL_UPDATE" | "OP_CONTEXT_PIN" | "OP_CONTEXT_RULES" | "OP_PLAN_CONFIRM" | "OP_PLAN_ITEM_UPDATE" | "OP_PLAN_ITEM_COMPLETE" | "OP_PLAN_DELETE" | "OP_PLAN_REGENERATE" | "OP_SHARED_REF_ADD" | "OP_SHARED_REF_REMOVE" | "OP_LIBRARY_ITEM_INGEST" | "OP_LOCAL_DOCUMENT_INGEST" | "OP_PLAN_DRAFT" | "OP_PRACTICE_REQUIREMENTS" | "OP_PRACTICE_PREPARE" | "OP_PRACTICE_CANCEL" | "OP_PRACTICE_ROUND_START" | "OP_PRACTICE_GRADING_RETRY";
         /** PurgeResultOut */
         PurgeResultOut: {
             /** Operations Deleted */
@@ -8826,6 +8994,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Deleted At */
+            deleted_at?: string | null;
             /** Format Version */
             format_version: number;
             /** Id */
@@ -22974,6 +23144,43 @@ export interface operations {
             };
         };
     };
+    list_documents_api_workspace_documents_get: {
+        parameters: {
+            query?: {
+                scope?: "CURRENT" | "ALL" | "DELETED";
+                session_id?: string | null;
+                query?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_document_api_workspace_documents_post: {
         parameters: {
             query?: never;
@@ -23058,6 +23265,113 @@ export interface operations {
                 "application/json": components["schemas"]["WorkspaceDocumentSave"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceDocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    document_history_api_workspace_documents__document_id__history_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentHistorySummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    manage_document_api_workspace_documents__document_id__manage_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentManagement"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentManagementResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    document_revision_api_workspace_documents__document_id__revisions__revision__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                document_id: string;
+                revision: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

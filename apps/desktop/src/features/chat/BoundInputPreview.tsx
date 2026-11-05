@@ -49,6 +49,16 @@ export function BoundInputPreview({
           </p>
         </details>
       ))}
+      {(input.documents ?? []).map((doc) => (
+        <details key={`${doc.document_id}:${doc.revision}`}>
+          <summary className="text-body cursor-pointer break-words">
+            {doc.title} / r{doc.revision}
+          </summary>
+          <p className="text-body break-words whitespace-pre-wrap">
+            {doc.content}
+          </p>
+        </details>
+      ))}
     </section>
   );
 }

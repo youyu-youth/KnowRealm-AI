@@ -23,6 +23,7 @@ import { deriveTurnMemory } from "@/features/chat/turnMemory";
 import { settingsKeys } from "@/features/settings/api/keys";
 import { settingsApi } from "@/features/settings/api/settings";
 import { ApiError } from "@/services/http/client";
+import { DocumentLibrary } from "@/features/documents/DocumentLibrary";
 
 type ChatWorkspaceProps = {
   sessionId?: string;
@@ -192,7 +193,10 @@ function collectCitations(messages: ChatMessage[]): ChatCitation[] {
 function ChatWelcome({ hasSessions }: { hasSessions: boolean }) {
   const { t } = useTranslation();
   return (
-    <div className="flex h-full items-center justify-center overflow-y-auto px-6 py-8">
+    <div className="relative flex h-full items-center justify-center overflow-y-auto px-6 py-8">
+      <div className="absolute top-3 right-4">
+        <DocumentLibrary />
+      </div>
       {hasSessions ? (
         <div className="text-center">
           <p className="text-section font-section text-ink">

@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { FilePlus2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { documentApi } from "@/features/documents/api";
+import { documentApi, documentListKey } from "@/features/documents/api";
 import { workbenchKey, type WorkbenchItem } from "@/features/workbench/api";
 import type { components } from "@knowrealm/api-types";
 
@@ -58,7 +58,10 @@ export function CreateDocumentButton({
       );
       // 打开函数会在目录缓存更新后的下一帧读取真实对象。
       requestAnimationFrame(() => open.current(`document:${document.id}`));
-      await client.invalidateQueries({ queryKey: workbenchKey(sessionId) });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: workbenchKey(sessionId) }),
+        client.invalidateQueries({ queryKey: documentListKey }),
+      ]);
     },
   });
   return (

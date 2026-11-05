@@ -118,6 +118,12 @@ from app.modules.agent.tools.list_library_items import list_library_items
 from app.modules.agent.tools.list_recent_assets import list_recent_assets
 from app.modules.agent.tools.list_recent_learning import list_recent_learning
 from app.modules.agent.tools.list_shared_refs import list_shared_refs
+from app.modules.agent.tools.manage_workspace_document import (
+    copy_workspace_document,
+    delete_workspace_document,
+    restore_workspace_document,
+    restore_workspace_document_revision,
+)
 from app.modules.agent.tools.move_record_course import (
     MOVE_RECORD_COURSE_TOOL_NAME,
     move_record_course,
@@ -138,6 +144,11 @@ from app.modules.agent.tools.propose_ingest import (
 from app.modules.agent.tools.propose_memory import (
     PROPOSE_MEMORY_TOOL_NAME,
     propose_memory,
+)
+from app.modules.agent.tools.read_workspace_document import (
+    list_workspace_document_history,
+    list_workspace_documents,
+    read_workspace_document,
 )
 from app.modules.agent.tools.regenerate_plan import (
     REGENERATE_PLAN_TOOL_NAME,
@@ -181,7 +192,7 @@ from app.modules.llm.service import build_chat_model, write_llm_call_log
 from app.modules.settings.config import LlmProviderConfig
 from app.shared.errors import CodedHTTPException
 
-CHAT_PROMPT_VERSION = "chat-library-scope-v50"
+CHAT_PROMPT_VERSION = "chat-library-scope-v51"
 # 研究会话独立 prompt 版本（研究会话 V1）：研究语义进版本串；评测黄金集回归随
 # 此版本触发。工单 01 起两版随模型可见面变化同步 bump（工单 04：删除与跨课
 # 迁移三工具；工单 05：批量整理计划工具与批量指引；插队票 08：对象枚举工具
@@ -193,13 +204,13 @@ CHAT_PROMPT_VERSION = "chat-library-scope-v50"
 # 指引——四类来源、建目标与末步草案产出步骤）。
 # 工作台 01：生成结果持久可查，完整预览迁入工作台，工具只要求聊天摘要。
 # 工作台 04：绑定目标优先解释省略指代，工具查询不得替换冻结选区。
-CHAT_RESEARCH_PROMPT_VERSION = "chat-research-scope-v51"
+CHAT_RESEARCH_PROMPT_VERSION = "chat-research-scope-v52"
 CHAT_RECURSION_LIMIT = 25
 # 图 / 工具集版本（票 02，规格 §10）：受理时随执行快照固化，续跑前比对——
 # 版本不一致即图状态语义可能变化，保守等待（GRAPH_INCOMPATIBLE）不盲目重放。
 # 工具集合、图结构或 checkpoint 状态语义变化时 bump。
 # 工作台 08：旧批量工具参数不再隐式延展；旧聊天轮次停止后重新提问，Run 独立恢复。
-CHAT_GRAPH_VERSION = "chat-graph-v24"
+CHAT_GRAPH_VERSION = "chat-graph-v25"
 # 计入 llm_call_logs.retrieval_count 的资料检索工具（web_search 是外网检索，不混入）。
 RETRIEVAL_TOOL_NAMES = frozenset({"search_library"})
 
@@ -216,6 +227,10 @@ class TurnCheckpointMissingError(Exception):
 OPERATION_TOOL_NAMES = frozenset(
     {
         "create_workspace_document",
+        "copy_workspace_document",
+        "delete_workspace_document",
+        "restore_workspace_document",
+        "restore_workspace_document_revision",
         "update_plan_draft",
         "rewrite_plan_draft",
         "change_context_pin",
@@ -410,7 +425,12 @@ def resolve_agent_config(
     if AgentId(agent_id) == AgentId.KNOWLEDGE:
         return replace(
             KNOWLEDGE_AGENT_CONFIG,
-            tools=KNOWLEDGE_AGENT_CONFIG.tools if retrieval else (),
+            tools=(
+                *(KNOWLEDGE_AGENT_CONFIG.tools if retrieval else ()),
+                list_workspace_documents,
+                list_workspace_document_history,
+                read_workspace_document,
+            ),
             middleware=(
                 *KNOWLEDGE_AGENT_CONFIG.middleware,
                 KnowledgeToolGuardMiddleware(retrieval),
@@ -482,6 +502,13 @@ def resolve_agent_config(
             propose_memory,
             create_course,
             create_workspace_document,
+            list_workspace_documents,
+            list_workspace_document_history,
+            read_workspace_document,
+            copy_workspace_document,
+            delete_workspace_document,
+            restore_workspace_document,
+            restore_workspace_document_revision,
             add_text_record_to_course,
             update_course,
             archive_course,
@@ -951,7 +978,22 @@ async def stream_chat_reply(
             research=runtime.mode == ChatMode.RESEARCH,
         )
         if runtime.execution_id is not None:
-            base_config = replace(base_config, tools=(*base_config.tools, finish_knowledge_report))
+            base_config = replace(
+                base_config,
+                tools=(
+                    *(
+                        tool
+                        for tool in base_config.tools
+                        if tool.name
+                        not in (
+                            "list_workspace_documents",
+                            "list_workspace_document_history",
+                            "read_workspace_document",
+                        )
+                    ),
+                    finish_knowledge_report,
+                ),
+            )
         if cancel_check is not None:
             # 轮次取消闸门（票 01）：模型调用前 / 工具执行前的副作用前检查点。
             base_config = replace(

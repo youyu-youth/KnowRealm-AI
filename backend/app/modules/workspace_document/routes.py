@@ -1,9 +1,15 @@
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.workspace_document.schemas import (
+    DocumentHistorySummary,
+    DocumentListOut,
+    DocumentListQuery,
+    DocumentManagement,
+    DocumentManagementResult,
     WorkspaceDocumentCreate,
     WorkspaceDocumentOut,
     WorkspaceDocumentSave,
@@ -16,6 +22,39 @@ router = APIRouter(
     tags=["workspace-documents"],
     dependencies=[Depends(require_launch_token)],
 )
+
+
+@router.get("", response_model=DocumentListOut)
+async def list_documents(
+    query: Annotated[DocumentListQuery, Query()], session: AsyncSession = Depends(get_db)
+) -> DocumentListOut:
+    return await WorkspaceDocumentService.list_documents(session, query)
+
+
+@router.get("/{document_id}/history", response_model=list[DocumentHistorySummary])
+async def document_history(
+    document_id: UUID,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=30, ge=1, le=100),
+    session: AsyncSession = Depends(get_db),
+) -> list[DocumentHistorySummary]:
+    return await WorkspaceDocumentService.history(
+        session, str(document_id), offset=offset, limit=limit
+    )
+
+
+@router.get("/{document_id}/revisions/{revision}", response_model=WorkspaceDocumentOut)
+async def document_revision(
+    document_id: UUID, revision: int, session: AsyncSession = Depends(get_db)
+) -> WorkspaceDocumentOut:
+    return await WorkspaceDocumentService.read_revision(session, str(document_id), revision)
+
+
+@router.post("/{document_id}/manage", response_model=DocumentManagementResult)
+async def manage_document(
+    document_id: UUID, data: DocumentManagement, session: AsyncSession = Depends(get_db)
+) -> DocumentManagementResult:
+    return await WorkspaceDocumentService.manage(session, str(document_id), data)
 
 
 @router.post("", response_model=WorkspaceDocumentOut, status_code=201)

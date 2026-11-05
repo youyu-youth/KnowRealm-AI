@@ -108,7 +108,7 @@ async def seed_history(app: Any, session_id: str, count: int, size: int) -> list
 
 
 # 夹具窗口须容纳当前完整工具定义与系统提示，再由历史消息触发压缩。
-async def configure(client: Any, window: int = 60000) -> None:
+async def configure(client: Any, window: int = 65000) -> None:
     response = await client.put(
         "/api/settings/providers/llm",
         json={
@@ -265,7 +265,7 @@ async def test_summary_sdk_json_mode_compatibility(
         ):
             sid = await create_session(client)
             await seed_history(_app, sid, 45 if case == "resume" else 16, 1000)
-            await configure(client, 65000 if case == "transient" else 60000)
+            await configure(client)
             if base_url == "https://api.deepseek.com":
                 from app.modules.settings.config import grant_llm_consent
 
@@ -274,7 +274,7 @@ async def test_summary_sdk_json_mode_compatibility(
                     json={
                         "base_url": base_url,
                         "model": "stub-chat-model",
-                        "model_budget": {"context_window": 65000 if case == "transient" else 60000},
+                        "model_budget": {"context_window": 65000},
                     },
                 )
                 assert changed.status_code == 200
@@ -602,7 +602,7 @@ async def test_restart_cannot_re_admit_consumed_overflow_retry(
     async with recovery_app(tmp_path, monkeypatch) as (app, client, _captured):
         sid = await create_session(client)
         await seed_history(app, sid, 16, 1000)
-        await configure(client, window + 4000 if window == 60000 else window)
+        await configure(client, window + 8000 if window == 60000 else window)
         turn_id = (await submit(client, sid, "继续", request_id="overflow-retry-restart")).json()[
             "id"
         ]

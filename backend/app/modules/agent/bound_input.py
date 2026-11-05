@@ -25,6 +25,7 @@ from app.modules.learning_plan.service import GoalService
 from app.modules.library.models import AgentProposal
 from app.modules.library.retrieval import LibraryRetrievalService, RetrievalScope
 from app.modules.settings.config import llm_consent
+from app.modules.workspace_document.service import WorkspaceDocumentService
 from app.shared.errors import CodedHTTPException
 
 
@@ -93,6 +94,8 @@ async def freeze_input(
                 **material.model_dump(exclude={"content"}), title=title, content=selected_text
             )
         )
+    for document in body.documents:
+        result.documents.append(await WorkspaceDocumentService.read_selection(session, document))
     await validate_snapshot(session, session_id, result)
     return result
 
@@ -100,6 +103,12 @@ async def freeze_input(
 async def validate_snapshot(
     session: AsyncSession, session_id: str, snapshot: BoundInputSnapshot
 ) -> None:
+    for document in snapshot.documents:
+        await WorkspaceDocumentService.get(session, str(document.document_id))
+        await require_source_allowed(session, session_id, f"document:{document.document_id}")
+        for source_id in document.source_ids:
+            # 已合法保存的摘录不实时读取原资料；排除仍约束这些明确来源。
+            await require_source_allowed(session, session_id, source_id)
     if snapshot.target:
         draft = await session.get(LearningPlanDraft, str(snapshot.target.object_id))
         if draft is None or draft.deleted_at is not None:
@@ -215,6 +224,7 @@ async def bind_draft_for_edit(
         )
         if previous:
             snapshot.materials = previous.materials
+            snapshot.documents = previous.documents
             await validate_snapshot(session, runtime.session_id, snapshot)
         execution = json.loads(turn.execution_json)
         execution["bound_input"] = snapshot.model_dump(mode="json")

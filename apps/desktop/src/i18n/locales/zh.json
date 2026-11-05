@@ -2822,6 +2822,42 @@
         "rejected": "已拒绝创建",
         "failed": "创建失败",
         "failedDetail": "创建失败：{{reason}}"
+      },
+      "documentCopy": {
+        "title": "另存工作稿副本",
+        "reject": "拒绝",
+        "applied": "已完成",
+        "rejected": "已拒绝",
+        "failed": "操作失败",
+        "accept": "确认",
+        "failedDetail": "操作失败：{{reason}}"
+      },
+      "documentDelete": {
+        "title": "删除工作稿",
+        "reject": "拒绝",
+        "applied": "已完成",
+        "rejected": "已拒绝",
+        "failed": "操作失败",
+        "accept": "确认",
+        "failedDetail": "操作失败：{{reason}}"
+      },
+      "documentRestore": {
+        "title": "恢复工作稿",
+        "reject": "拒绝",
+        "applied": "已完成",
+        "rejected": "已拒绝",
+        "failed": "操作失败",
+        "accept": "确认",
+        "failedDetail": "操作失败：{{reason}}"
+      },
+      "documentRestoreRevision": {
+        "title": "恢复文稿历史",
+        "reject": "拒绝",
+        "applied": "已完成",
+        "rejected": "已拒绝",
+        "failed": "操作失败",
+        "accept": "确认",
+        "failedDetail": "操作失败：{{reason}}"
       }
     },
     "authMode": {
@@ -2855,7 +2891,14 @@
         "list_context_history": "查看历史轮次身份",
         "update_plan_draft": "修改学习稿任务",
         "rewrite_plan_draft": "重写学习计划编辑稿",
-        "create_workspace_document": "创建工作稿"
+        "create_workspace_document": "创建工作稿",
+        "list_workspace_documents": "查询工作稿",
+        "list_workspace_document_history": "查询文稿历史",
+        "read_workspace_document": "读取指定修订",
+        "copy_workspace_document": "另存工作稿副本",
+        "delete_workspace_document": "删除工作稿",
+        "restore_workspace_document": "恢复工作稿",
+        "restore_workspace_document_revision": "恢复文稿历史"
       }
     },
     "coursePicker": {
@@ -2968,7 +3011,14 @@
         "list_context_history": "查看历史轮次身份",
         "update_plan_draft": "修改学习稿任务",
         "rewrite_plan_draft": "重写学习计划编辑稿",
-        "create_workspace_document": "创建空白工作稿"
+        "create_workspace_document": "创建空白工作稿",
+        "list_workspace_documents": "查询工作稿",
+        "list_workspace_document_history": "查询文稿历史",
+        "read_workspace_document": "读取指定修订",
+        "copy_workspace_document": "另存工作稿副本",
+        "delete_workspace_document": "删除工作稿",
+        "restore_workspace_document": "恢复工作稿",
+        "restore_workspace_document_revision": "恢复文稿历史"
       }
     },
     "turn": {
@@ -3565,7 +3615,14 @@
         "cancel_practice_preparation": "取消练习匹配",
         "update_plan_draft": "修改学习稿任务",
         "rewrite_plan_draft": "重写学习计划编辑稿",
-        "create_workspace_document": "创建工作稿"
+        "create_workspace_document": "创建工作稿",
+        "list_workspace_documents": "查询工作稿",
+        "list_workspace_document_history": "查询文稿历史",
+        "read_workspace_document": "读取指定修订",
+        "copy_workspace_document": "另存工作稿副本",
+        "delete_workspace_document": "删除工作稿",
+        "restore_workspace_document": "恢复工作稿",
+        "restore_workspace_document_revision": "恢复文稿历史"
       },
       "operationStatus": {
         "PLANNED": "待执行",
@@ -4215,8 +4272,10 @@
     "PLAN_STUDY_VISIT_STALE": "本次计划学习访问已失效，请重新启动",
     "PLAN_STUDY_CONFIRMATION_REQUIRED": "关联资料需要您确认具体记录",
     "WORKSPACE_DOCUMENT_NOT_FOUND": "工作稿不存在或已删除",
-    "WORKSPACE_DOCUMENT_REQUEST_CONFLICT": "同一创建请求的参数已变化，请重新创建",
-    "WORKSPACE_DOCUMENT_REVISION_CONFLICT": "工作稿已在其他窗口更新，请保留当前编辑后重新读取"
+    "WORKSPACE_DOCUMENT_REQUEST_CONFLICT": "同一请求的参数已变化，请重新操作",
+    "WORKSPACE_DOCUMENT_REVISION_CONFLICT": "工作稿已在其他窗口更新，请保留当前编辑后重新读取",
+    "WORKSPACE_DOCUMENT_REVISION_NOT_FOUND": "指定修订未保留，请查看历史列表",
+    "WORKSPACE_DOCUMENT_SELECTION_INVALID": "选区不属于指定修订，请重新选择"
   },
   "agent": {
     "run": {
@@ -4411,6 +4470,39 @@
     "undo": "撤销",
     "redo": "重做",
     "retryLoad": "重新加载",
-    "linkedChat": "关联对话"
+    "linkedChat": "关联对话",
+    "library": "工作稿",
+    "scope": "稿件范围",
+    "scopes": {
+      "CURRENT": "当前对话",
+      "ALL": "全部",
+      "DELETED": "已删除"
+    },
+    "search": "搜索标题",
+    "empty": "没有找到工作稿",
+    "history": "历史",
+    "historyPreview": "历史预览",
+    "emptyHistory": "暂无保留的历史",
+    "revision": "修订 r{{revision}}",
+    "restoreRevision": "恢复此版本",
+    "restoreDocument": "恢复",
+    "manage": "管理",
+    "checkpoint": "保留当前版本",
+    "checkpointSaved": "已保留 r{{revision}}",
+    "copy": "另存副本",
+    "copyTitle": "{{title}} 副本",
+    "unlink": "解除当前对话关联",
+    "deleteDocument": "删除工作稿",
+    "deleteConfirm": "删除“{{title}}”？",
+    "cancel": "取消",
+    "previous": "上一页",
+    "next": "下一页",
+    "total": "共 {{count}} 份",
+    "useInTurn": "用于本轮",
+    "useSelection": "所选段落用于本轮",
+    "documentId": "稿件编号",
+    "baseRevision": "当前修订",
+    "targetRevision": "恢复修订",
+    "deleted": "已删除，可从工作稿列表恢复"
   }
 }

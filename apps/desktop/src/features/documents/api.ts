@@ -8,6 +8,11 @@ export type DocumentContent = Pick<
 >;
 type CreateDocument = components["schemas"]["WorkspaceDocumentCreate"];
 export const documentKey = (id: string) => ["workspace-document", id] as const;
+export type DocumentManagement = components["schemas"]["DocumentManagement"];
+export type DocumentSummary = components["schemas"]["DocumentSummary"];
+export const documentListKey = ["workspace-documents"] as const;
+export const documentHistoryKey = (id: string) =>
+  ["workspace-document-history", id] as const;
 
 const withPayload = (doc: WorkspaceDocument) => ({
   ...doc,
@@ -19,6 +24,35 @@ const withPayload = (doc: WorkspaceDocument) => ({
 });
 
 export const documentApi = {
+  list: (
+    scope: "CURRENT" | "ALL" | "DELETED",
+    query: string,
+    sessionId?: string,
+    offset = 0,
+  ) => {
+    const params = new URLSearchParams({
+      scope,
+      query,
+      offset: String(offset),
+    });
+    if (sessionId) params.set("session_id", sessionId);
+    return apiFetch<components["schemas"]["DocumentListOut"]>(
+      `/api/workspace-documents?${params}`,
+    );
+  },
+  history: (id: string, offset = 0) =>
+    apiFetch<components["schemas"]["DocumentHistorySummary"][]>(
+      `/api/workspace-documents/${id}/history?offset=${offset}`,
+    ),
+  revision: (id: string, revision: number) =>
+    apiFetch<WorkspaceDocument>(
+      `/api/workspace-documents/${id}/revisions/${revision}`,
+    ),
+  manage: (id: string, data: DocumentManagement) =>
+    apiFetch<components["schemas"]["DocumentManagementResult"]>(
+      `/api/workspace-documents/${id}/manage`,
+      { method: "POST", body: JSON.stringify(data) },
+    ),
   create: (data: CreateDocument) =>
     apiFetch<WorkspaceDocument>("/api/workspace-documents", {
       method: "POST",

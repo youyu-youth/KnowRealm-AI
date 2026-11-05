@@ -616,6 +616,37 @@ function DocumentCreatePreviewFields({ payload, t }: PreviewFieldsProps) {
   );
 }
 
+function DocumentManagePreviewFields({ payload, t }: PreviewFieldsProps) {
+  return (
+    <>
+      {(["document_id", "base_revision", "revision", "title"] as const).map(
+        (key) =>
+          payload[key] != null ? (
+            <div key={key} className="flex gap-2">
+              <dt className="text-label text-muted-foreground shrink-0">
+                {t(
+                  `documents.${{ document_id: "documentId", base_revision: "baseRevision", revision: "targetRevision", title: "title" }[key]}`,
+                )}
+              </dt>
+              <dd className="text-label text-ink min-w-0 break-all">
+                {String(payload[key])}
+              </dd>
+            </div>
+          ) : null,
+      )}
+    </>
+  );
+}
+
+function SettledDocumentManagement({ status, result, t }: SettledRowProps) {
+  if (status !== "APPLIED")
+    return <p>{t("chat.operationProposal.documentCreate.rejected")}</p>;
+  if (result?.deleted) return <p>{t("documents.deleted")}</p>;
+  return typeof result?.document_id === "string" ? (
+    <OpenDocumentButton documentId={result.document_id} />
+  ) : null;
+}
+
 /** TEXT_RECORD_ADD 确认卡预览：目标课程 + 正文摘要 + 明示「保存后将尝试生成
  * AI 总结」（spec 用户故事 9）。 */
 function TextRecordPreviewFields({ payload, t }: PreviewFieldsProps) {
@@ -1553,6 +1584,26 @@ const CARD_BY_TYPE: Record<string, OperationCardSpec> = {
         <p>{t("chat.operationProposal.documentCreate.rejected")}</p>
       ),
   },
+  OP_DOCUMENT_COPY: {
+    label: (key) => `chat.operationProposal.documentCopy.${key}`,
+    PreviewFields: DocumentManagePreviewFields,
+    SettledRow: SettledDocumentManagement,
+  },
+  OP_DOCUMENT_DELETE: {
+    label: (key) => `chat.operationProposal.documentDelete.${key}`,
+    PreviewFields: DocumentManagePreviewFields,
+    SettledRow: SettledDocumentManagement,
+  },
+  OP_DOCUMENT_RESTORE: {
+    label: (key) => `chat.operationProposal.documentRestore.${key}`,
+    PreviewFields: DocumentManagePreviewFields,
+    SettledRow: SettledDocumentManagement,
+  },
+  OP_DOCUMENT_RESTORE_REVISION: {
+    label: (key) => `chat.operationProposal.documentRestoreRevision.${key}`,
+    PreviewFields: DocumentManagePreviewFields,
+    SettledRow: SettledDocumentManagement,
+  },
   COURSE_CREATE: {
     label: (key) => `chat.operationProposal.${key}`,
     PreviewFields: CourseCreatePreviewFields,
@@ -2085,6 +2136,15 @@ export function ChatOperationProposalCard({
         });
         void queryClient.invalidateQueries({ queryKey: learningPlanKeys.all });
         void queryClient.invalidateQueries({ queryKey: ["chat-workbench"] });
+        void queryClient.invalidateQueries({
+          queryKey: ["workspace-document"],
+        });
+        void queryClient.invalidateQueries({
+          queryKey: ["workspace-documents"],
+        });
+        void queryClient.invalidateQueries({
+          queryKey: ["workspace-document-history"],
+        });
         void queryClient.invalidateQueries({
           queryKey: planDraftKey(proposalId),
         });

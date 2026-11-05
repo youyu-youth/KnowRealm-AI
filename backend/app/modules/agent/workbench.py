@@ -18,6 +18,7 @@ from app.modules.learning_plan.models import LearningGoal, LearningPlan
 from app.modules.learning_plan.service import GoalService
 from app.modules.library.models import AgentProposal
 from app.modules.workspace_document.models import WorkspaceDocument
+from app.modules.workspace_document.service import WorkspaceDocumentService
 from app.shared.errors import CodedHTTPException
 
 PLAN_PROPOSAL_TYPES = frozenset(
@@ -148,7 +149,16 @@ async def workbench_catalog(session: AsyncSession, session_id: str) -> Workbench
     for operation in operations:
         payload = object_json(operation.payload_json)
         result = object_json(operation.result_json)
-        if operation.action == "create_workspace_document" and operation.status == "SUCCEEDED":
+        if (
+            operation.action
+            in (
+                "create_workspace_document",
+                "copy_workspace_document",
+                "restore_workspace_document",
+                "restore_workspace_document_revision",
+            )
+            and operation.status == "SUCCEEDED"
+        ):
             document_id = string_field(result, "document_id")
             if document_id:
                 document_ids.add(document_id)
@@ -324,8 +334,12 @@ async def workbench_catalog(session: AsyncSession, session_id: str) -> Workbench
     documents = await session.scalars(
         select(WorkspaceDocument)
         .where(
-            or_(WorkspaceDocument.session_id == session_id, WorkspaceDocument.id.in_(document_ids)),
+            or_(
+                WorkspaceDocumentService.linked_to(session_id),
+                WorkspaceDocument.id.in_(document_ids),
+            ),
             WorkspaceDocument.deleted_at.is_(None),
+            ~WorkspaceDocumentService.hidden_from(session_id),
         )
         .order_by(WorkspaceDocument.created_at)
     )

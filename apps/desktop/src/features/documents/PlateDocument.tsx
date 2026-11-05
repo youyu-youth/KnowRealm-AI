@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { Value } from "platejs";
 import { Plate, PlateContent, usePlateEditor } from "platejs/react";
@@ -43,12 +43,19 @@ export function PlateDocument({
   content,
   preview,
   onChange,
+  onUseNodes,
 }: {
   content: DocumentContent;
   preview: boolean;
   onChange: (content: DocumentContent) => void;
+  onUseNodes?: (nodeIds: string[]) => void;
 }) {
   const { t } = useTranslation();
+  const current = useRef({ content, preview, onChange });
+  const replacing = useRef(false);
+  useLayoutEffect(() => {
+    current.current = { content, preview, onChange };
+  }, [content, preview, onChange]);
   // 未知节点整稿只读，不让当前插件的规范化静默删除未来数据。
   const nodes: unknown[] = [...content.body];
   let unsupported = content.format_version !== 1;
@@ -87,12 +94,14 @@ export function PlateDocument({
     // 正文已由 sidecar 校验 Slate 结构；JSON 契约不携带编辑器专用类型。
     value: unsupported ? undefined : (content.body as Value),
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (
       !unsupported &&
       JSON.stringify(editor.children) !== JSON.stringify(content.body)
-    )
+    ) {
+      replacing.current = true;
       editor.tf.setValue(content.body as Value);
+    }
   }, [editor, content.body, unsupported]);
   if (unsupported)
     return (
@@ -110,11 +119,20 @@ export function PlateDocument({
       editor={editor}
       readOnly={preview}
       onValueChange={({ value }) => {
-        if (!preview && JSON.stringify(value) !== JSON.stringify(content.body))
-          onChange({ ...content, body: value });
+        if (replacing.current) {
+          replacing.current = false;
+          return;
+        }
+        // 外部恢复的 setValue 回调可能仍引用上一帧，不能将旧标题或正文再写回。
+        const latest = current.current;
+        if (
+          !latest.preview &&
+          JSON.stringify(value) !== JSON.stringify(latest.content.body)
+        )
+          latest.onChange({ ...latest.content, body: value });
       }}
     >
-      {!preview ? <DocumentToolbar /> : null}
+      {!preview ? <DocumentToolbar onUseNodes={onUseNodes} /> : null}
       <PlateContent
         aria-label={t("documents.body")}
         className="text-body text-ink caret-primary selection:bg-learning-soft min-h-64 min-w-0 overflow-x-auto px-5 py-6 leading-relaxed outline-offset-[-2px] focus-visible:outline-2"

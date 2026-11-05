@@ -36,6 +36,7 @@ export function DraftQuestionActions({
     const previous = useBoundInputStore.getState().sessions[sessionId];
     set(sessionId, {
       input: {
+        documents: previous?.input.documents,
         materials: previous?.input.materials ?? [],
         target: {
           object_type: "PLAN_DRAFT",

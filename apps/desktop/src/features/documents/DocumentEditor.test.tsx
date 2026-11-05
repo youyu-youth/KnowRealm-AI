@@ -4,6 +4,8 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { expect, it, vi } from "vitest";
 import { DocumentEditor } from "@/features/documents/DocumentEditor";
+import { DocumentLibrary } from "@/features/documents/DocumentLibrary";
+import { documentListKey } from "@/features/documents/api";
 import { server } from "@/mocks/server";
 import { TEST_SIDECAR_URL } from "@/mocks/handlers";
 import { renderWithQuery } from "@/test/test-utils";
@@ -61,7 +63,25 @@ it.each([500, 409])("保存失败（%s）保留提示，重试最新编辑", asy
       },
     ),
   );
-  const view = renderWithQuery(<DocumentEditor documentId="doc-1" />);
+  server.use(
+    http.get(`${TEST_SIDECAR_URL}/api/workspace-documents`, () =>
+      HttpResponse.json({ items: [document], total: 1 }),
+    ),
+  );
+  const view = renderWithQuery(
+    <>
+      <DocumentLibrary sessionId="chat-B" onOpen={vi.fn()} />
+      <DocumentEditor documentId="doc-1" />
+    </>,
+  );
+  view.queryClient.setQueryDefaults(documentListKey, { staleTime: 60_000 });
+  view.queryClient.setQueryData(
+    [...documentListKey, "CURRENT", "", "chat-B", 0],
+    {
+      items: [document],
+      total: 1,
+    },
+  );
   const title = await screen.findByRole("textbox", { name: "标题" });
   expect(
     await screen.findByRole("textbox", { name: "文稿正文" }),
@@ -69,6 +89,7 @@ it.each([500, 409])("保存失败（%s）保留提示，重试最新编辑", asy
   fireEvent.change(title, { target: { value: "未丢失的编辑" } });
   expect(await screen.findByText("尚未保存")).toBeVisible();
   expect(title).toHaveValue("未丢失的编辑");
+  expect(screen.getByRole("button", { name: "管理" })).toBeDisabled();
   const alert = screen.getByRole("alert");
   fireEvent.change(title, { target: { value: "未丢失的编辑 更多内容" } });
   expect(screen.getByRole("alert")).toBe(alert);
@@ -79,6 +100,12 @@ it.each([500, 409])("保存失败（%s）保留提示，重试最新编辑", asy
   fireEvent.click(screen.getByRole("button", { name: "重试保存" }));
   expect(await screen.findByText("已保存 r2")).toBeVisible();
   expect(revisions).toEqual([1, 1]);
+  fireEvent.click(screen.getByRole("button", { name: "工作稿" }));
+  expect(await screen.findByText("未丢失的编辑 更多内容")).toBeVisible();
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+  );
   fireEvent.click(screen.getByRole("button", { name: "预览" }));
   await waitFor(() =>
     expect(screen.getByLabelText("文稿正文")).toHaveAttribute(
@@ -142,4 +169,89 @@ it("未知节点只读呈现，修改标题不会删去未知正文", async () =
     body,
     format_version: 1,
   });
+});
+
+it("恢复历史后同步标题和正文，不把外部替换误当作人工输入保存", async () => {
+  const original = {
+    id: "history-source",
+    title: "后来编辑的B",
+    revision: 3,
+    format_version: 1,
+    body: [{ id: "node-B", type: "p", children: [{ text: "当前B正文" }] }],
+    course_id: null,
+    session_id: null,
+    created_at: "2026-11-04T00:00:00Z",
+    updated_at: "2026-11-04T00:00:00Z",
+  };
+  const history = {
+    ...original,
+    title: "历史A",
+    revision: 2,
+    body: [{ id: "node-A", type: "p", children: [{ text: "恢复A正文" }] }],
+  };
+  let current = original;
+  const write = vi.fn();
+  server.use(
+    http.get(`${TEST_SIDECAR_URL}/api/workspace-documents/history-source`, () =>
+      HttpResponse.json(current),
+    ),
+    http.get(
+      `${TEST_SIDECAR_URL}/api/workspace-documents/history-source/history`,
+      () =>
+        HttpResponse.json([
+          {
+            revision: 2,
+            title: "历史A",
+            reason: "checkpoint",
+            created_at: original.created_at,
+          },
+        ]),
+    ),
+    http.get(
+      `${TEST_SIDECAR_URL}/api/workspace-documents/history-source/revisions/2`,
+      () => HttpResponse.json(history),
+    ),
+    http.post(
+      `${TEST_SIDECAR_URL}/api/workspace-documents/history-source/manage`,
+      () => {
+        current = { ...history, revision: 4 };
+        return HttpResponse.json({
+          document_id: current.id,
+          revision: 4,
+          action: "restore_revision",
+          deleted: false,
+        });
+      },
+    ),
+    http.put(
+      `${TEST_SIDECAR_URL}/api/workspace-documents/history-source`,
+      async ({ request }) => {
+        write(await request.json());
+        return HttpResponse.json(
+          {
+            detail: "不应触发保存",
+            code: "WORKSPACE_DOCUMENT_REVISION_CONFLICT",
+          },
+          { status: 409 },
+        );
+      },
+    ),
+  );
+  renderWithQuery(<DocumentEditor documentId="history-source" />);
+  expect(await screen.findByRole("textbox", { name: "标题" })).toHaveValue(
+    "后来编辑的B",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "历史" }));
+  fireEvent.click(await screen.findByRole("button", { name: /历史A.*r.*2/ }));
+  await screen.findByText("恢复A正文");
+  fireEvent.click(screen.getByRole("button", { name: "恢复此版本" }));
+  expect(await screen.findByText("已保存 r4")).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "标题" })).toHaveValue("历史A");
+  expect(screen.getByRole("textbox", { name: "文稿正文" })).toHaveTextContent(
+    "恢复A正文",
+  );
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "管理" })).toBeEnabled(),
+  );
+  expect(write).not.toHaveBeenCalled();
 });

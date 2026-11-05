@@ -93,6 +93,33 @@ export function BoundInputBar({
           </Button>
         </div>
       ))}
+      {(binding?.input.documents ?? []).map((doc) => (
+        <div key={doc.document_id} className="flex min-w-0 items-center gap-2">
+          <span className="min-w-0 flex-1 truncate">
+            {binding?.materialTitles?.[doc.document_id] ?? doc.document_id} / r
+            {doc.revision}
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={disabled}
+            onClick={() =>
+              binding &&
+              set(sessionId, {
+                ...binding,
+                input: {
+                  ...binding.input,
+                  documents: binding.input.documents?.filter(
+                    (item) => item.document_id !== doc.document_id,
+                  ),
+                },
+              })
+            }
+          >
+            {t("chat.bound.remove")}
+          </Button>
+        </div>
+      ))}
       {binding ? (
         <label className="flex items-center gap-2">
           <Checkbox

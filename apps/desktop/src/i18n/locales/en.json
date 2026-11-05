@@ -2845,6 +2845,42 @@
         "rejected": "Creation rejected",
         "failed": "Creation failed",
         "failedDetail": "Creation failed: {{reason}}"
+      },
+      "documentCopy": {
+        "title": "Copy draft",
+        "reject": "Reject",
+        "applied": "Completed",
+        "rejected": "Rejected",
+        "failed": "Failed",
+        "accept": "Confirm",
+        "failedDetail": "Failed: {{reason}}"
+      },
+      "documentDelete": {
+        "title": "Delete draft",
+        "reject": "Reject",
+        "applied": "Completed",
+        "rejected": "Rejected",
+        "failed": "Failed",
+        "accept": "Confirm",
+        "failedDetail": "Failed: {{reason}}"
+      },
+      "documentRestore": {
+        "title": "Restore draft",
+        "reject": "Reject",
+        "applied": "Completed",
+        "rejected": "Rejected",
+        "failed": "Failed",
+        "accept": "Confirm",
+        "failedDetail": "Failed: {{reason}}"
+      },
+      "documentRestoreRevision": {
+        "title": "Restore draft revision",
+        "reject": "Reject",
+        "applied": "Completed",
+        "rejected": "Rejected",
+        "failed": "Failed",
+        "accept": "Confirm",
+        "failedDetail": "Failed: {{reason}}"
       }
     },
     "authMode": {
@@ -2878,7 +2914,14 @@
         "list_context_history": "List history turn identities",
         "update_plan_draft": "Update plan draft tasks",
         "rewrite_plan_draft": "Rewrite plan draft",
-        "create_workspace_document": "Create document draft"
+        "create_workspace_document": "Create document draft",
+        "list_workspace_documents": "List drafts",
+        "list_workspace_document_history": "List draft history",
+        "read_workspace_document": "Read draft revision",
+        "copy_workspace_document": "Copy draft",
+        "delete_workspace_document": "Delete draft",
+        "restore_workspace_document": "Restore draft",
+        "restore_workspace_document_revision": "Restore draft revision"
       }
     },
     "coursePicker": {
@@ -2991,7 +3034,14 @@
         "list_context_history": "List history turn identities",
         "update_plan_draft": "Update plan draft tasks",
         "rewrite_plan_draft": "Rewrite plan draft",
-        "create_workspace_document": "Create a blank draft"
+        "create_workspace_document": "Create a blank draft",
+        "list_workspace_documents": "List drafts",
+        "list_workspace_document_history": "List draft history",
+        "read_workspace_document": "Read draft revision",
+        "copy_workspace_document": "Copy draft",
+        "delete_workspace_document": "Delete draft",
+        "restore_workspace_document": "Restore draft",
+        "restore_workspace_document_revision": "Restore draft revision"
       }
     },
     "turn": {
@@ -3588,7 +3638,14 @@
         "cancel_practice_preparation": "Cancel practice matching",
         "update_plan_draft": "Update plan draft tasks",
         "rewrite_plan_draft": "Rewrite plan draft",
-        "create_workspace_document": "Create document draft"
+        "create_workspace_document": "Create document draft",
+        "list_workspace_documents": "List drafts",
+        "list_workspace_document_history": "List draft history",
+        "read_workspace_document": "Read draft revision",
+        "copy_workspace_document": "Copy draft",
+        "delete_workspace_document": "Delete draft",
+        "restore_workspace_document": "Restore draft",
+        "restore_workspace_document_revision": "Restore draft revision"
       },
       "operationStatus": {
         "PLANNED": "Planned",
@@ -4238,8 +4295,10 @@
     "PLAN_STUDY_VISIT_STALE": "This plan study visit expired. Start again from the plan item.",
     "PLAN_STUDY_CONFIRMATION_REQUIRED": "Confirm the specific material before changing the link.",
     "WORKSPACE_DOCUMENT_NOT_FOUND": "Draft not found or deleted",
-    "WORKSPACE_DOCUMENT_REQUEST_CONFLICT": "Creation request parameters changed; start a new request",
-    "WORKSPACE_DOCUMENT_REVISION_CONFLICT": "Draft changed in another window; keep your edits before reloading"
+    "WORKSPACE_DOCUMENT_REQUEST_CONFLICT": "The request parameters changed. Start a new action.",
+    "WORKSPACE_DOCUMENT_REVISION_CONFLICT": "Draft changed in another window; keep your edits before reloading",
+    "WORKSPACE_DOCUMENT_REVISION_NOT_FOUND": "This revision was not kept. Check the history list.",
+    "WORKSPACE_DOCUMENT_SELECTION_INVALID": "The selection is not part of this revision. Select it again."
   },
   "agent": {
     "run": {
@@ -4434,6 +4493,39 @@
     "undo": "Undo",
     "redo": "Redo",
     "retryLoad": "Reload",
-    "linkedChat": "Linked conversation"
+    "linkedChat": "Linked conversation",
+    "library": "Drafts",
+    "scope": "Draft scope",
+    "scopes": {
+      "CURRENT": "This chat",
+      "ALL": "All",
+      "DELETED": "Deleted"
+    },
+    "search": "Search titles",
+    "empty": "No drafts found",
+    "history": "History",
+    "historyPreview": "Version preview",
+    "emptyHistory": "No saved versions",
+    "revision": "Revision r{{revision}}",
+    "restoreRevision": "Restore this version",
+    "restoreDocument": "Restore",
+    "manage": "Manage",
+    "checkpoint": "Keep this version",
+    "checkpointSaved": "Kept r{{revision}}",
+    "copy": "Save a copy",
+    "copyTitle": "{{title}} copy",
+    "unlink": "Unlink from this chat",
+    "deleteDocument": "Delete draft",
+    "deleteConfirm": "Delete “{{title}}”?",
+    "cancel": "Cancel",
+    "previous": "Previous",
+    "next": "Next",
+    "total": "{{count}} drafts",
+    "useInTurn": "Use in this turn",
+    "useSelection": "Use selected blocks in this turn",
+    "documentId": "Draft ID",
+    "baseRevision": "Current revision",
+    "targetRevision": "Restore revision",
+    "deleted": "Deleted. Restore it from the drafts list."
   }
 }

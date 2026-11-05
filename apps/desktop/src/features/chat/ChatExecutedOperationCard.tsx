@@ -62,7 +62,12 @@ function ExecutedResultRow({
     );
   }
   if (
-    action === "create_workspace_document" &&
+    [
+      "create_workspace_document",
+      "copy_workspace_document",
+      "restore_workspace_document",
+      "restore_workspace_document_revision",
+    ].includes(action) &&
     typeof result.document_id === "string"
   )
     return <OpenDocumentButton documentId={result.document_id} />;
