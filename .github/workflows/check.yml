@@ -41,7 +41,7 @@ jobs:
             '^apps/desktop/(package\.json|vite\.config\.|vitest\.config\.|tsconfig)',
             '^backend/app/(modules/(agent|learning_plan|workspace_document|library|course|record|settings|llm|jobs)/|db/|core/|main\.py$)',
             '^backend/migrations/',
-            '^backend/tests/(test_(bound_input|chat_turns|chat_workbench|context_budget|context_pins|plan_editing|workspace_documents)\.py|conftest\.py|plan_draft_helpers\.py)$',
+            '^backend/tests/(test_(bound_input|chat_turns|chat_workbench|context_budget|context_pins|conversation_compaction|context_retrieval|plan_editing|workspace_documents)\.py|conftest\.py|plan_draft_helpers\.py)$',
             '^backend/tests/.*fixture\.py$',
             '^backend/(pyproject\.toml|uv\.lock|scripts/run_tests\.py)$',
             '^packages/api-types/',
@@ -72,6 +72,13 @@ jobs:
       - name: Locale consistency
         if: ${{ !cancelled() }}
         run: pnpm --filter @knowrealm/desktop exec vitest run src/i18n/locales.test.ts --maxWorkers=1
+      - name: Agent input budget regressions
+        if: ${{ !cancelled() && steps.regression_scope.outputs.chat == 'true' }}
+        run: >-
+          uv run --frozen --directory backend python -m scripts.run_tests backend
+          tests/test_conversation_compaction.py::test_complete_chunks_activate_and_next_turn_uses_summary
+          tests/test_conversation_compaction.py::test_restart_keeps_admission_count_and_completed_chunks
+          tests/test_context_retrieval.py::test_output_and_cursor_survive_worker_restart_without_reexecution
       - name: Chat and workbench frontend regressions
         if: ${{ !cancelled() && steps.regression_scope.outputs.chat == 'true' }}
         run: >-
