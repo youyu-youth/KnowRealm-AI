@@ -11,7 +11,7 @@ KnowRealm-AI 是本地优先的个人学习与工作 Agent 工作台，桌面端
 | 当前主线 | 已实现范围 | 交付状态与入口 |
 | --- | --- | --- |
 | Chat计划工作台01～09 | 多对象布局、持久草稿、人工编辑、绑定追问、AI改稿、生成恢复、批量新建和固定版本延展 | 票面均为 ready-for-human；P0-A尚未关票，见[09实施与验收](.scratch/chat-workbench/implementation-09.md) |
-| 文稿工作台10～11 | Plate编辑与保存、跨聊天同稿、列表/副本、历史保留与恢复、软删恢复；Agent查询和受控管理，knowledge只读 | 代码及相关验收已完成，票面 ready-for-human；见[10保存恢复](.scratch/chat-workbench/implementation-10.md)、[11管理历史](.scratch/chat-workbench/implementation-11.md) |
+| 文稿工作台10～11 | Plate编辑、手动保存与离开提醒、跨聊天同稿、列表/副本、历史恢复和软删恢复；Agent查询和受控管理，knowledge只读 | 手动保存相关42项回归及独立真实桌面、六主题检查通过；原票仍为 ready-for-human，边界见[手动保存验收](.scratch/chat-workbench/implementation-manual-save.md)、[11管理历史](.scratch/chat-workbench/implementation-11.md) |
 | 通用Agent与后台任务 | 页面和Agent复用领域服务、Operation/确认卡/回执；ChatTurn管一次回答，Run管业务执行，JobRunner调度 | 第一至三阶段已实现，仍有人工验收及文档收口项；见[第二阶段收口](.scratch/general-agent-v2/issues/07-phase2-acceptance-and-docs-closure.md)、[第三阶段收口](.scratch/general-agent-v3/issues/08-recovery-acceptance-docs.md) |
 | 会话上下文管理 | 完整输入预算、持久摘要、受限原文/大输出取回、固定/排除/重置及旧历史纳入 | 01～05已实现，06为 ready-for-human，完整真实验收未完成；见[06验收票](.scratch/agent-context/issues/06-upgrade-and-real-runtime-acceptance.md) |
 | 多助手协作 | general/knowledge独立入口、共享装配、受限本地知识委派、父子预算与持久恢复 | 01～03已实现，04尚不具备完整通过条件；见[验收与阻塞项](.scratch/multi-agent-refactor/validation.md) |

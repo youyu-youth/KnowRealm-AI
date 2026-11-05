@@ -57,6 +57,12 @@ src/
 
 API 类型一律 `import ... from "@knowrealm/api-types"`（禁止手写重复定义）；后端 schema 变更后跑 `pnpm --filter @knowrealm/api-types generate`，`check` 校验漂移。
 
+### 文稿与工作台入口
+
+- **保存、管理与历史**：[features/documents/api.ts](src/features/documents/api.ts) 统一API及缓存键；保存入口是 [DocumentEditor.tsx](src/features/documents/DocumentEditor.tsx)，管理走 [useDocumentManagement.ts](src/features/documents/useDocumentManagement.ts)，历史界面是 [DocumentHistory.tsx](src/features/documents/DocumentHistory.tsx)。
+- **共享保存逻辑**：[workbench/useDurableDraft.ts](src/features/workbench/useDurableDraft.ts) 同时被文稿编辑器、计划的 [usePlanDraft.ts](src/features/workbench/usePlanDraft.ts) 和批量草稿的 [DurableBatchDraft.tsx](src/features/workbench/DurableBatchDraft.tsx) 使用；修改修订同步、失败保留或重试时联查三个消费方。
+- **文稿用于本轮**：[useDocumentBinding.ts](src/features/documents/useDocumentBinding.ts) 写入 [chat/boundInputStore.ts](src/features/chat/boundInputStore.ts)，提交入口见 [chat/api/chatSessions.ts](src/features/chat/api/chatSessions.ts) 的 `boundInput` / `bound_input`；后端绑定、预算和来源校验入口见[后端文稿导航](../../backend/AGENTS.md#文稿与工作台入口)。
+
 ### 录音链路（ADR-0009：sidecar 拥有暂存）
 
 `RecordingExperience.tsx` 常驻 AppShell 顶栏：getUserMedia + MediaRecorder（webm/opus、`isTypeSupported` 探测降级）、暂停/继续、3 小时上限、崩溃恢复（启动时列出未完成会话弹窗：继续/结束/二次确认放弃）。分片经 multipart `POST /api/recording-sessions/{id}/chunks` 直传 sidecar（服务端返回权威 `recorded_duration_ms` 与低磁盘保护），`runExclusive` promise 链串行化保证分片顺序。**当前 PoC 分片间隔 20 秒**（`POC_CHUNK_MS = 20_000`；rules 目标 5–10 分钟）。Rust 侧只做防休眠（power.rs）与隐藏窗口，不落盘分片。

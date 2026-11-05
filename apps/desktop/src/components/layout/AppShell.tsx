@@ -1,6 +1,7 @@
 import { Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { BookOpenText, ChevronDown, Search, Settings } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useDocumentLeave } from "@/features/documents/useDocumentLeave";
 import {
   useCallback,
   useContext,
@@ -83,6 +84,7 @@ type ExitRisks = {
 
 export function AppShell() {
   const { t } = useTranslation();
+  const confirmDocumentLeave = useDocumentLeave();
   const searchHost = useContext(TitleBarSearchHostContext);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -172,6 +174,7 @@ export function AppShell() {
     exitCheckPendingRef.current = true;
     setLifecycleError("");
     try {
+      if (!(await confirmDocumentLeave())) return;
       // 数据目录迁移已停止 sidecar：后端不存在、无录音可保护，跳过状态检查，
       // 否则查询失败会让"取消退出以保护数据"把退出永久卡死。
       const sessions = isRestartPending()
@@ -195,7 +198,7 @@ export function AppShell() {
     } finally {
       exitCheckPendingRef.current = false;
     }
-  }, [queryClient, t]);
+  }, [queryClient, confirmDocumentLeave, t]);
 
   useEffect(() => {
     if (!isDesktopLifecycleAvailable()) return;
@@ -246,13 +249,17 @@ export function AppShell() {
     setExitPending(true);
     setLifecycleError("");
     try {
+      if (!(await confirmDocumentLeave())) {
+        setExitPending(false);
+        return;
+      }
       await exitApplication();
     } catch {
       setLifecycleError(t("desktopLifecycle.exitFailed"));
       setExitPending(false);
       setExitRisks(null);
     }
-  }, [exitPending, t]);
+  }, [exitPending, confirmDocumentLeave, t]);
 
   const openCapture = (
     labelKey:

@@ -65,6 +65,12 @@ backend/
 └── tests/              # 无 conftest，各文件自带 fixture
 ```
 
+### 文稿与工作台入口
+
+- **保存、管理与历史**：[workspace_document/routes.py](app/modules/workspace_document/routes.py) 统一接收文稿API，[WorkspaceDocumentService](app/modules/workspace_document/service.py) 提供保存、管理及历史读取；页面与Agent复用同一领域服务。
+- **Agent文稿能力**：只读入口是 [read_workspace_document.py](app/modules/agent/tools/read_workspace_document.py)；管理从 [manage_workspace_document.py](app/modules/agent/tools/manage_workspace_document.py) 经既有受控执行链到 [operations/document_management.py](app/modules/agent/operations/document_management.py)，复用 `WorkspaceDocumentService.manage_core`。
+- **聊天文稿材料**：[bound_input.py](app/modules/agent/bound_input.py) 的 `freeze_input` / `validate_snapshot` 固定修订并重验来源；完整输入预算见 [context_budget/middleware.py](app/modules/agent/context_budget/middleware.py)，来源排除与历史取回联查 [rules.py](app/modules/agent/context_budget/rules.py) / [retrieval.py](app/modules/agent/context_budget/retrieval.py)。
+
 ### Agent 任务入口
 
 以下路径相对 `app/modules/agent/`：

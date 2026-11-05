@@ -12,6 +12,7 @@ import { WorkbenchContext } from "@/features/workbench/WorkbenchContext";
 import { useWorkbenchStore } from "@/features/workbench/workbenchStore";
 import type { WorkbenchItem } from "@/features/workbench/api";
 import { OpenDocumentButton } from "@/features/documents/OpenDocumentButton";
+import { DocumentLeaveProvider } from "@/features/documents/DocumentLeaveProvider";
 
 vi.mock("@/services/tauri/sidecar", () => ({
   getSidecarConfig: vi.fn().mockResolvedValue({
@@ -82,10 +83,12 @@ it("Agent 独立文稿从回执打开到工作台，目录保留且重新进入�
   );
   const renderWorkspace = () =>
     renderWithQuery(
-      <ChatWorkbench sessionId="chat-agent" tools={null}>
-        <p>原聊天内容</p>
-        <OpenDocumentButton documentId={document.id} />
-      </ChatWorkbench>,
+      <DocumentLeaveProvider>
+        <ChatWorkbench sessionId="chat-agent" tools={null}>
+          <p>原聊天内容</p>
+          <OpenDocumentButton documentId={document.id} />
+        </ChatWorkbench>
+      </DocumentLeaveProvider>,
     );
   const view = renderWorkspace();
   const open = await screen.findByRole("button", { name: "打开工作稿" });
@@ -101,6 +104,30 @@ it("Agent 独立文稿从回执打开到工作台，目录保留且重新进入�
   ).toBeVisible();
   expect(screen.getAllByRole("region", { name: document.title })).toHaveLength(
     1,
+  );
+  fireEvent.change(screen.getByRole("textbox", { name: "标题" }), {
+    target: { value: "临时修改" },
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: `关闭视图 ${document.title}` }),
+  );
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+  expect(screen.getByRole("textbox", { name: "标题" })).toHaveValue("临时修改");
+  fireEvent.click(
+    screen.getByRole("button", { name: `关闭视图 ${document.title}` }),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "不保存" }));
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("textbox", { name: "标题" }),
+    ).not.toBeInTheDocument(),
+  );
+  fireEvent.click(
+    within(directory).getByRole("button", { name: /Agent 文稿验收/ }),
+  );
+  expect(await screen.findByRole("textbox", { name: "标题" })).toHaveValue(
+    document.title,
   );
   view.unmount();
   renderWorkspace();

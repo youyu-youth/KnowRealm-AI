@@ -87,7 +87,10 @@ it.each([500, 409])("保存失败（%s）保留提示，重试最新编辑", asy
     await screen.findByRole("textbox", { name: "文稿正文" }),
   ).toHaveTextContent("中文正文");
   fireEvent.change(title, { target: { value: "未丢失的编辑" } });
-  expect(await screen.findByText("尚未保存")).toBeVisible();
+  expect(screen.getByText("未保存")).toBeVisible();
+  expect(revisions).toEqual([]);
+  fireEvent.click(screen.getByRole("button", { name: "保存" }));
+  expect(await screen.findByText("保存失败")).toBeVisible();
   expect(title).toHaveValue("未丢失的编辑");
   expect(screen.getByRole("button", { name: "管理" })).toBeDisabled();
   const alert = screen.getByRole("alert");
@@ -162,6 +165,8 @@ it("未知节点只读呈现，修改标题不会删去未知正文", async () =
   fireEvent.change(screen.getByRole("textbox", { name: "标题" }), {
     target: { value: "改标题" },
   });
+  expect(received).toBeUndefined();
+  fireEvent.click(screen.getByRole("button", { name: "保存" }));
   await screen.findByText("已保存 r2");
   expect(received).toEqual({
     base_revision: 1,

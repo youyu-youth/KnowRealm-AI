@@ -11,6 +11,7 @@ import {
 import { itemKey, type WorkbenchItem } from "@/features/workbench/api";
 import { WorkbenchObject } from "@/features/workbench/WorkbenchObject";
 import type { WorkbenchLayout } from "@/features/workbench/workbenchStore";
+import { useDocumentLeave } from "@/features/documents/useDocumentLeave";
 
 export function WorkbenchViews({
   items,
@@ -32,6 +33,7 @@ export function WorkbenchViews({
   onEmptyFocus: () => void;
 }) {
   const { t } = useTranslation();
+  const confirmDocumentLeave = useDocumentLeave();
   // 关闭提案只隐藏，保留本会话未提交的编辑；工作台卸载时释放。
   const [retainedKeys, setRetainedKeys] = useState<string[]>([]);
   const viewKeys = [
@@ -83,7 +85,12 @@ export function WorkbenchViews({
                     : [...layout.collapsed, itemKey(item)],
                 });
               }}
-              onClose={() => {
+              onClose={async () => {
+                if (
+                  item.kind === "document" &&
+                  !(await confirmDocumentLeave([item.id]))
+                )
+                  return;
                 rememberPosition(itemKey(item));
                 if (item.kind === "proposal" || item.kind === "document")
                   setRetainedKeys((keys) =>

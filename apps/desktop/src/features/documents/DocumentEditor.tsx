@@ -6,36 +6,30 @@ import { Input } from "@/components/ui/input";
 import {
   documentApi,
   documentKey,
-  documentListKey,
-  documentHistoryKey,
   type DocumentContent,
 } from "@/features/documents/api";
 import { PlateDocument } from "@/features/documents/PlateDocument";
 import { DocumentActions } from "@/features/documents/DocumentActions";
 import { useDocumentBinding } from "@/features/documents/useDocumentBinding";
 import { useDurableDraft } from "@/features/workbench/useDurableDraft";
+import { writeDocumentDraft } from "@/features/documents/documentDraft";
 
 export function DocumentEditor({ documentId }: { documentId: string }) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const [preview, setPreview] = useState(false);
-  const { saved, pending, payload, change, retry, reload } = useDurableDraft<
-    Awaited<ReturnType<typeof documentApi.get>>,
-    DocumentContent
-  >({
-    key: documentKey(documentId),
-    scope: `workspace-document:${documentId}`,
-    read: () => documentApi.get(documentId),
-    write: async (revision, content) => {
-      const document = await documentApi.save(documentId, revision, content);
-      void client.invalidateQueries({ queryKey: documentListKey });
-      void client.invalidateQueries({
-        queryKey: documentHistoryKey(documentId),
-      });
-      void client.invalidateQueries({ queryKey: ["chat-workbench"] });
-      return document;
-    },
-  });
+  const { saved, pending, payload, change, saveNow, isSaving, reload } =
+    useDurableDraft<
+      Awaited<ReturnType<typeof documentApi.get>>,
+      DocumentContent
+    >({
+      key: documentKey(documentId),
+      scope: `workspace-document:${documentId}`,
+      autoSave: false,
+      read: () => documentApi.get(documentId),
+      write: (revision, content) =>
+        writeDocumentDraft(client, documentId, revision, content),
+    });
   const bind = useDocumentBinding(saved.data);
   if (!saved.data || !payload || (saved.isError && !pending))
     return (
@@ -51,7 +45,20 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
       </div>
     );
   return (
-    <section className="min-w-0" aria-label={t("documents.editor")}>
+    <section
+      className="min-w-0"
+      aria-label={t("documents.editor")}
+      onKeyDown={(event) => {
+        if (
+          (event.ctrlKey || event.metaKey) &&
+          !event.altKey &&
+          event.key.toLowerCase() === "s"
+        ) {
+          event.preventDefault();
+          if (pending && !isSaving) void saveNow();
+        }
+      }}
+    >
       <div className="border-border-subtle flex flex-wrap items-center gap-2 border-b p-3">
         <Input
           aria-label={t("documents.title")}
@@ -71,17 +78,26 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
         >
           {t(preview ? "documents.edit" : "documents.preview")}
         </Button>
+        <Button
+          size="sm"
+          disabled={!pending || isSaving}
+          onClick={() => void saveNow()}
+        >
+          {t("documents.save")}
+        </Button>
         <DocumentActions document={saved.data} disabled={!!pending} />
         <span
           role="status"
           className="text-label text-muted-foreground tabular-nums"
         >
           {t(
-            pending?.error
-              ? "documents.failed"
-              : pending
-                ? "documents.saving"
-                : "documents.saved",
+            isSaving
+              ? "documents.saving"
+              : pending?.error
+                ? "documents.failed"
+                : pending
+                  ? "documents.unsaved"
+                  : "documents.saved",
             { revision: saved.data.revision },
           )}
         </span>
@@ -92,10 +108,20 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
           className="text-label flex flex-wrap items-center gap-2 p-3"
         >
           <p className="text-destructive w-full">{pending.error}</p>
-          <Button variant="outline" size="sm" onClick={retry}>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={isSaving}
+            onClick={() => void saveNow()}
+          >
             {t("documents.retry")}
           </Button>
-          <Button variant="ghost" size="sm" onClick={() => void reload()}>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={isSaving}
+            onClick={() => void reload()}
+          >
             {t("documents.reload")}
           </Button>
         </div>
