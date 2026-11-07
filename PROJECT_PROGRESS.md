@@ -12,21 +12,22 @@ KnowRealm-AI 是本地优先的个人学习与工作 Agent 工作台，桌面端
 | --- | --- | --- |
 | Chat计划工作台01～09 | 多对象布局、持久草稿、人工编辑、绑定追问、AI改稿、生成恢复、批量新建和固定版本延展 | 票面均为 ready-for-human；P0-A尚未关票，见[09实施与验收](.scratch/chat-workbench/implementation-09.md) |
 | 文稿工作台10～11 | Plate编辑、手动保存与离开提醒、跨聊天同稿、列表/副本、历史恢复和软删恢复；Agent查询和受控管理，knowledge只读 | 手动保存相关42项回归及独立真实桌面、六主题检查通过；原票仍为 ready-for-human，边界见[手动保存验收](.scratch/chat-workbench/implementation-manual-save.md)、[11管理历史](.scratch/chat-workbench/implementation-11.md) |
-| 回答摘录12 | 整条/选区加入新稿或已有稿、独立来源快照、原文校验、拖放/撤销与回跳位置 | 已提交150baa1，ready-for-human；相关前端55项、真实WebView2拖放和六主题通过，双轴评审关闭；完整测试仍有红灯，见[12实施记录](.scratch/chat-workbench/implementation-12.md) |
+| 回答摘录12 | 整条/选区加入新稿或已有稿、独立来源快照、原文校验、拖放/撤销与回跳位置 | 已提交150baa1，ready-for-human；相关前端55项、真实WebView2拖放和六主题通过，双轴评审关闭；重复失败已专项处理，原验收见[12实施记录](.scratch/chat-workbench/implementation-12.md) |
 | 通用Agent与后台任务 | 页面和Agent复用领域服务、Operation/确认卡/回执；ChatTurn管一次回答，Run管业务执行，JobRunner调度 | 第一至三阶段已实现，仍有人工验收及文档收口项；见[第二阶段收口](.scratch/general-agent-v2/issues/07-phase2-acceptance-and-docs-closure.md)、[第三阶段收口](.scratch/general-agent-v3/issues/08-recovery-acceptance-docs.md) |
 | 会话上下文管理 | 完整输入预算、持久摘要、受限原文/大输出取回、固定/排除/重置及旧历史纳入 | 01～05已实现，06为 ready-for-human，完整真实验收未完成；见[06验收票](.scratch/agent-context/issues/06-upgrade-and-real-runtime-acceptance.md) |
 | 多助手协作 | general/knowledge独立入口、共享装配、受限本地知识委派、父子预算与持久恢复 | 01～03已实现，04尚不具备完整通过条件；见[验收与阻塞项](.scratch/multi-agent-refactor/validation.md) |
 | 计划项学习闭环 | 资料学习、要求确认、精确题集准备、独立练习、评分恢复及历史 | 01～04已实现，05为 ready-for-human；见[交付验收](.scratch/plan-item-learning-loop/05-implementation.md)、[练习界面复验](.scratch/plan-item-learning-loop/practice-ui-implementation.md) |
 | CI预算快检 | 现有checks流程在长回归前运行摘要完成、重启接续和原文续读测试 | 本地4项通过，30.55秒；路径自检27类路径/3类基点及Git失败传播通过，远端CI未执行；以[工作流](.github/workflows/check.yml)为准 |
 | 原生拖放验收复用 | 专用调试程序启动/连接、独立数据、配置恢复、原生文字拖放场景和分阶段失败记录 | 环境自检6项、真实WebView2场景6项通过（34.67秒）；复用现有检查，无新增依赖或产品改动，入口见[验证约定](docs/agents/validation.md#原生摘录与拖放的复用入口) |
+| 重复失败专项 | 条件复用旧失败归属证据，修复图标、材料内容块兼容、启动占用检查及测试准备/顺序问题 | 已提交1b5c737；后端102项、前端23项及规范/类型/构建通过，快检接入现有CI；未重跑整仓全量，详见[失败登记与修复](.scratch/validation-reliability/known-failures.md) |
 | Windows首发 | v0.1.0使用独立发布基点，已记录打包、安装及后端启动验证 | 该版本不包含后续Chat工作台，不能作为当前分支的验收依据；见[发布记录](.scratch/release-v0.1.0/implementation.md) |
 
 工作台13～20票面为 ready-for-agent，尚未实施；按[工单索引](.scratch/chat-workbench/ticket-breakdown.proposed.md)及各票阻塞关系推进。12号保留真实输入法、原生窄窗及用户负责的系统缩放验收。当前能力不代表15号AI正文编辑或17～19号正式资产沉淀已实现。
 
 ## 已知问题与待验收
 
-- **完整测试仍有红灯。** 工作台12在150baa1完成一次统一all：前端943通过/1失败，后端1666通过/8失败，无中断或未完成项；本票3项API及前端相关55项通过。图标及7项后端失败在独立基点同形复现，另1项委派测试在基点及当前定向复测通过、根因未确认；不能宣称全量通过，详见[12收尾记录](.scratch/chat-workbench/implementation-12.md)。
-- **历史失败与时序问题没有关闭。** 图标重复、委派供应商变化恢复、时间工具预算、检索/输出投影、摘要输入前提和长报告问题仍保留；另有一次草稿提案可见性时序失败，基点及定向复测通过，但根因未确认。不要以一次定向通过判定这些问题已修复。
+- **当前整仓全量尚未重新确认。** 工单12旧全量中的图标及8项后端失败已专项定位修正，后端102项组合回归通过；历史全量结果保留在[12收尾记录](.scratch/chat-workbench/implementation-12.md)，当前相关通过不替代全量。状态及复核条件统一见[失败登记](.scratch/validation-reliability/known-failures.md)。
+- **其他历史失败与时序问题仍保留。** 委派供应商变化恢复和草稿提案可见性时序问题不在本轮关闭范围；修正测试对并发请求顺序的依赖，不代表所有委派竞态已消除。旧失败只有满足验证规范的条件才能复用归属证据，当前测试仍执行、失败仍保持红灯。
 - **多助手仍有实际交付缺口。** 供应商变化时子任务恢复竞态、无明确关键词提示时的检索可靠性、窄窗大字号布局未收口；完整供应商故障与原生组合仍待验，详见[04阻塞项](.scratch/multi-agent-refactor/validation.md)。
 - **原生、模型和系统缩放分别验收。** 工作台11已有真实模型、WebView2及六主题操作证据；最后列表刷新修复仅补了组件回归。Windows系统缩放由用户验证，中文输入法仍留人工项；其他功能按各票证据判断，不能把一票通过推广到全产品。
 - **上下文及练习仍有真实场景缺口。** 上下文06的真实供应商输入超限未触发，完整语义遗漏审计、原生和旧构建真机升级待验；提高验证额度不证明默认额度可靠。计划学习05的真实模型质量、用量及未覆盖原生分支仍待验。
