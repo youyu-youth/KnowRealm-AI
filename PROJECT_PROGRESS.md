@@ -17,7 +17,7 @@ KnowRealm-AI 是本地优先的个人学习与工作 Agent 工作台，桌面端
 | 会话上下文管理 | 完整输入预算、持久摘要、受限原文/大输出取回、固定/排除/重置及旧历史纳入 | 01～05已实现，06为 ready-for-human，完整真实验收未完成；见[06验收票](.scratch/agent-context/issues/06-upgrade-and-real-runtime-acceptance.md) |
 | 多助手协作 | general/knowledge独立入口、共享装配、受限本地知识委派、父子预算与持久恢复 | 01～03已实现，04尚不具备完整通过条件；见[验收与阻塞项](.scratch/multi-agent-refactor/validation.md) |
 | 计划项学习闭环 | 资料学习、要求确认、精确题集准备、独立练习、评分恢复及历史 | 01～04已实现，05为 ready-for-human；见[交付验收](.scratch/plan-item-learning-loop/05-implementation.md)、[练习界面复验](.scratch/plan-item-learning-loop/practice-ui-implementation.md) |
-| CI预算快检 | 现有checks流程在长回归前运行摘要完成、重启接续和原文续读测试 | 本地4项通过，30.55秒；路径自检27类路径/3类基点及Git失败传播通过，远端CI未执行；以[工作流](.github/workflows/check.yml)为准 |
+| CI相关快检 | 现有checks保留预算快检，后端工作台回归已包含回答摘录；仅修改摘录测试也触发 | 摘录/文稿保存23项通过（`.pytest-tmp-runs/20261107T124147Z-539b389f`）；范围自检30类路径/3类基点及Git失败传播、YAML/命令接线检查通过，远端CI未执行；以[工作流](.github/workflows/check.yml)为准 |
 | 原生拖放验收复用 | 专用调试程序启动/连接、独立数据、配置恢复、原生文字拖放场景和分阶段失败记录 | 环境自检6项、真实WebView2场景6项通过（34.67秒）；复用现有检查，无新增依赖或产品改动，入口见[验证约定](docs/agents/validation.md#原生摘录与拖放的复用入口) |
 | 重复失败专项 | 条件复用旧失败归属证据，修复图标、材料内容块兼容、启动占用检查及测试准备/顺序问题 | 已提交1b5c737；后端102项、前端23项及规范/类型/构建通过，快检接入现有CI；未重跑整仓全量，详见[失败登记与修复](.scratch/validation-reliability/known-failures.md) |
 | Windows首发 | v0.1.0使用独立发布基点，已记录打包、安装及后端启动验证 | 该版本不包含后续Chat工作台，不能作为当前分支的验收依据；见[发布记录](.scratch/release-v0.1.0/implementation.md) |
