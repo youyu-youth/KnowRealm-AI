@@ -1,6 +1,6 @@
 # 项目交接
 
-更新：2026-11-06。本文只保留当前状态、未关闭问题、下一步和证据入口。
+更新：2026-11-07。本文只保留当前状态、未关闭问题、下一步和证据入口。
 维护：不超过200行、8000字符；详细实现及测试经过放在对应实施记录，完成或失效的事项及时替换。
 
 ## 当前状态
@@ -18,6 +18,7 @@ KnowRealm-AI 是本地优先的个人学习与工作 Agent 工作台，桌面端
 | 多助手协作 | general/knowledge独立入口、共享装配、受限本地知识委派、父子预算与持久恢复 | 01～03已实现，04尚不具备完整通过条件；见[验收与阻塞项](.scratch/multi-agent-refactor/validation.md) |
 | 计划项学习闭环 | 资料学习、要求确认、精确题集准备、独立练习、评分恢复及历史 | 01～04已实现，05为 ready-for-human；见[交付验收](.scratch/plan-item-learning-loop/05-implementation.md)、[练习界面复验](.scratch/plan-item-learning-loop/practice-ui-implementation.md) |
 | CI预算快检 | 现有checks流程在长回归前运行摘要完成、重启接续和原文续读测试 | 本地4项通过，30.55秒；路径自检27类路径/3类基点及Git失败传播通过，远端CI未执行；以[工作流](.github/workflows/check.yml)为准 |
+| 原生拖放验收复用 | 专用调试程序启动/连接、独立数据、配置恢复、原生文字拖放场景和分阶段失败记录 | 环境自检6项、真实WebView2场景6项通过（34.67秒）；复用现有检查，无新增依赖或产品改动，入口见[验证约定](docs/agents/validation.md#原生摘录与拖放的复用入口) |
 | Windows首发 | v0.1.0使用独立发布基点，已记录打包、安装及后端启动验证 | 该版本不包含后续Chat工作台，不能作为当前分支的验收依据；见[发布记录](.scratch/release-v0.1.0/implementation.md) |
 
 工作台13～20票面为 ready-for-agent，尚未实施；按[工单索引](.scratch/chat-workbench/ticket-breakdown.proposed.md)及各票阻塞关系推进。12号保留真实输入法、原生窄窗及用户负责的系统缩放验收。当前能力不代表15号AI正文编辑或17～19号正式资产沉淀已实现。

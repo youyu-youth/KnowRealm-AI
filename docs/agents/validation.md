@@ -120,6 +120,27 @@ python -X utf8 scripts/desktop_browser_smoke.py --frontend-url http://127.0.0.1:
 
 预算测试在执行轮次前先验证夹具的场景前提：使用生产完整输入计量，确认实际工具定义参与计量、输入是否触发压缩、原输入应能容纳还是应超限。前提变化应明确报告实际输入、预算和工具成本，先校准场景，保留独立的预算边界、重试次数和持久消费断言；不扩大等待超时来掩盖场景变化。现有例子为 `test_conversation_compaction.py` 的 `assert_compaction_fixture`。
 
+## 原生摘录与拖放的复用入口
+
+涉及文字拖放时，先检查接口与独立数据目录，再跑一次最小真实投放；确认原生拖动已触发后，才检查业务结果。组件测试负责菜单、保存和撤销，浏览器/WebView2 负责文字选择、投放位置与编辑器默认插入行为，不在 jsdom 中反复补造光标定位能力。遇到事件冲突先核对当前安装版本的事件处理实现。
+
+复用 `scripts/desktop_acceptance_session.py` 管理专用调试程序、配置备份恢复及本次进程树；复用 `desktop_acceptance_checks.py` 的外观、几何和键盘检查。输出目录必须全新，日志与数据保留供定位，不自动递归删除。程序必须使用独立应用标识，`--config` 必须对应该程序实际使用的 `desktop.json`；禁止传正式程序或正在使用的调试程序。运行时再次核对实际数据目录，匹配后才建立业务夹具。
+
+先启动本仓库前端开发服务，再运行已安装 Python Playwright 的脚本（不自动构建原生程序或安装依赖）：
+
+```powershell
+pnpm --filter @knowrealm/desktop dev --host localhost
+# 在另一终端运行；替换为已构建的专用调试程序和对应配置路径。
+python -X utf8 scripts/desktop_answer_excerpts_smoke.py --executable <专用程序.exe> --config <专用配置目录/desktop.json> --output .scratch/<任务>/.tmp/native-<本轮编号>
+python -X utf8 scripts/test_desktop_acceptance_session.py -v
+```
+
+场景脚本的 `--help` 列出前端地址与调试端口参数。脚本通过 SQLite 建立固定聊天夹具（无模型调用），摘录和保存走真实 API，真实鼠标手势验证插入、Esc 取消、只读拒绝、来源保存、无重复普通文本及键盘菜单取消；不代表完整主题、输入法或 Windows 缩放验收。
+
+每轮输出 `result.json`、`environment.json`、原生进程日志及成功/失败截图。结果阶段区分 `environment`（连接与隔离）、`fixture`（测试数据）、`gesture`（原生拖动未触发）、`product`（已触发后的行为），避免把驱动失败当作产品错误。必验项未执行保持 NOT_RUN，失败退出非零；配置变化或进程退出失败不报恢复成功，按 `environment.json` 和原配置备份处理，不换删除方式绕过策略拒绝。
+
+2026-11-07 固化验证：环境恢复6项自检通过；真实 WebView2 场景6项通过、耗时34.67秒，原生进程已退出且专用配置按原字节恢复。证据为 `.scratch/chat-workbench/.tmp/drag-optimization/native-6/{result,environment}.json`。此前驱动准备失败记录保留在同目录 native-1～5，不计为通过；本记录不替代未来工单的实际运行，也不代表安装包、输入法或系统缩放验收。
+
 ## 验收证据
 
 开工时在当前工单中明确至少一条完整验证路径：真实生产入口 → 处理/裁剪 → 持久化 → Tool/API 消费 → 模型输入或页面。列出测试数据、替身边界、通过条件和证据位置。优先复用已有夹具及测试；模型/网络替身只替换外部边界，不绕过本票要验证的生产处理。
