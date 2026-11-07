@@ -3,6 +3,7 @@
 import asyncio
 import json
 from collections.abc import AsyncIterator
+from math import ceil
 from pathlib import Path
 from typing import Any, cast
 
@@ -118,6 +119,33 @@ async def configure(client: Any, window: int = 65000) -> None:
         },
     )
     assert response.status_code == 200
+
+
+async def configure_for_input(
+    client: Any, session_id: str, content: str, *, headroom: int, compact: bool = False
+) -> dict[str, int]:
+    """以生产完整输入计量准备测试容量，额外空间仅留给本场景的消息/工具结果。"""
+    response = await client.post(
+        f"/api/chat-sessions/{session_id}/context/estimates", json={"content": content}
+    )
+    assert response.status_code == 200, response.text
+    estimate = response.json()["next_estimate"]
+    assert estimate is not None and estimate["tool_count"] > 0, response.text
+    target = estimate["input_tokens"] + headroom
+    if not compact:
+        # 非摘要场景要低于80%压缩触发线，避免替身被意外当作摘要模型调用。
+        target = ceil(target / 0.8)
+    budget = {"context_window": 128000, "input_limit": ceil(target / 0.8)}
+    configured = await client.put(
+        "/api/settings/providers/llm",
+        json={
+            "base_url": "https://stub.example.com/v1",
+            "model": "stub-chat-model",
+            "model_budget": budget,
+        },
+    )
+    assert configured.status_code == 200, configured.text
+    return budget
 
 
 async def assert_compaction_fixture(client: Any, session_id: str, *, fits: bool) -> None:
@@ -737,8 +765,8 @@ async def test_invalid_summary_never_activates_and_only_safe_input_falls_back(
     summary_model(monkeypatch, calls, invalid=True)
     async with turns_app(tmp_path, monkeypatch) as (app, client, captured):
         sid = await create_session(client)
+        await configure_for_input(client, sid, "继续", headroom=8000, compact=True)
         ids = await seed_history(app, sid, 8, size)
-        await configure(client, 60000)
         await assert_compaction_fixture(client, sid, fits=expected == "COMPLETED")
         turn_id = (
             await submit(client, sid, "继续", request_id=f"compaction-invalid-{size}")

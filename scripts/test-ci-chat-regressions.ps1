@@ -43,6 +43,8 @@ try {
         @{ Paths = @('backend/tests/test_bound_input.py'); Chat = $true },
         @{ Paths = @('backend/tests/test_workspace_documents.py'); Chat = $true },
         @{ Paths = @('backend/tests/test_conversation_compaction.py'); Chat = $true },
+        @{ Paths = @('backend/tests/test_agent_time.py'); Chat = $true },
+        @{ Paths = @('backend/tests/test_parallel_delegations.py'); Chat = $true },
         @{ Paths = @('backend/tests/test_context_retrieval.py'); Chat = $true },
         @{ Paths = @('backend/tests/sidecar_chat_wait_fixture.py'); Chat = $true },
         @{ Paths = @('packages/api-types/src/schema.d.ts'); Chat = $true },

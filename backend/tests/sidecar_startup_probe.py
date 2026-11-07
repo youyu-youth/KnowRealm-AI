@@ -25,4 +25,5 @@ try:
     main()
 finally:
     faulthandler.cancel_dump_traceback_later()
+    mark("application_imported" if "app.main" in sys.modules else "application_not_imported")
     mark("exited")

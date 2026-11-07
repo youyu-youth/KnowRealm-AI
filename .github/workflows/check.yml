@@ -41,7 +41,7 @@ jobs:
             '^apps/desktop/(package\.json|vite\.config\.|vitest\.config\.|tsconfig)',
             '^backend/app/(modules/(agent|learning_plan|workspace_document|library|course|record|settings|llm|jobs)/|db/|core/|main\.py$)',
             '^backend/migrations/',
-            '^backend/tests/(test_(bound_input|chat_turns|chat_workbench|context_budget|context_pins|conversation_compaction|context_retrieval|plan_editing|workspace_documents)\.py|conftest\.py|plan_draft_helpers\.py)$',
+            '^backend/tests/(test_(agent_time|parallel_delegations|bound_input|chat_turns|chat_workbench|context_budget|context_pins|conversation_compaction|context_retrieval|plan_editing|workspace_documents)\.py|conftest\.py|plan_draft_helpers\.py)$',
             '^backend/tests/.*fixture\.py$',
             '^backend/(pyproject\.toml|uv\.lock|scripts/run_tests\.py)$',
             '^packages/api-types/',
@@ -87,6 +87,7 @@ jobs:
           src/features/documents
           src/features/chat/BoundInputFlow.test.tsx
           src/features/chat/ChatMessageList.test.tsx
+          src/features/chat/toolIcons.test.ts
           src/features/chat/useChatTurns.test.tsx
           src/pages/chat.test.tsx
       - name: Chat and workbench backend regressions
@@ -100,6 +101,13 @@ jobs:
           tests/test_context_budget.py
           tests/test_context_pins.py
           tests/test_plan_editing.py
+          tests/test_agent_time.py::test_time_tools_share_call_budget
+          tests/test_context_retrieval.py::test_source_scope_shared_ref_version_archive_and_material_budget
+          tests/test_context_retrieval.py::test_compacted_source_is_read_through_real_framework_tool
+          tests/test_context_retrieval.py::test_large_output_projection_preserves_snapshot_and_is_readable
+          tests/test_conversation_compaction.py::test_invalid_summary_never_activates_and_only_safe_input_falls_back
+          tests/test_parallel_delegations.py::test_reverse_completion_rejects_third_child_and_nested_delegation
+          tests/test_parallel_delegations.py::test_long_reports_remain_readable_after_budget_projection
       - name: Preserve regression diagnostics
         if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

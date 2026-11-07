@@ -181,7 +181,7 @@ async def test_get_current_time_unbound_returns_structured_error() -> None:
 
 @pytest.mark.anyio
 async def test_time_tools_share_call_budget(tmp_path: Path) -> None:
-    """时间工具计入统一每轮预算：超限软引导（ok=True + 引导语，检索先例）。"""
+    """时间工具遵循统一预算契约：超限返回可识别且不可重试的拒绝。"""
     async with bare_db(tmp_path) as session_factory:
         runtime = AgentRuntimeContext(
             session_factory=session_factory, session_id="sess-time", user_timezone=SHANGHAI
@@ -192,7 +192,9 @@ async def test_time_tools_share_call_budget(tmp_path: Path) -> None:
             payload = cast("dict[str, Any]", json.loads(await get_current_time.ainvoke({})))
         finally:
             reset_agent_runtime_context(token)
-    assert payload["ok"] is True
+    assert payload["ok"] is False
+    assert payload["error"] == "TOOL_CALL_LIMIT"
+    assert payload["retryable"] is False
     assert payload["current"] is None
     assert "上限" in cast("str", payload["message"])
 

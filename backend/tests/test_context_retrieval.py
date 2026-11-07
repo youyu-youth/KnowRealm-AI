@@ -36,7 +36,13 @@ from tests.test_chat_turns import (
     wait_terminal,
 )
 from tests.test_chat_turns_recovery import recovery_app
-from tests.test_conversation_compaction import configure, seed_history, summary_model
+from tests.test_conversation_compaction import (
+    assert_compaction_fixture,
+    configure,
+    configure_for_input,
+    seed_history,
+    summary_model,
+)
 
 
 @pytest.fixture
@@ -434,6 +440,7 @@ async def test_source_scope_shared_ref_version_archive_and_material_budget(
         assert (await client.post(base, json=record)).status_code == 404
         assert (await client.post(base, json=item)).status_code == 404
         mounted = await create_session(client, scope="RECORD", record_id=REC_ML_PAPER)
+        material_budget = await configure_for_input(client, mounted, "梯度下降", headroom=4000)
         ids = await seed_history(app, mounted, 1, 20)
         async with app.state.session_factory() as db, db.begin():
             await db.execute(
@@ -443,7 +450,14 @@ async def test_source_scope_shared_ref_version_archive_and_material_budget(
         from app.modules.llm import service
 
         cast(Any, service.ChatOpenAI).replies[:] = [["相关片段回答"], ["全文回答"]]
-        await configure(client, 60000)
+        material_estimate = (
+            await client.post(
+                f"/api/chat-sessions/{mounted}/context/estimates", json={"content": "梯度下降"}
+            )
+        ).json()["next_estimate"]
+        assert material_estimate["input_tokens"] < material_estimate["usable_budget"] * 0.8, (
+            material_estimate
+        )
         turn = (await submit(client, mounted, "梯度下降", request_id="material-snippets")).json()[
             "id"
         ]
@@ -487,7 +501,16 @@ async def test_source_scope_shared_ref_version_archive_and_material_budget(
             client, scope="LIBRARY_ITEM", library_item_id=ITEM_ML_PAPER
         )
         cast(Any, service.ChatOpenAI).replies.extend([["资料片段回答"]])
-        await configure(client, 60000)
+        # 恢复大材料写入前计量的容量；不能用全文反算预算，否则片段场景会变成全文。
+        configured = await client.put(
+            "/api/settings/providers/llm",
+            json={
+                "base_url": "https://stub.example.com/v1",
+                "model": "stub-chat-model",
+                "model_budget": material_budget,
+            },
+        )
+        assert configured.status_code == 200, configured.text
         turn = (
             await submit(client, item_session, "梯度下降", request_id="item-material-snippets")
         ).json()["id"]
@@ -589,9 +612,9 @@ async def test_compacted_source_is_read_through_real_framework_tool(
     summary_model(monkeypatch, calls)
     async with turns_app(tmp_path, monkeypatch, replies=[["压缩完成"]]) as (app, client, captured):
         sid = await create_session(client)
+        await configure_for_input(client, sid, "继续", headroom=8000, compact=True)
         ids = await seed_history(app, sid, 16, 1000)
-        # 设置工具扩展后，留出原文读取闭环成本，仍由长历史触发压缩。
-        await configure(client, 50000)
+        await assert_compaction_fixture(client, sid, fits=False)
         turn = (await submit(client, sid, "继续", request_id="retrieval-compact")).json()["id"]
         assert (await wait_terminal(client, turn))["status"] == "COMPLETED"
         view = (await client.get(f"/api/chat-sessions/{sid}/context")).json()
@@ -643,7 +666,7 @@ async def test_large_output_projection_preserves_snapshot_and_is_readable(
         tmp_path, monkeypatch, replies=[ToolCallReply("temporary_output", {}), ["保存完成"]]
     ) as (app, client, captured):
         sid = await create_session(client)
-        await configure(client, 60000)
+        await configure_for_input(client, sid, "获取大结果", headroom=4000)
         turn = (await submit(client, sid, "获取大结果", request_id="retrieval-output")).json()["id"]
         result = await wait_terminal(client, turn)
         assert result["status"] == "COMPLETED", result
