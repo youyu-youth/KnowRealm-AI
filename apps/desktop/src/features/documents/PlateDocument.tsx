@@ -25,6 +25,14 @@ import {
   documentSelections,
 } from "@/features/documents/DocumentIdContext";
 import { useAnswerExcerptInsertion } from "@/features/documents/useAnswerExcerptInsertion";
+import { ObjectReferenceNode } from "@/features/documents/ObjectReferenceNode";
+import { useObjectReferenceInsertion } from "@/features/documents/useObjectReferenceInsertion";
+import { ObjectReferenceAnnouncement } from "@/features/documents/objectReferences";
+
+const ObjectReferencePlugin = createPlatePlugin({
+  key: "object_reference",
+  node: { isElement: true, isVoid: true, component: ObjectReferenceNode },
+});
 
 const AnswerReferencePlugin = createPlatePlugin({
   key: "answer_reference",
@@ -54,6 +62,7 @@ const supported = [
   "equation",
   "inline_equation",
   "answer_reference",
+  "object_reference",
 ];
 
 export function PlateDocument({
@@ -105,10 +114,13 @@ export function PlateDocument({
       EquationPlugin,
       InlineEquationPlugin,
       AnswerReferencePlugin,
+      ObjectReferencePlugin,
     ],
     components: Object.fromEntries(
       supported
-        .filter((type) => type !== "answer_reference")
+        .filter(
+          (type) => !["answer_reference", "object_reference"].includes(type),
+        )
         .map((type) => [type, DocumentNode]),
     ),
     nodeId: {
@@ -127,6 +139,14 @@ export function PlateDocument({
     preview,
     onEdit,
   );
+  const references = useObjectReferenceInsertion(
+    editor,
+    root,
+    unsupported || preview,
+  );
+  const dropFeedback = references.feedback ?? feedback;
+  const captureDrop = (event: React.DragEvent) =>
+    references.onDropCapture(event) || onDropCapture(event);
   useEffect(() => {
     if (!documentId || unsupported) return;
     const selection = documentSelections.get(documentId);
@@ -184,49 +204,56 @@ export function PlateDocument({
         role="group"
         aria-label={t("documents.excerpts.dropTarget")}
         className="relative min-w-0"
-        onDropCapture={onDropCapture}
-        onDragOverCapture={onDropCapture}
+        onDropCapture={captureDrop}
+        onDragOverCapture={captureDrop}
       >
-        <Plate
-          editor={editor}
-          readOnly={preview}
-          onValueChange={({ value }) => {
-            if (replacing.current) {
-              replacing.current = false;
-              return;
-            }
-            // 外部恢复的 setValue 回调可能仍引用上一帧，不能将旧标题或正文再写回。
-            const latest = current.current;
-            if (
-              !latest.preview &&
-              JSON.stringify(value) !== JSON.stringify(latest.content.body)
-            )
-              latest.onChange({ ...latest.content, body: value });
-          }}
-        >
-          {!preview ? <DocumentToolbar onUseNodes={onUseNodes} /> : null}
-          <PlateContent
-            onDrop={onDropCapture}
-            onDragOver={onDropCapture}
-            aria-label={t("documents.body")}
-            className="text-body text-ink caret-primary selection:bg-learning-soft min-h-64 min-w-0 overflow-x-auto px-5 py-6 leading-relaxed outline-offset-[-2px] focus-visible:outline-2"
-          />
-        </Plate>
-        {feedback === "rejected" ? (
+        <ObjectReferenceAnnouncement.Provider value={references.announce}>
+          <Plate
+            editor={editor}
+            readOnly={preview}
+            onValueChange={({ value }) => {
+              if (replacing.current) {
+                replacing.current = false;
+                return;
+              }
+              // 外部恢复的 setValue 回调可能仍引用上一帧，不能将旧标题或正文再写回。
+              const latest = current.current;
+              if (
+                !latest.preview &&
+                JSON.stringify(value) !== JSON.stringify(latest.content.body)
+              )
+                latest.onChange({ ...latest.content, body: value });
+            }}
+          >
+            {!preview ? (
+              <DocumentToolbar
+                onUseNodes={onUseNodes}
+                onInsertReference={references.insert}
+              />
+            ) : null}
+            <PlateContent
+              onDrop={captureDrop}
+              onDragOver={captureDrop}
+              aria-label={t("documents.body")}
+              className="text-body text-ink caret-primary selection:bg-learning-soft min-h-64 min-w-0 overflow-x-auto px-5 py-6 leading-relaxed outline-offset-[-2px] focus-visible:outline-2"
+            />
+          </Plate>
+        </ObjectReferenceAnnouncement.Provider>
+        {dropFeedback === "rejected" ? (
           <p
             role="status"
             className="bg-surface-raised text-destructive absolute inset-x-2 top-2 p-2 text-sm"
           >
             {t("documents.excerpts.rejected")}
           </p>
-        ) : feedback ? (
+        ) : dropFeedback ? (
           <div
             className="border-learning pointer-events-none absolute inset-x-5 border-t-2"
-            style={{ top: feedback.top }}
+            style={{ top: dropFeedback.top }}
           >
             <span className="bg-surface-raised text-learning-foreground text-label px-2">
               {t("documents.excerpts.insertAt", {
-                position: feedback.index + 1,
+                position: dropFeedback.index + 1,
               })}
             </span>
           </div>
@@ -237,6 +264,7 @@ export function PlateDocument({
           aria-live="polite"
         >
           {announcement}
+          {references.announcement}
         </p>
       </div>
     </DocumentIdContext.Provider>

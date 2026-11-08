@@ -1,3 +1,4 @@
+import { useReferencePosition } from "@/features/documents/useReferencePosition";
 import { useContext, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -5,7 +6,6 @@ import { ArrowUp, ArrowDown, Trash2 } from "lucide-react";
 import {
   PlateElement,
   useEditorRef,
-  useEditorSelector,
   useReadOnly,
   type PlateElementProps,
 } from "platejs/react";
@@ -32,20 +32,7 @@ export function AnswerReferenceNode(props: PlateElementProps) {
   const openCitation = useOpenCitation();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const { path, up, down } = useEditorSelector(
-    (editor) => {
-      const path = editor.api.findPath(props.element);
-      let up = path ? path[0] - 1 : -1;
-      let down = path ? path[0] + 1 : editor.children.length;
-      const isBlank = (index: number) =>
-        editor.children[index].type === "p" &&
-        editor.api.isEmpty(editor.children[index]);
-      while (up >= 0 && isBlank(up)) up -= 1;
-      while (down < editor.children.length && isBlank(down)) down += 1;
-      return { path, up, down };
-    },
-    [props.element],
-  );
+  const { path, up, down } = useReferencePosition(props.element);
   const source = async (index?: number) => {
     setBusy(true);
     setError("");

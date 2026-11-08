@@ -6,16 +6,28 @@ import { ListPlugin } from "@platejs/list-classic/react";
 import { CodeBlockPlugin } from "@platejs/code-block/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ObjectReferencePicker } from "@/features/documents/ObjectReferencePicker";
+import type { ObjectReference } from "@/features/documents/objectReferences";
 
 export function DocumentToolbar({
   onUseNodes,
+  onInsertReference,
 }: {
   onUseNodes?: (nodeIds: string[]) => void;
+  onInsertReference: (reference: ObjectReference) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const editor = useEditorRef();
   const hasSelection = useEditorSelector((editor) => !!editor.selection, []);
+  const inReference = useEditorSelector(
+    (editor) =>
+      !!editor.selection &&
+      editor.children[editor.selection.focus.path[0]]?.type ===
+        "object_reference",
+    [],
+  );
   const [link, setLink] = useState<string | null>(null);
+  const [referencesOpen, setReferencesOpen] = useState(false);
   return (
     <div
       className="border-border-subtle bg-paper flex flex-wrap gap-1 border-b p-2"
@@ -34,7 +46,12 @@ export function DocumentToolbar({
                 {
                   match: (node) =>
                     editor.api.isBlock(node) &&
-                    node.type !== "answer_reference",
+                    !(
+                      "type" in node &&
+                      ["answer_reference", "object_reference"].includes(
+                        String(node.type),
+                      )
+                    ),
                 },
               ),
           ],
@@ -46,7 +63,12 @@ export function DocumentToolbar({
                 {
                   match: (node) =>
                     editor.api.isBlock(node) &&
-                    node.type !== "answer_reference",
+                    !(
+                      "type" in node &&
+                      ["answer_reference", "object_reference"].includes(
+                        String(node.type),
+                      )
+                    ),
                 },
               ),
           ],
@@ -86,6 +108,17 @@ export function DocumentToolbar({
           key={name}
           variant="ghost"
           size="sm"
+          disabled={
+            inReference &&
+            [
+              "heading",
+              "paragraph",
+              "bullets",
+              "numbered",
+              "code",
+              "table",
+            ].includes(name)
+          }
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => {
             action();
@@ -149,6 +182,20 @@ export function DocumentToolbar({
             {t("documents.insert")}
           </Button>
         </form>
+      ) : null}
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-expanded={referencesOpen}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => setReferencesOpen(!referencesOpen)}
+      >
+        {t("documents.references.insert")}
+      </Button>
+      {referencesOpen ? (
+        <ObjectReferencePicker
+          onInsert={(reference) => void onInsertReference(reference)}
+        />
       ) : null}
     </div>
   );

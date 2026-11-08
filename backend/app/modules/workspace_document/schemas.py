@@ -72,6 +72,10 @@ class WorkspaceDocumentSave(BaseModel):
                 from app.modules.workspace_document.excerpt_schemas import AnswerReferenceNode
 
                 AnswerReferenceNode.model_validate(node)
+            if node.get("type") == "object_reference":
+                from app.modules.workspace_document.reference_schemas import ObjectReferenceNode
+
+                ObjectReferenceNode.model_validate(node)
             pending.extend(children)
         return body
 

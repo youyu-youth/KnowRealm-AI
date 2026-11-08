@@ -2,7 +2,7 @@ import { useLearningVisit } from "@/features/today/useLearningVisit";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -44,6 +44,7 @@ type RecordDetailPageProps = {
   highlight?: string;
   /** 来源锚点分片 id：优先于摘录文本精确定位（同一摘录多次出现时不误落首次）。 */
   segmentId?: string;
+  assetId?: string;
   onTabChange: (tab: RecordDetailTab) => void;
   onDeleted: (courseId: string | null) => void | Promise<void>;
 };
@@ -65,10 +66,12 @@ export function RecordDetailPage({
   tab,
   highlight,
   segmentId,
+  assetId,
   onTabChange,
   onDeleted,
 }: RecordDetailPageProps) {
   const { t } = useTranslation();
+  const assetRoot = useRef<HTMLElement>(null);
   const queryClient = useQueryClient();
   const [isDeleting, setIsDeleting] = useState(false);
   const [streamConnected, setStreamConnected] = useState(false);
@@ -82,6 +85,25 @@ export function RecordDetailPage({
         : failureCount < 2,
   });
   const isProcessing = processingStatuses.has(record.data?.status ?? "");
+  useEffect(() => {
+    const root = assetRoot.current;
+    if (!assetId || !root) return;
+    const locate = () => {
+      const asset = root.querySelector<HTMLElement>(
+        `[data-learning-asset="${CSS.escape(assetId)}"]`,
+      );
+      if (!asset) return false;
+      asset.scrollIntoView({ block: "center" });
+      asset.focus({ preventScroll: true });
+      return true;
+    };
+    if (locate()) return;
+    const observer = new MutationObserver(() => {
+      if (locate()) observer.disconnect();
+    });
+    observer.observe(root, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [assetId, tab, record.isSuccess]);
   useLearningVisit(
     { kind: "RECORD", target_id: recordId, record_tab: tab },
     record.isSuccess && !isDeleting,
@@ -191,7 +213,10 @@ export function RecordDetailPage({
     "text-body text-muted-foreground hover:text-ink-strong focus-visible:ring-ring/40 -ml-1 flex items-center gap-1.5 rounded-sm transition-colors focus-visible:ring-3";
 
   return (
-    <section className="work-surface-enter max-w-workbench px-content mx-auto flex min-h-full min-w-0 flex-col py-8">
+    <section
+      ref={assetRoot}
+      className="work-surface-enter max-w-workbench px-content mx-auto flex min-h-full min-w-0 flex-col py-8"
+    >
       {backLink ??
         (detail.course_id ? (
           <Link

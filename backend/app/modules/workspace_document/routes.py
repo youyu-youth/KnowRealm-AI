@@ -10,6 +10,12 @@ from app.modules.workspace_document.excerpt_schemas import (
     AnswerSourceOut,
 )
 from app.modules.workspace_document.excerpts import AnswerExcerptService
+from app.modules.workspace_document.reference_schemas import (
+    ObjectReferenceList,
+    ObjectReferencePreview,
+    ReferenceKind,
+)
+from app.modules.workspace_document.references import ObjectReferenceService
 from app.modules.workspace_document.schemas import (
     DocumentHistorySummary,
     DocumentListOut,
@@ -42,6 +48,29 @@ async def answer_excerpt_source(
     excerpt_id: UUID, session: AsyncSession = Depends(get_db)
 ) -> AnswerSourceOut:
     return await AnswerExcerptService.source(session, str(excerpt_id))
+
+
+@router.get("/object-references", response_model=ObjectReferenceList)
+async def object_references(
+    session_id: UUID | None = None,
+    query: str = Query(default="", max_length=200),
+    session: AsyncSession = Depends(get_db),
+) -> ObjectReferenceList:
+    return await ObjectReferenceService.list_references(
+        session, str(session_id) if session_id else None, query
+    )
+
+
+@router.get("/object-references/{kind}/{object_id}", response_model=ObjectReferencePreview)
+async def object_reference_preview(
+    kind: ReferenceKind,
+    object_id: UUID,
+    session_id: UUID | None = None,
+    session: AsyncSession = Depends(get_db),
+) -> ObjectReferencePreview:
+    return await ObjectReferenceService.preview(
+        session, kind, str(object_id), str(session_id) if session_id else None
+    )
 
 
 @router.get("", response_model=DocumentListOut)

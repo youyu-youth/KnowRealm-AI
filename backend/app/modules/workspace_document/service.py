@@ -294,6 +294,13 @@ class WorkspaceDocumentService:
                 sources.add(f"excerpt:{excerpt.id}")
                 parts.append(excerpt.content + "\n")
                 return
+            if node.get("type") == "object_reference" and included:
+                from app.modules.workspace_document.reference_schemas import ObjectReferenceNode
+
+                reference = ObjectReferenceNode.model_validate(node).reference
+                sources.update(inherited_sources | {f"record:{reference.record_id}"})
+                parts.append(f"[{reference.kind}:{reference.object_id}] {reference.title}\n")
+                return
             source = node.get("source_id")
             if isinstance(source, str) and source.startswith(("record:", "library:", "document:")):
                 inherited_sources = inherited_sources | {source}

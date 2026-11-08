@@ -6,6 +6,7 @@ type RecordDetailSearch = {
   tab?: "transcript" | "knowledge-points" | "quiz" | "review" | "todo";
   highlight?: string;
   segmentId?: string;
+  assetId?: string;
   studyItem?: string;
   studyVisit?: string;
 };
@@ -29,6 +30,9 @@ export const Route = createFileRoute("/records/$recordId")({
     ...(typeof search.segmentId === "string" && search.segmentId
       ? { segmentId: search.segmentId }
       : {}),
+    ...(typeof search.assetId === "string" && search.assetId
+      ? { assetId: search.assetId }
+      : {}),
   }),
   component: RecordDetailRoute,
 });
@@ -39,6 +43,7 @@ export function RecordDetailRoute() {
     tab = "summary",
     highlight,
     segmentId,
+    assetId,
     studyItem,
     studyVisit,
   } = Route.useSearch();
@@ -70,6 +75,7 @@ export function RecordDetailRoute() {
       tab={tab}
       highlight={highlight}
       segmentId={segmentId}
+      assetId={assetId}
       onTabChange={(nextTab) =>
         void navigate({
           to: "/records/$recordId",

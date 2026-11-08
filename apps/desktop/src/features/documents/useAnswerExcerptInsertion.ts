@@ -8,6 +8,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { PlateEditor } from "platejs/react";
+import { documentDropPosition } from "@/features/documents/objectReferences";
 import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
 import { dropTargetForTextSelection } from "@atlaskit/pragmatic-drag-and-drop/adapter/drop-target-for-text-selection";
 import { monitorForTextSelection } from "@atlaskit/pragmatic-drag-and-drop/adapter/monitor-for-text-selection";
@@ -97,20 +98,8 @@ export function useAnswerExcerptInsertion(
         ? { ...answer, text: plain }
         : null;
     };
-    const insertion = (y: number) => {
-      const editable = element.querySelector("[data-slate-editor]");
-      const blocks = Array.from(editable?.children ?? []);
-      let index = blocks.findIndex((block) => {
-        const bounds = block.getBoundingClientRect();
-        return y < (bounds.top + bounds.bottom) / 2;
-      });
-      if (index < 0) index = editor.children.length;
-      const line =
-        blocks[index]?.getBoundingClientRect().top ??
-        editable?.getBoundingClientRect().bottom ??
-        0;
-      return { index, top: line - element.getBoundingClientRect().top };
-    };
+    const insertion = (y: number) =>
+      documentDropPosition(element, editor.children.length, y);
     const cancel = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !event.isComposing) {
         cancelled = true;

@@ -3274,6 +3274,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspace-documents/object-references": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Object References */
+        get: operations["object_references_api_workspace_documents_object_references_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspace-documents/object-references/{kind}/{object_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Object Reference Preview */
+        get: operations["object_reference_preview_api_workspace_documents_object_references__kind___object_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspace-documents/{document_id}": {
         parameters: {
             query?: never;
@@ -6738,6 +6772,55 @@ export interface components {
          * @enum {string}
          */
         ModelRequestStatus: "STARTED" | "COMPLETED" | "FAILED" | "BLOCKED";
+        /** ObjectReference */
+        ObjectReference: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "knowledge_point" | "quiz";
+            /**
+             * Object Id
+             * Format: uuid
+             */
+            object_id: string;
+            /**
+             * Record Id
+             * Format: uuid
+             */
+            record_id: string;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ObjectReferenceList */
+        ObjectReferenceList: {
+            /** Items */
+            items: components["schemas"]["ObjectReference"][];
+            /** Truncated */
+            truncated: boolean;
+        };
+        /** ObjectReferencePreview */
+        ObjectReferencePreview: {
+            /** Answered */
+            answered: boolean;
+            /** Detail */
+            detail: string;
+            /**
+             * Generation Status
+             * @enum {string}
+             */
+            generation_status: "DRAFT" | "ACTIVE";
+            /** Options */
+            options: string[];
+            /** Record Title */
+            record_title: string;
+            reference: components["schemas"]["ObjectReference"];
+        };
         /**
          * OperationStatus
          * @enum {string}
@@ -23369,6 +23452,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AnswerSourceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    object_references_api_workspace_documents_object_references_get: {
+        parameters: {
+            query?: {
+                session_id?: string | null;
+                query?: string;
+            };
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObjectReferenceList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    object_reference_preview_api_workspace_documents_object_references__kind___object_id__get: {
+        parameters: {
+            query?: {
+                session_id?: string | null;
+            };
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                kind: "knowledge_point" | "quiz";
+                object_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObjectReferencePreview"];
                 };
             };
             /** @description Validation Error */
