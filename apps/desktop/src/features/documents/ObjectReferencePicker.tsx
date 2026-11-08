@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { draggable } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import { GripVertical } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { AppTooltip } from "@/components/common/AppTooltip";
 import {
   objectReferenceApi,
   objectReferenceSources,
@@ -18,6 +20,7 @@ export function ObjectReferencePicker({
   onInsert: (reference: ObjectReference) => void;
 }) {
   const { t } = useTranslation();
+  const searchId = useId();
   const workspace = useWorkbench();
   const [query, setQuery] = useState("");
   const found = useQuery({
@@ -51,8 +54,10 @@ export function ObjectReferencePicker({
       role="group"
       aria-label={t("documents.references.picker")}
     >
+      <Label htmlFor={searchId}>{t("documents.references.search")}</Label>
       <Input
-        aria-label={t("documents.references.search")}
+        id={searchId}
+        className="mt-2"
         value={query}
         maxLength={200}
         onChange={(event) => setQuery(event.target.value)}
@@ -76,24 +81,30 @@ export function ObjectReferencePicker({
             key={`${reference.kind}:${reference.object_id}`}
             className="flex min-w-0 items-center gap-2 py-1"
           >
-            <Button
-              data-reference-source
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t("documents.references.dragObject", {
+            <AppTooltip
+              label={t("documents.references.dragObject", {
                 title: reference.title,
               })}
-              className="shrink-0 cursor-grab"
             >
-              <GripVertical aria-hidden="true" />
-            </Button>
+              <Button
+                data-reference-source
+                variant="ghost"
+                size="icon"
+                aria-label={t("documents.references.dragObject", {
+                  title: reference.title,
+                })}
+                className="shrink-0 cursor-grab"
+              >
+                <GripVertical aria-hidden="true" />
+              </Button>
+            </AppTooltip>
             <span className="text-label text-muted-foreground shrink-0">
               {t(`documents.references.${reference.kind}`)}
             </span>
             <Button
               variant="ghost"
               size="sm"
-              className="h-auto min-w-0 justify-start text-left break-words whitespace-normal"
+              className="h-auto min-w-0 flex-1 justify-start text-left break-words whitespace-normal"
               aria-label={t("documents.references.insertObject", {
                 title: reference.title,
               })}

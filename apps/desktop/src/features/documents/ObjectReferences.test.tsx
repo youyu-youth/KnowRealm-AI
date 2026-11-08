@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { expect, it, vi } from "vitest";
 import {
@@ -132,4 +138,118 @@ it("菜单引用保留身份，预览不作答，排序删除和撤销只保存�
   expect(
     await screen.findByRole("group", { name: "习题引用" }),
   ).toBeInTheDocument();
+});
+
+it("多文稿拖放只在接收方报告成功，取消只在来源方播报", async () => {
+  const date = "2026-11-08T00:00:00Z";
+  const reference = {
+    kind: "quiz",
+    object_id: "shared-quiz",
+    record_id: "record-1",
+    title: "引用题目",
+    updated_at: date,
+  };
+  const docs = ["first", "second"].map((id) => ({
+    id,
+    title: id,
+    body: [{ id: `p-${id}`, type: "p", children: [{ text: "正文" }] }],
+    format_version: 1,
+    revision: 1,
+    course_id: null,
+    session_id: null,
+    created_at: date,
+    updated_at: date,
+  }));
+  server.use(
+    ...docs.map((doc) =>
+      http.get(`${TEST_SIDECAR_URL}/api/workspace-documents/${doc.id}`, () =>
+        HttpResponse.json(doc),
+      ),
+    ),
+    http.get(
+      `${TEST_SIDECAR_URL}/api/workspace-documents/object-references`,
+      () => HttpResponse.json({ items: [reference], truncated: false }),
+    ),
+    http.get(
+      `${TEST_SIDECAR_URL}/api/workspace-documents/object-references/quiz/shared-quiz`,
+      () =>
+        HttpResponse.json({
+          reference,
+          record_title: "来源",
+          generation_status: "ACTIVE",
+          detail: "",
+          options: [],
+          answered: false,
+        }),
+    ),
+  );
+  const router = createRouter({
+    routeTree: createRootRoute(),
+    history: createMemoryHistory({ initialEntries: ["/"] }),
+  });
+  renderWithQuery(
+    <RouterContextProvider router={router}>
+      {docs.map((doc) => (
+        <DocumentEditor key={doc.id} documentId={doc.id} />
+      ))}
+    </RouterContextProvider>,
+  );
+  await waitFor(() =>
+    expect(screen.getAllByRole("region", { name: "文稿编辑器" })).toHaveLength(
+      2,
+    ),
+  );
+  const [first, second] = screen.getAllByRole("region", { name: "文稿编辑器" });
+  fireEvent.click(within(first).getByRole("button", { name: "插入引用" }));
+  const source = await within(first).findByRole("button", {
+    name: "拖入 引用题目",
+  });
+  const body = within(second).getByRole("textbox", { name: "文稿正文" });
+  const dataTransfer = {
+    types: ["text/plain"],
+    getData: () => "",
+    setData: () => {},
+    setDragImage: () => {},
+    dropEffect: "copy",
+    effectAllowed: "copy",
+  };
+  const drag = (target: Element, type: string) => {
+    const event = new MouseEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      clientX: 0,
+      clientY: 0,
+    });
+    Object.defineProperty(event, "dataTransfer", { value: dataTransfer });
+    fireEvent(target, event);
+  };
+  const start = async (dragged = source) => {
+    drag(dragged, "dragstart");
+    await act(
+      () =>
+        new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+    );
+  };
+  await start();
+  drag(body, "dragover");
+  drag(body, "drop");
+  await within(second).findByRole("group", { name: "习题引用" });
+  expect(
+    within(first).queryByText("此处不能添加该选区"),
+  ).not.toBeInTheDocument();
+  expect(body).toHaveFocus();
+  const blockHandle = within(second).getByRole("button", {
+    name: "拖动引用块",
+  });
+  await start(blockHandle);
+  drag(body, "dragover");
+  drag(body, "drop");
+  expect(body).toHaveFocus();
+  await start();
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(screen.getAllByText("已取消拖放", { exact: true })).toHaveLength(1);
+  expect(
+    within(first).getByText("已取消拖放", { exact: true }),
+  ).toBeInTheDocument();
+  drag(source, "dragend");
 });

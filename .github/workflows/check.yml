@@ -41,7 +41,7 @@ jobs:
             '^apps/desktop/(package\.json|vite\.config\.|vitest\.config\.|tsconfig)',
             '^backend/app/(modules/(agent|learning_plan|workspace_document|library|course|record|settings|llm|jobs)/|db/|core/|main\.py$)',
             '^backend/migrations/',
-            '^backend/tests/(test_(answer_excerpts|agent_time|parallel_delegations|bound_input|chat_turns|chat_workbench|context_budget|context_pins|conversation_compaction|context_retrieval|plan_editing|workspace_documents)\.py|conftest\.py|plan_draft_helpers\.py)$',
+            '^backend/tests/(test_(answer_excerpts|document_object_references|agent_time|parallel_delegations|bound_input|chat_turns|chat_workbench|context_budget|context_pins|conversation_compaction|context_retrieval|plan_editing|workspace_documents)\.py|conftest\.py|plan_draft_helpers\.py)$',
             '^backend/tests/.*fixture\.py$',
             '^backend/(pyproject\.toml|uv\.lock|scripts/run_tests\.py)$',
             '^packages/api-types/',
@@ -98,6 +98,7 @@ jobs:
           tests/test_chat_turns.py
           tests/test_chat_workbench.py
           tests/test_workspace_documents.py
+          tests/test_document_object_references.py
           tests/test_answer_excerpts.py
           tests/test_context_budget.py
           tests/test_context_pins.py

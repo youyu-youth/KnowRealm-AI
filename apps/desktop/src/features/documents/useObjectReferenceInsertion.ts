@@ -103,8 +103,10 @@ export function useObjectReferenceInsertion(
         event.preventDefault();
         cancelled = true;
         setFeedback(null);
-        setAnnouncement(t("documents.references.cancelled"));
-        sourceElement?.focus();
+        if (element.contains(sourceElement)) {
+          setAnnouncement(t("documents.references.cancelled"));
+          sourceElement?.focus();
+        }
       }
     };
     window.addEventListener("keydown", cancel, true);
@@ -156,15 +158,16 @@ export function useObjectReferenceInsertion(
                   ),
           );
         },
-        onDrop: ({ location }) => {
+        onDrop: ({ location, source }) => {
           // Pragmatic 先于 Slate 处理 drop，保留标记至原生事件结束以阻止重复插入。
           finishTimer = setTimeout(() => {
             activeDrag.current = false;
           }, 0);
           setFeedback(null);
           if (
+            element.contains(source.element) &&
             !location.current.dropTargets.some(
-              (target) => target.element === element,
+              (target) => target.data.type === "document-reference-target",
             )
           ) {
             if (!cancelled) setAnnouncement(t("documents.excerpts.rejected"));
@@ -174,6 +177,7 @@ export function useObjectReferenceInsertion(
       }),
       dropTargetForElements({
         element,
+        getData: () => ({ type: "document-reference-target" }),
         canDrop: ({ source, input }) =>
           known(source.element) &&
           !disabled &&

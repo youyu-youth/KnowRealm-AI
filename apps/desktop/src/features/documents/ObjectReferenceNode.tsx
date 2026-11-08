@@ -12,6 +12,7 @@ import {
   type PlateElementProps,
 } from "platejs/react";
 import { Button } from "@/components/ui/button";
+import { AppTooltip } from "@/components/common/AppTooltip";
 import { useWorkbench } from "@/features/workbench/WorkbenchContext";
 import {
   objectReferenceApi,
@@ -106,48 +107,56 @@ export function ObjectReferenceNode(props: PlateElementProps) {
           </Button>
           {!readOnly && path?.length === 1 ? (
             <>
-              <Button
-                ref={handle}
-                variant="ghost"
-                size="icon-xs"
-                className="cursor-grab"
-                aria-label={t("documents.references.dragBlock")}
-              >
-                <GripVertical aria-hidden="true" />
-              </Button>
+              <AppTooltip label={t("documents.references.dragBlock")}>
+                <Button
+                  ref={handle}
+                  variant="ghost"
+                  size="icon"
+                  className="cursor-grab"
+                  aria-label={t("documents.references.dragBlock")}
+                >
+                  <GripVertical aria-hidden="true" />
+                </Button>
+              </AppTooltip>
               {(
                 [
                   ["up", up, ArrowUp],
                   ["down", down, ArrowDown],
                 ] as const
               ).map(([name, to, Icon]) => (
-                <Button
+                <AppTooltip
                   key={name}
+                  label={t(`documents.references.${name}`)}
+                >
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t(`documents.references.${name}`)}
+                    disabled={to < 0 || to >= editor.children.length}
+                    onClick={() => {
+                      editor.tf.moveNodes({ at: path, to: [to] });
+                      editor.tf.focus();
+                      announce(t("documents.references.moved"));
+                    }}
+                  >
+                    <Icon aria-hidden="true" />
+                  </Button>
+                </AppTooltip>
+              ))}
+              <AppTooltip label={t("documents.references.remove")}>
+                <Button
                   variant="ghost"
-                  size="icon-xs"
-                  aria-label={t(`documents.references.${name}`)}
-                  disabled={to < 0 || to >= editor.children.length}
+                  size="icon"
+                  aria-label={t("documents.references.remove")}
                   onClick={() => {
-                    editor.tf.moveNodes({ at: path, to: [to] });
+                    editor.tf.removeNodes({ at: path });
                     editor.tf.focus();
-                    announce(t("documents.references.moved"));
+                    announce(t("documents.references.removed"));
                   }}
                 >
-                  <Icon aria-hidden="true" />
+                  <Trash2 aria-hidden="true" />
                 </Button>
-              ))}
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={t("documents.references.remove")}
-                onClick={() => {
-                  editor.tf.removeNodes({ at: path });
-                  editor.tf.focus();
-                  announce(t("documents.references.removed"));
-                }}
-              >
-                <Trash2 aria-hidden="true" />
-              </Button>
+              </AppTooltip>
             </>
           ) : null}
         </div>

@@ -42,6 +42,7 @@ try {
         @{ Paths = @('backend/migrations/0061_plan_draft_task_names.sql'); Chat = $true },
         @{ Paths = @('backend/tests/test_bound_input.py'); Chat = $true },
         @{ Paths = @('backend/tests/test_workspace_documents.py'); Chat = $true },
+        @{ Paths = @('backend/tests/test_document_object_references.py'); Chat = $true },
         @{ Paths = @('backend/tests/test_answer_excerpts.py'); Chat = $true },
         @{ Paths = @('backend/tests/test_conversation_compaction.py'); Chat = $true },
         @{ Paths = @('backend/tests/test_agent_time.py'); Chat = $true },
