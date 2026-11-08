@@ -213,3 +213,107 @@ it.each(["menu", "drag"])(
     expect((saved as { body: unknown[] }).body).toHaveLength(2);
   },
 );
+
+it.each([false, true])(
+  "摘录上下交换、撤销重做及保存重开（空行分隔：%s）",
+  async (blank) => {
+    const references = ["第一段摘录", "第二段摘录"].map((content, index) => ({
+      id: `reference-${index}`,
+      type: "answer_reference",
+      excerpt: {
+        id: `excerpt-${index}`,
+        session_id: "chat-sort",
+        message_id: `message-${index}`,
+        turn_id: null,
+        content_version: `version-${index}`,
+        content,
+        is_selection: true,
+        citations: [],
+        source_ids: [`message:message-${index}`],
+      },
+      children: [{ text: "" }],
+    }));
+    let doc = {
+      id: "doc-sort",
+      title: "摘录排序",
+      body: [
+        references[0],
+        ...(blank
+          ? [{ id: "blank", type: "p", children: [{ text: "" }] }]
+          : []),
+        references[1],
+        { id: "end", type: "p", children: [{ text: "" }] },
+      ],
+      format_version: 1,
+      revision: 1,
+      course_id: null,
+      session_id: "chat-sort",
+      created_at: "2026-11-08T00:00:00Z",
+      updated_at: "2026-11-08T00:00:00Z",
+    };
+    const paragraphs = doc.body.filter((node) => node.type === "p");
+    server.use(
+      http.get(`${TEST_SIDECAR_URL}/api/workspace-documents/doc-sort`, () =>
+        HttpResponse.json(doc),
+      ),
+      http.put(
+        `${TEST_SIDECAR_URL}/api/workspace-documents/doc-sort`,
+        async ({ request }) => {
+          const saved = (await request.json()) as typeof doc;
+          doc = { ...doc, body: saved.body, revision: doc.revision + 1 };
+          return HttpResponse.json(doc);
+        },
+      ),
+    );
+    const router = createRouter({
+      routeTree: createRootRoute(),
+      history: createMemoryHistory({ initialEntries: ["/"] }),
+    });
+    const view = renderWithQuery(
+      <RouterContextProvider router={router}>
+        <DocumentEditor documentId={doc.id} />
+      </RouterContextProvider>,
+    );
+    await screen.findAllByRole("group", { name: "回答摘录" });
+    const expectOrder = async (contents: string[], action: string) => {
+      await waitFor(() => {
+        const blocks = screen.getAllByRole("group", { name: "回答摘录" });
+        expect(blocks).toHaveLength(contents.length);
+        expect(
+          blocks.map((block) => block.textContent),
+          action,
+        ).toEqual(contents.map((content) => `回到原回答${content}`));
+        expect(
+          within(blocks[0]).getByRole("button", { name: "上移摘录" }),
+        ).toBeDisabled();
+        expect(
+          within(blocks[1]).getByRole("button", { name: "上移摘录" }),
+        ).toBeEnabled();
+      });
+    };
+    fireEvent.click(screen.getAllByRole("button", { name: "下移摘录" })[0]);
+    await expectOrder(["第二段摘录", "第一段摘录"], "下移");
+    expect(screen.getByText("未保存")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "撤销" }));
+    await expectOrder(["第一段摘录", "第二段摘录"], "撤销");
+    fireEvent.click(screen.getByRole("button", { name: "重做" }));
+    await expectOrder(["第二段摘录", "第一段摘录"], "重做");
+    fireEvent.click(screen.getAllByRole("button", { name: "上移摘录" })[1]);
+    await expectOrder(["第一段摘录", "第二段摘录"], "上移");
+    fireEvent.click(screen.getAllByRole("button", { name: "下移摘录" })[0]);
+    await expectOrder(["第二段摘录", "第一段摘录"], "再次下移");
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await screen.findByText("已保存 r2");
+    expect(doc.body.filter((node) => node.type === "answer_reference")).toEqual(
+      [references[1], references[0]],
+    );
+    expect(doc.body.filter((node) => node.type === "p")).toEqual(paragraphs);
+    view.unmount();
+    renderWithQuery(
+      <RouterContextProvider router={router}>
+        <DocumentEditor documentId={doc.id} />
+      </RouterContextProvider>,
+    );
+    await expectOrder(["第二段摘录", "第一段摘录"], "保存重开");
+  },
+);

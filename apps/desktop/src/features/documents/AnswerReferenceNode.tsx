@@ -5,6 +5,7 @@ import { ArrowUp, ArrowDown, Trash2 } from "lucide-react";
 import {
   PlateElement,
   useEditorRef,
+  useEditorSelector,
   useReadOnly,
   type PlateElementProps,
 } from "platejs/react";
@@ -31,7 +32,20 @@ export function AnswerReferenceNode(props: PlateElementProps) {
   const openCitation = useOpenCitation();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const path = editor.api.findPath(props.element);
+  const { path, up, down } = useEditorSelector(
+    (editor) => {
+      const path = editor.api.findPath(props.element);
+      let up = path ? path[0] - 1 : -1;
+      let down = path ? path[0] + 1 : editor.children.length;
+      const isBlank = (index: number) =>
+        editor.children[index].type === "p" &&
+        editor.api.isEmpty(editor.children[index]);
+      while (up >= 0 && isBlank(up)) up -= 1;
+      while (down < editor.children.length && isBlank(down)) down += 1;
+      return { path, up, down };
+    },
+    [props.element],
+  );
   const source = async (index?: number) => {
     setBusy(true);
     setError("");
@@ -92,10 +106,8 @@ export function AnswerReferenceNode(props: PlateElementProps) {
                   variant="ghost"
                   size="icon-xs"
                   aria-label={t("documents.excerpts.up")}
-                  disabled={path[0] === 0}
-                  onClick={() =>
-                    editor.tf.moveNodes({ at: path, to: [path[0] - 1] })
-                  }
+                  disabled={up < 0}
+                  onClick={() => editor.tf.moveNodes({ at: path, to: [up] })}
                 >
                   <ArrowUp aria-hidden="true" />
                 </Button>
@@ -105,10 +117,8 @@ export function AnswerReferenceNode(props: PlateElementProps) {
                   variant="ghost"
                   size="icon-xs"
                   aria-label={t("documents.excerpts.down")}
-                  disabled={path[0] >= editor.children.length - 1}
-                  onClick={() =>
-                    editor.tf.moveNodes({ at: path, to: [path[0] + 1] })
-                  }
+                  disabled={down >= editor.children.length}
+                  onClick={() => editor.tf.moveNodes({ at: path, to: [down] })}
                 >
                   <ArrowDown aria-hidden="true" />
                 </Button>

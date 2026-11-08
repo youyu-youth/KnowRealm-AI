@@ -1,6 +1,6 @@
 # 项目交接
 
-更新：2026-11-07。本文只保留当前状态、未关闭问题、下一步和证据入口。
+更新：2026-11-08。本文只保留当前状态、未关闭问题、下一步和证据入口。
 维护：不超过200行、8000字符；详细实现及测试经过放在对应实施记录，完成或失效的事项及时替换。
 
 ## 当前状态
@@ -12,7 +12,7 @@ KnowRealm-AI 是本地优先的个人学习与工作 Agent 工作台，桌面端
 | --- | --- | --- |
 | Chat计划工作台01～09 | 多对象布局、持久草稿、人工编辑、绑定追问、AI改稿、生成恢复、批量新建和固定版本延展 | 票面均为 ready-for-human；P0-A尚未关票，见[09实施与验收](.scratch/chat-workbench/implementation-09.md) |
 | 文稿工作台10～11 | Plate编辑、手动保存与离开提醒、跨聊天同稿、列表/副本、历史恢复和软删恢复；Agent查询和受控管理，knowledge只读 | 手动保存相关42项回归及独立真实桌面、六主题检查通过；原票仍为 ready-for-human，边界见[手动保存验收](.scratch/chat-workbench/implementation-manual-save.md)、[11管理历史](.scratch/chat-workbench/implementation-11.md) |
-| 回答摘录12 | 整条/选区加入新稿或已有稿、独立来源快照、原文校验、拖放/撤销与回跳位置 | 已提交150baa1，ready-for-human；相关前端55项、真实WebView2拖放和六主题通过，双轴评审关闭；重复失败已专项处理，原验收见[12实施记录](.scratch/chat-workbench/implementation-12.md) |
+| 回答摘录12 | 整条/选区加入新稿或已有稿、独立来源快照、原文校验、拖放/撤销与回跳位置；修复上下移动旧位置及空行阻隔 | ready-for-human；原功能150baa1，排序修复相关17项及真实WebView2交换/撤销/保存重开通过，规范/类型/构建通过；未重跑整仓全量，见[12实施记录](.scratch/chat-workbench/implementation-12.md) |
 | 通用Agent与后台任务 | 页面和Agent复用领域服务、Operation/确认卡/回执；ChatTurn管一次回答，Run管业务执行，JobRunner调度 | 第一至三阶段已实现，仍有人工验收及文档收口项；见[第二阶段收口](.scratch/general-agent-v2/issues/07-phase2-acceptance-and-docs-closure.md)、[第三阶段收口](.scratch/general-agent-v3/issues/08-recovery-acceptance-docs.md) |
 | 会话上下文管理 | 完整输入预算、持久摘要、受限原文/大输出取回、固定/排除/重置及旧历史纳入 | 01～05已实现，06为 ready-for-human，完整真实验收未完成；见[06验收票](.scratch/agent-context/issues/06-upgrade-and-real-runtime-acceptance.md) |
 | 多助手协作 | general/knowledge独立入口、共享装配、受限本地知识委派、父子预算与持久恢复 | 01～03已实现，04尚不具备完整通过条件；见[验收与阻塞项](.scratch/multi-agent-refactor/validation.md) |
