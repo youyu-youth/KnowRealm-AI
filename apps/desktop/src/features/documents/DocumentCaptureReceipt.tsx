@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import type { CaptureBatchAccepted } from "@/features/document-import/api/captureBatches";
@@ -12,26 +13,27 @@ export function DocumentCaptureReceipt({
   batch: CaptureBatchAccepted;
 }) {
   const { t } = useTranslation();
+  const client = useQueryClient();
   const id = batch.record_id;
+  const [connected, setConnected] = useState(false);
   const jobs = useQuery({
     queryKey: recordKeys.jobs(id),
     queryFn: () => recordApi.getJobs(id),
     refetchInterval: (query) => {
       if (
-        query.state.error instanceof ApiError &&
-        query.state.error.status === 404
+        connected ||
+        (query.state.error instanceof ApiError &&
+          query.state.error.status === 404)
       )
         return false;
       const current = query.state.data?.jobs.filter((job) =>
         batch.job_ids.includes(job.id),
       );
-      return current?.length === batch.job_ids.length &&
-        current.every(
-          (job) =>
-            job.status === "SUCCEEDED" ||
-            job.status === "CANCELLED" ||
-            job.status === "FAILED",
-        )
+      return current?.some(
+        (job) => job.status === "FAILED" || job.status === "CANCELLED",
+      ) ||
+        (current?.length === batch.job_ids.length &&
+          current.every((job) => job.status === "SUCCEEDED"))
         ? false
         : 2_000;
     },
@@ -47,18 +49,39 @@ export function DocumentCaptureReceipt({
     queryFn: () => recordApi.getTranscript(id),
     enabled: completed && !jobs.isError,
     refetchInterval: (query) =>
-      query.state.data?.status === "READY" || query.state.error ? false : 2_000,
+      connected || query.state.data?.status === "READY" ? false : 2_000,
   });
   const removed = jobs.error instanceof ApiError && jobs.error.status === 404;
+  const failed = current?.some((job) => job.status === "FAILED");
+  const cancelled = current?.some((job) => job.status === "CANCELLED");
+  const readable = completed && transcript.data?.status === "READY";
+  const terminal = removed || failed || cancelled || readable;
+  useEffect(() => {
+    if (terminal) return;
+    const controller = new AbortController();
+    void recordApi
+      .subscribe(
+        id,
+        controller.signal,
+        () => setConnected(true),
+        () => {
+          void client.invalidateQueries({ queryKey: recordKeys.jobs(id) });
+          void client.invalidateQueries({
+            queryKey: recordKeys.transcript(id),
+          });
+        },
+      )
+      .catch(() => {
+        if (!controller.signal.aborted) setConnected(false);
+      });
+    return () => controller.abort();
+  }, [client, id, terminal]);
   let status = "accepted";
   if (removed) status = "captureRemoved";
   else if (jobs.isError || transcript.isError) status = "captureUnavailable";
-  else if (transcript.data?.status === "READY" && completed)
-    status = "readable";
-  else if (current?.some((job) => job.status === "FAILED"))
-    status = "captureFailed";
-  else if (current?.some((job) => job.status === "CANCELLED"))
-    status = "captureCancelled";
+  else if (readable) status = "readable";
+  else if (failed) status = "captureFailed";
+  else if (cancelled) status = "captureCancelled";
   else if (current?.some((job) => job.waiting_reason))
     status = "captureWaiting";
   else if (

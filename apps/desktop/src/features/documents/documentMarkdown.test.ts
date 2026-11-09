@@ -3,6 +3,7 @@ import { createSlateEditor } from "platejs";
 import { BaseLinkPlugin } from "@platejs/link";
 import { BaseListPlugin } from "@platejs/list-classic";
 import { BaseInlineEquationPlugin } from "@platejs/math";
+import type { DocumentContent } from "@/features/documents/api";
 import {
   exportDocumentMarkdown,
   importDocumentMarkdown,
@@ -56,7 +57,7 @@ describe("工作稿 Markdown 交换", () => {
   });
 
   it("把三类引用降级为静态内容，保留未知节点，且不修改原稿", () => {
-    const body = [
+    const body: DocumentContent["body"] = [
       {
         id: "answer",
         type: "answer_reference",
@@ -87,7 +88,18 @@ describe("工作稿 Markdown 交换", () => {
         metadata: { v: 2 },
         children: [{ text: "未来内容" }],
       },
+      {
+        id: "styled",
+        type: "p",
+        futureStyle: "存档样式",
+        children: [{ text: "带未知属性" }],
+      },
     ];
+    body.push({
+      id: "nested",
+      type: "future_node",
+      children: [body[0]],
+    });
     const original = structuredClone(body);
     const markdown = exportDocumentMarkdown(
       editor,
@@ -102,6 +114,7 @@ describe("工作稿 Markdown 交换", () => {
     expect(markdown).toContain("[习题: 原对象]");
     expect(markdown).toContain('"type": "future_node"');
     expect(markdown).toContain("未来内容");
+    expect(markdown).toContain('"futureStyle": "存档样式"');
     expect(body).toEqual(original);
     const reimported = importDocumentMarkdown(editor, markdown);
     expect(reimported.map((node) => node.type)).not.toContain(
@@ -114,6 +127,23 @@ describe("工作稿 Markdown 交换", () => {
         }),
         expect.objectContaining({
           url: "/records/record?tab=quiz&assetId=quiz",
+        }),
+      ]),
+    );
+  });
+
+  it("把标准引用式链接转换成带标题的普通链接", () => {
+    const body = importDocumentMarkdown(
+      editor,
+      '看[资料][ref]。\n\n[ref]: https://example.org "来源"',
+    );
+    expect(body).toHaveLength(1);
+    expect(body[0].children).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: "a",
+          url: "https://example.org",
+          title: "来源",
         }),
       ]),
     );

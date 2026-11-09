@@ -113,10 +113,21 @@ export function useDocumentFiles(
         return;
       }
       const combined = [...base, ...nodes];
+      // The save boundary includes one space after every JSON separator.
+      let spaces = 0;
+      const serialized = JSON.stringify(combined, (_key, value: unknown) => {
+        if (Array.isArray(value)) spaces += Math.max(0, value.length - 1);
+        else if (value && typeof value === "object") {
+          const fields = Object.values(value).filter(
+            (field) => field !== undefined,
+          ).length;
+          spaces += Math.max(0, fields * 2 - 1);
+        }
+        return value;
+      });
       if (
         combined.length > maxDraftBlocks ||
-        new TextEncoder().encode(JSON.stringify(combined)).length >
-          maxDraftBytes
+        new TextEncoder().encode(serialized).length + spaces > maxDraftBytes
       ) {
         setAnnouncement(t("documents.files.tooLarge"));
         return;
@@ -160,8 +171,15 @@ export function useDocumentFiles(
       const hit = document.elementFromPoint(x, y);
       return !!hit && element.contains(hit) ? hit : null;
     };
-    const isEditable = (x: number, y: number) =>
-      !!inside(x, y)?.closest("[data-slate-editor]");
+    const isEditable = (x: number, y: number) => {
+      const hit = inside(x, y);
+      return (
+        !!hit?.closest("[data-slate-editor]") &&
+        !hit.closest(
+          'button, input, textarea, select, [contenteditable="false"]',
+        )
+      );
+    };
     const cancel = (event: KeyboardEvent) => {
       if (!active || !wasOver || event.key !== "Escape" || event.isComposing)
         return;

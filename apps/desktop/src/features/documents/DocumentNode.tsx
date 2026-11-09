@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import katex from "katex";
 import {
   PlateElement,
@@ -9,6 +10,56 @@ import {
 import { useTranslation } from "react-i18next";
 import { Input } from "@/components/ui/input";
 import { opaqueMarkdownType } from "@/features/documents/documentNodes";
+
+function DocumentSourceLink({
+  url,
+  route,
+  id,
+  query,
+  ...props
+}: PlateElementProps & {
+  url: string;
+  route: string;
+  id: string;
+  query?: string;
+}) {
+  const navigate = useNavigate();
+  return (
+    <PlateElement
+      {...props}
+      as="a"
+      className="text-primary underline underline-offset-4"
+      attributes={{
+        ...props.attributes,
+        href: url,
+        onClick: (event) => {
+          event.preventDefault();
+          const search = new URLSearchParams(query);
+          if (route === "chat") {
+            void navigate({
+              to: "/chat/$sessionId",
+              params: { sessionId: id },
+              search: { message: search.get("message") ?? undefined },
+            });
+            return;
+          }
+          const tab = search.get("tab");
+          void navigate({
+            to: "/records/$recordId",
+            params: { recordId: id },
+            search: {
+              tab:
+                tab === "quiz" || tab === "knowledge-points"
+                  ? tab
+                  : "transcript",
+              assetId: search.get("assetId") ?? undefined,
+            },
+          });
+        },
+      }}
+    />
+  );
+}
 
 export function DocumentNode(props: PlateElementProps) {
   const { element } = props;
@@ -72,22 +123,33 @@ export function DocumentNode(props: PlateElementProps) {
       </PlateElement>
     );
   if (element.type === "a") {
-    const url =
-      typeof element.url === "string" && /^(https?:|mailto:)/i.test(element.url)
-        ? element.url
-        : undefined;
+    const url = typeof element.url === "string" ? element.url : "";
+    const source = /^\/(chat|records)\/([\w-]+)(?:\?([^#]*))?$/u.exec(url);
+    if (source)
+      return (
+        <DocumentSourceLink
+          {...props}
+          url={url}
+          route={source[1]}
+          id={source[2]}
+          query={source[3]}
+        />
+      );
+    const external = /^(https?:|mailto:)/i.test(url);
     return (
       <PlateElement
         {...props}
-        as="a"
+        as={external ? "a" : "span"}
         attributes={{
           ...props.attributes,
-          href: url,
-          title: typeof element.title === "string" ? element.title : undefined,
-          target: "_blank",
-          rel: "noopener noreferrer",
+          ...(external
+            ? { href: url, target: "_blank", rel: "noopener noreferrer" }
+            : {}),
+          title: typeof element.title === "string" ? element.title : url,
         }}
-        className="text-primary underline underline-offset-4"
+        className={
+          external ? "text-primary underline underline-offset-4" : undefined
+        }
       />
     );
   }

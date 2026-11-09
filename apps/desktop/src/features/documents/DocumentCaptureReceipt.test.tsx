@@ -28,6 +28,10 @@ it("受理和处理完成都不冒充正文可读取", async () => {
   let published = false;
   let transcriptReads = 0;
   server.use(
+    http.get(
+      `${TEST_SIDECAR_URL}/api/records/record/events`,
+      () => new HttpResponse(null, { status: 503 }),
+    ),
     http.get(`${TEST_SIDECAR_URL}/api/records/record/jobs`, () =>
       HttpResponse.json({ jobs: [{ id: "parse", status }] }),
     ),

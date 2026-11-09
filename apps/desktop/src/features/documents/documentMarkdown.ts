@@ -4,6 +4,7 @@ import {
   markdownToAstProcessor,
   mdastToSlate,
   serializeMd,
+  type MdDefinition,
   type MdRootContent,
   type MdRules,
 } from "@platejs/markdown";
@@ -32,6 +33,7 @@ const markdownTypes = new Set([
   "listItem",
   "code",
   "link",
+  "linkReference",
   "table",
   "tableRow",
   "tableCell",
@@ -48,9 +50,19 @@ const remarkPlugins = [remarkGfm, remarkMath];
 const allowedMarkdownLink = (url: string) =>
   /^(https?:|mailto:)/i.test(url) || !/^\s|^[^/?#]*:|^[/\\]{2}/u.test(url);
 
-function supportedMarkdown(node: MdRootContent, nested = false): boolean {
+function supportedMarkdown(
+  node: MdRootContent,
+  definitions: Map<string, MdDefinition>,
+  required: Set<MdDefinition>,
+  nested = false,
+): boolean {
   if (!markdownTypes.has(node.type)) return false;
   if (node.type === "link" && !allowedMarkdownLink(node.url)) return false;
+  if (node.type === "linkReference") {
+    const definition = definitions.get(node.identifier);
+    if (!definition || !allowedMarkdownLink(definition.url)) return false;
+    required.add(definition);
+  }
   // The classic serializer does not carry a custom starting number on nested lists.
   if (nested && node.type === "list" && node.start != null && node.start !== 1)
     return false;
@@ -65,7 +77,9 @@ function supportedMarkdown(node: MdRootContent, nested = false): boolean {
     return false;
   return (
     !("children" in node) ||
-    node.children.every((child) => supportedMarkdown(child, true))
+    node.children.every((child) =>
+      supportedMarkdown(child, definitions, required, true),
+    )
   );
 }
 
@@ -130,33 +144,60 @@ function withNodeIds(node: Descendant): Descendant {
     : node;
 }
 
+function opaqueMarkdown(raw: string): TElement {
+  return { type: opaqueMarkdownType, raw, children: [{ text: "" }] };
+}
+
 export function importDocumentMarkdown(editor: SlateEditor, source: string) {
   // Parse as Markdown only. Unsupported blocks keep their exact source, including nested syntax.
   const ast = markdownToAstProcessor(editor, source, {
     remarkPlugins,
     withoutMdx: true,
   });
+  const definitions = new Map<string, MdDefinition>();
+  for (const node of ast.children)
+    if (node.type === "definition" && !definitions.has(node.identifier))
+      definitions.set(node.identifier, node);
+  const usedDefinitions = new Set<MdDefinition>();
   const options = getMergedOptionsDeserialize(editor, { rules: exchangeRules });
-  return ast.children.flatMap((node) => {
-    const children = supportedMarkdown(node)
-      ? mdastToSlate({ type: "root", children: [node] }, options)
+  const raw = (node: MdRootContent) =>
+    opaqueMarkdown(
+      source.slice(node.position?.start.offset, node.position?.end.offset),
+    );
+  let hasOpaqueBlocks = false;
+  const blocks = ast.children.map((node) => {
+    if (node.type === "definition") return [];
+    const required = new Set<MdDefinition>();
+    // Plate resolves reference-style links from definitions present in the same tree.
+    const children = supportedMarkdown(node, definitions, required)
+      ? mdastToSlate({ type: "root", children: [node, ...required] }, options)
       : [];
-    return (
-      children.length
-        ? children
-        : [
-            {
-              type: opaqueMarkdownType,
-              raw: source.slice(
-                node.position?.start.offset,
-                node.position?.end.offset,
-              ),
-              children: [{ text: "" }],
-            },
-          ]
-    ).map(withNodeIds);
-  }) as TElement[];
+    if (children.length) {
+      for (const definition of required) usedDefinitions.add(definition);
+      return children;
+    }
+    hasOpaqueBlocks = true;
+    return [raw(node)];
+  });
+  // An opaque block may still refer to a definition that editable links also use.
+  return ast.children
+    .flatMap((node, index) =>
+      node.type === "definition" &&
+      (hasOpaqueBlocks || !usedDefinitions.has(node))
+        ? [raw(node)]
+        : blocks[index],
+    )
+    .map(withNodeIds) as TElement[];
 }
+
+const markdownProperties: Readonly<Record<string, readonly string[]>> = {
+  a: ["url", "title", "target"],
+  code_block: ["lang", "meta"],
+  equation: ["texExpression"],
+  inline_equation: ["texExpression"],
+  ol: ["start"],
+  table: ["align"],
+};
 
 function plainMarkdownNode(node: Descendant): boolean {
   if (!ElementApi.isElement(node))
@@ -165,6 +206,11 @@ function plainMarkdownNode(node: Descendant): boolean {
     );
   return (
     documentElementTypes.has(node.type) &&
+    Object.keys(node).every(
+      (key) =>
+        ["type", "id", "children"].includes(key) ||
+        markdownProperties[node.type]?.includes(key),
+    ) &&
     (node.type !== "a" ||
       (typeof node.url === "string" && allowedMarkdownLink(node.url))) &&
     !["answer_reference", "object_reference", opaqueMarkdownType].includes(
@@ -189,9 +235,7 @@ const link = (url: string, text: string): TElement => ({
   children: [{ text }],
 });
 
-function exportBlocks(node: TElement, labels: ExportLabels): TElement[] {
-  if (node.type === opaqueMarkdownType && typeof node.raw === "string")
-    return [node];
+function staticReference(node: TElement, labels: ExportLabels) {
   if (node.type === "answer_reference") {
     // The saved excerpt belongs to the draft. Export only citation labels, never reload source text.
     const excerpt = node.excerpt as AnswerExcerpt;
@@ -234,15 +278,41 @@ function exportBlocks(node: TElement, labels: ExportLabels): TElement[] {
       },
     ];
   }
-  return plainMarkdownNode(node)
-    ? [node]
-    : [
-        {
-          type: opaqueMarkdownType,
-          raw: JSON.stringify(node, null, 2),
-          children: [{ text: "" }],
-        },
-      ];
+}
+
+function opaqueJson(
+  body: TElement | TElement[],
+  labels: ExportLabels,
+  knownVersion: boolean,
+) {
+  return opaqueMarkdown(
+    JSON.stringify(
+      body,
+      (_key, value: unknown) => {
+        if (!ElementApi.isElement(value)) return value;
+        if (
+          value.type !== "answer_reference" &&
+          value.type !== "object_reference"
+        )
+          return value;
+        // Unknown containers never bypass the static projection of embedded references.
+        return knownVersion
+          ? staticReference(value, labels)
+          : { type: value.type };
+      },
+      2,
+    ),
+  );
+}
+
+function exportBlocks(node: TElement, labels: ExportLabels): TElement[] {
+  if (node.type === opaqueMarkdownType && typeof node.raw === "string")
+    return [node];
+  return (
+    staticReference(node, labels) ?? [
+      plainMarkdownNode(node) ? node : opaqueJson(node, labels, true),
+    ]
+  );
 }
 
 export function exportDocumentMarkdown(
@@ -255,12 +325,11 @@ export function exportDocumentMarkdown(
   const value =
     content.format_version === 1
       ? body.flatMap((node) => exportBlocks(node, labels))
-      : [
-          {
-            type: opaqueMarkdownType,
-            raw: JSON.stringify(body, null, 2),
-            children: [{ text: "" }],
-          },
-        ];
-  return serializeMd(editor, { value, remarkPlugins, rules: exchangeRules });
+      : [opaqueJson(body, labels, false)];
+  return serializeMd(editor, {
+    value,
+    remarkPlugins,
+    rules: exchangeRules,
+    preserveEmptyParagraphs: false,
+  });
 }

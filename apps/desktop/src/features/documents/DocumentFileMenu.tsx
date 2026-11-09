@@ -139,7 +139,11 @@ export function DocumentFileMenu({
           if (!exporting) setConfirmExport(open);
         }}
       >
-        <DialogContent finalFocus={trigger} showCloseButton={false}>
+        <DialogContent
+          className="bg-surface-overlay [&_button:disabled]:bg-surface-subtle [&_button:disabled]:text-muted-foreground [&_button]:border-0 [&_button]:disabled:opacity-100"
+          finalFocus={trigger}
+          showCloseButton={false}
+        >
           <DialogHeader>
             <DialogTitle>{t("documents.files.exportMarkdown")}</DialogTitle>
             <DialogDescription>
@@ -148,7 +152,7 @@ export function DocumentFileMenu({
           </DialogHeader>
           <DialogFooter>
             <DialogClose
-              render={<Button variant="outline" disabled={exporting} />}
+              render={<Button variant="secondary" disabled={exporting} />}
             >
               {t("documents.cancel")}
             </DialogClose>
