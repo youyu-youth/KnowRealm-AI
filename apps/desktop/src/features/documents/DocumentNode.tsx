@@ -8,6 +8,7 @@ import {
 } from "platejs/react";
 import { useTranslation } from "react-i18next";
 import { Input } from "@/components/ui/input";
+import { opaqueMarkdownType } from "@/features/documents/documentNodes";
 
 export function DocumentNode(props: PlateElementProps) {
   const { element } = props;
@@ -27,6 +28,22 @@ export function DocumentNode(props: PlateElementProps) {
         displayMode: element.type === "equation",
       });
   }, [equation, expression, element.type]);
+  if (element.type === opaqueMarkdownType)
+    return (
+      <PlateElement {...props} className="bg-surface-subtle my-3 p-3">
+        <details contentEditable={false}>
+          <summary className="text-label cursor-pointer">
+            {t("documents.files.opaque")}
+          </summary>
+          <pre className="mt-2 overflow-auto text-sm break-words whitespace-pre-wrap">
+            {typeof element.raw === "string"
+              ? element.raw
+              : JSON.stringify(element.raw)}
+          </pre>
+        </details>
+        {props.children}
+      </PlateElement>
+    );
   if (equation)
     return (
       <PlateElement
@@ -66,6 +83,7 @@ export function DocumentNode(props: PlateElementProps) {
         attributes={{
           ...props.attributes,
           href: url,
+          title: typeof element.title === "string" ? element.title : undefined,
           target: "_blank",
           rel: "noopener noreferrer",
         }}
@@ -98,6 +116,12 @@ export function DocumentNode(props: PlateElementProps) {
     <PlateElement
       {...props}
       as={tag}
+      attributes={{
+        ...props.attributes,
+        ...(element.type === "ol" && typeof element.start === "number"
+          ? { start: element.start }
+          : {}),
+      }}
       className={
         element.type.startsWith("h")
           ? "text-ink-strong mt-6 mb-3 text-lg font-semibold"

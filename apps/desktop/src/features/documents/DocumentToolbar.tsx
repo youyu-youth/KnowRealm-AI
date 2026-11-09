@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ObjectReferencePicker } from "@/features/documents/ObjectReferencePicker";
 import type { ObjectReference } from "@/features/documents/objectReferences";
+import { opaqueMarkdownType } from "@/features/documents/documentNodes";
 
 export function DocumentToolbar({
   onUseNodes,
@@ -19,18 +20,23 @@ export function DocumentToolbar({
   const { t } = useTranslation();
   const editor = useEditorRef();
   const hasSelection = useEditorSelector((editor) => !!editor.selection, []);
-  const inReference = useEditorSelector(
-    (editor) =>
-      !!editor.selection &&
-      editor.children[editor.selection.focus.path[0]]?.type ===
-        "object_reference",
-    [],
-  );
+  const protectedSelection = useEditorSelector((editor) => {
+    if (!editor.selection) return false;
+    const { anchor, focus } = editor.selection;
+    const start = Math.min(anchor.path[0], focus.path[0]);
+    const end = Math.max(anchor.path[0], focus.path[0]);
+    return editor.children
+      .slice(start, end + 1)
+      .some(
+        (node) =>
+          node.type === "object_reference" || node.type === opaqueMarkdownType,
+      );
+  }, []);
   const [link, setLink] = useState<string | null>(null);
   const [referencesOpen, setReferencesOpen] = useState(false);
   return (
     <div
-      className="border-border-subtle bg-paper flex flex-wrap gap-1 border-b p-2"
+      className="flex min-w-0 flex-1 basis-48 flex-wrap gap-1"
       role="group"
       aria-label={t("documents.formatting")}
     >
@@ -48,9 +54,11 @@ export function DocumentToolbar({
                     editor.api.isBlock(node) &&
                     !(
                       "type" in node &&
-                      ["answer_reference", "object_reference"].includes(
-                        String(node.type),
-                      )
+                      [
+                        "answer_reference",
+                        "object_reference",
+                        opaqueMarkdownType,
+                      ].includes(String(node.type))
                     ),
                 },
               ),
@@ -65,9 +73,11 @@ export function DocumentToolbar({
                     editor.api.isBlock(node) &&
                     !(
                       "type" in node &&
-                      ["answer_reference", "object_reference"].includes(
-                        String(node.type),
-                      )
+                      [
+                        "answer_reference",
+                        "object_reference",
+                        opaqueMarkdownType,
+                      ].includes(String(node.type))
                     ),
                 },
               ),
@@ -109,7 +119,7 @@ export function DocumentToolbar({
           variant="ghost"
           size="sm"
           disabled={
-            inReference &&
+            protectedSelection &&
             [
               "heading",
               "paragraph",

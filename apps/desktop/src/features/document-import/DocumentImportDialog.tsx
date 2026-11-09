@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useId, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -30,6 +30,7 @@ import {
   type CaptureBatchAccepted,
 } from "@/features/document-import/api/captureBatches";
 import { recordKeys } from "@/features/records/api/keys";
+import { captureFileAccept } from "@/features/document-import/captureFileTypes";
 
 type ImportVariables = {
   selectedCourseId: string | null;
@@ -38,6 +39,8 @@ type ImportVariables = {
 
 type DocumentImportDialogProps = {
   initialCourseId?: string | null;
+  initialFiles?: File[];
+  returnFocus?: RefObject<HTMLElement | null>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onAccepted: (result: CaptureBatchAccepted) => void | Promise<void>;
@@ -48,12 +51,15 @@ export function DocumentImportDialog({
   onOpenChange,
   onAccepted,
   initialCourseId = null,
+  initialFiles,
+  returnFocus,
 }: DocumentImportDialogProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const fileInput = useRef<HTMLInputElement>(null);
   const [courseId, setCourseId] = useState<string | null>(initialCourseId);
-  const [files, setFiles] = useState<File[]>([]);
+  const [files, setFiles] = useState<File[]>(initialFiles ?? []);
+  const id = useId();
   const courses = useQuery({
     queryKey: courseKeys.list(),
     queryFn: () => courseApi.list(),
@@ -114,7 +120,11 @@ export function DocumentImportDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-lg" showCloseButton={false}>
+      <DialogContent
+        className="sm:max-w-lg"
+        showCloseButton={false}
+        finalFocus={returnFocus}
+      >
         <form onSubmit={handleSubmit} className="flex flex-col gap-5">
           <DialogHeader>
             <DialogTitle>{t("documentImport.title")}</DialogTitle>
@@ -124,7 +134,7 @@ export function DocumentImportDialog({
           </DialogHeader>
 
           <Field>
-            <FieldLabel htmlFor="document-import-course">
+            <FieldLabel htmlFor={`${id}-course`}>
               {t("documentImport.course")}
             </FieldLabel>
             <Select
@@ -135,7 +145,7 @@ export function DocumentImportDialog({
               }
               disabled={courses.isPending || courseItems.length === 0}
             >
-              <SelectTrigger id="document-import-course" className="w-full">
+              <SelectTrigger id={`${id}-course`} className="w-full">
                 <SelectValue
                   placeholder={t("documentImport.coursePlaceholder")}
                 >
@@ -167,15 +177,15 @@ export function DocumentImportDialog({
           </Field>
 
           <Field>
-            <FieldLabel htmlFor="document-import-file">
+            <FieldLabel htmlFor={`${id}-file`}>
               {t("documentImport.file")}
             </FieldLabel>
             <Input
               ref={fileInput}
-              id="document-import-file"
+              id={`${id}-file`}
               type="file"
               multiple
-              accept=".txt,.md,.pdf,.docx,.mp3,.aac,.wav,.m4a"
+              accept={captureFileAccept}
               aria-required="true"
               onChange={(event) =>
                 setFiles(Array.from(event.target.files ?? []))

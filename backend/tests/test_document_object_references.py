@@ -7,6 +7,8 @@ from uuid import uuid4
 import pytest
 
 from app.db.base import utcnow
+from app.modules.agent.models import ChatMessage
+from app.modules.agent.schemas import ChatRole
 from app.modules.knowledge_point.models import KnowledgePoint
 from app.modules.quiz.models import Quiz
 from tests.test_archive import running_app
@@ -80,6 +82,46 @@ async def test_reference_preview_never_contains_answers_and_roundtrips(tmp_path:
             assert "correct_answer" not in response.text
             assert "explanation" not in response.text
             assert "答案专有内容" not in response.text
+        chat_id = await create_session(client)
+        async with app.state.session_factory() as session, session.begin():
+            message = ChatMessage(
+                session_id=chat_id, role=ChatRole.ASSISTANT, content="用于备份验证的回答"
+            )
+            session.add(message)
+            await session.flush()
+            message_id = message.id
+        excerpt = await client.post(
+            "/api/workspace-documents/answer-excerpts",
+            json={
+                "request_id": str(uuid4()),
+                "session_id": chat_id,
+                "message_id": message_id,
+                "expected_content": "用于备份验证的回答",
+            },
+        )
+        assert excerpt.status_code == 201, excerpt.text
+        nodes.extend(
+            [
+                {
+                    "id": "excerpt",
+                    "type": "answer_reference",
+                    "excerpt": excerpt.json(),
+                    "children": [{"text": ""}],
+                },
+                {
+                    "id": "opaque-markdown",
+                    "type": "markdown_opaque",
+                    "raw": "<Widget data={42} />\r\n<!-- 保留 -->",
+                    "children": [{"text": ""}],
+                },
+                {
+                    "id": "future-node",
+                    "type": "future_widget",
+                    "data": {"future": [1, 2]},
+                    "children": [{"text": "未来节点"}],
+                },
+            ]
+        )
         doc = (
             await client.post(
                 "/api/workspace-documents",
@@ -99,6 +141,24 @@ async def test_reference_preview_never_contains_answers_and_roundtrips(tmp_path:
         assert (
             await client.put(url, json={**save, "base_revision": 2, "body": bad})
         ).status_code == 422
+        backup = await client.post(
+            "/api/settings/data-directory/export", json={"include_secrets": False}
+        )
+        assert backup.status_code == 200, backup.text
+        archive = tmp_path / "exports" / backup.json()["file_name"]
+    async with running_app(tmp_path / "restored", import_archive=archive) as (_, client):
+        restored = await client.get(url)
+        assert restored.json()["body"] == nodes
+        assert restored.json()["revision"] == 2
+        source = await client.get(
+            f"/api/workspace-documents/answer-excerpts/{excerpt.json()['id']}/source"
+        )
+        assert source.json()["message_id"] == message_id
+        assert source.json()["available"] is True
+        quiz_preview = await client.get(
+            f"/api/workspace-documents/object-references/quiz/{quiz_id}"
+        )
+        assert quiz_preview.status_code == 200 and "答案专有内容" not in quiz_preview.text
     async with running_app(tmp_path) as (app, client):
         assert (await client.get(url)).json()["body"] == nodes
         async with app.state.session_factory() as session, session.begin():

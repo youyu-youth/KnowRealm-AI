@@ -133,6 +133,7 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
         onChange={change}
         onUseNodes={!pending ? bind : undefined}
         documentId={documentId}
+        courseId={saved.data.course_id}
         onEdit={() => setPreview(false)}
       />
     </section>

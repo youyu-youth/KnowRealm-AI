@@ -28,6 +28,13 @@ import { useAnswerExcerptInsertion } from "@/features/documents/useAnswerExcerpt
 import { ObjectReferenceNode } from "@/features/documents/ObjectReferenceNode";
 import { useObjectReferenceInsertion } from "@/features/documents/useObjectReferenceInsertion";
 import { ObjectReferenceAnnouncement } from "@/features/documents/objectReferences";
+import { DocumentFileMenu } from "@/features/documents/DocumentFileMenu";
+import { useDocumentFiles } from "@/features/documents/useDocumentFiles";
+import {
+  documentElementTypes,
+  knownDocumentNode,
+  opaqueMarkdownType,
+} from "@/features/documents/documentNodes";
 
 const ObjectReferencePlugin = createPlatePlugin({
   key: "object_reference",
@@ -39,31 +46,10 @@ const AnswerReferencePlugin = createPlatePlugin({
   node: { isElement: true, isVoid: true, component: AnswerReferenceNode },
 });
 
-const supported = [
-  "p",
-  "h1",
-  "h2",
-  "h3",
-  "h4",
-  "h5",
-  "h6",
-  "blockquote",
-  "ul",
-  "ol",
-  "li",
-  "lic",
-  "code_block",
-  "code_line",
-  "a",
-  "table",
-  "tr",
-  "td",
-  "th",
-  "equation",
-  "inline_equation",
-  "answer_reference",
-  "object_reference",
-];
+const OpaqueMarkdownPlugin = createPlatePlugin({
+  key: opaqueMarkdownType,
+  node: { isElement: true, isVoid: true },
+});
 
 export function PlateDocument({
   content,
@@ -71,6 +57,7 @@ export function PlateDocument({
   onChange,
   onUseNodes,
   documentId,
+  courseId,
   onEdit,
 }: {
   content: DocumentContent;
@@ -78,6 +65,7 @@ export function PlateDocument({
   onChange: (content: DocumentContent) => void;
   onUseNodes?: (nodeIds: string[]) => void;
   documentId?: string;
+  courseId?: string | null;
   onEdit?: () => void;
 }) {
   const { t } = useTranslation();
@@ -88,21 +76,10 @@ export function PlateDocument({
     current.current = { content, preview, onChange };
   }, [content, preview, onChange]);
   // 未知节点整稿只读，不让当前插件的规范化静默删除未来数据。
-  const nodes: unknown[] = [...content.body];
-  let unsupported = content.format_version !== 1;
-  while (nodes.length) {
-    const node = nodes.pop();
-    if (typeof node !== "object" || node === null) {
-      unsupported = true;
-      break;
-    }
-    if ("type" in node && !supported.includes(String(node.type))) {
-      unsupported = true;
-      break;
-    }
-    if ("children" in node && Array.isArray(node.children))
-      nodes.push(...node.children);
-  }
+  // 正文已由 sidecar 校验 Slate 结构；JSON 契约不携带编辑器专用类型。
+  const body = content.body as Value;
+  const unsupported =
+    content.format_version !== 1 || !body.every(knownDocumentNode);
   const editor = usePlateEditor({
     plugins: [
       BasicBlocksPlugin,
@@ -115,9 +92,10 @@ export function PlateDocument({
       InlineEquationPlugin,
       AnswerReferencePlugin,
       ObjectReferencePlugin,
+      OpaqueMarkdownPlugin,
     ],
     components: Object.fromEntries(
-      supported
+      Array.from(documentElementTypes)
         .filter(
           (type) => !["answer_reference", "object_reference"].includes(type),
         )
@@ -128,8 +106,7 @@ export function PlateDocument({
       filterInline: false,
       reuseId: true,
     },
-    // 正文已由 sidecar 校验 Slate 结构；JSON 契约不携带编辑器专用类型。
-    value: unsupported ? undefined : (content.body as Value),
+    value: unsupported ? undefined : body,
   });
   const { feedback, announcement, onDropCapture } = useAnswerExcerptInsertion(
     editor,
@@ -144,9 +121,20 @@ export function PlateDocument({
     root,
     unsupported || preview,
   );
-  const dropFeedback = references.feedback ?? feedback;
-  const captureDrop = (event: React.DragEvent) =>
-    references.onDropCapture(event) || onDropCapture(event);
+  const files = useDocumentFiles(
+    editor,
+    root,
+    unsupported || preview,
+    !!documentId,
+  );
+  const dropFeedback = files.feedback ?? references.feedback ?? feedback;
+  const captureDrop = (event: React.DragEvent) => {
+    if (documentId && event.dataTransfer?.types?.includes("Files")) {
+      event.preventDefault();
+      return true;
+    }
+    return references.onDropCapture(event) || onDropCapture(event);
+  };
   useEffect(() => {
     if (!documentId || unsupported) return;
     const selection = documentSelections.get(documentId);
@@ -186,17 +174,6 @@ export function PlateDocument({
       editor.tf.setValue(content.body as Value);
     }
   }, [editor, content.body, unsupported]);
-  if (unsupported)
-    return (
-      <div className="p-4">
-        <p role="status" className="text-label text-muted-foreground">
-          {t("documents.unsupported")}
-        </p>
-        <pre className="bg-surface-subtle mt-3 overflow-auto p-3 text-sm whitespace-pre-wrap">
-          {JSON.stringify(content.body, null, 2)}
-        </pre>
-      </div>
-    );
   return (
     <DocumentIdContext.Provider value={documentId}>
       <div
@@ -210,7 +187,7 @@ export function PlateDocument({
         <ObjectReferenceAnnouncement.Provider value={references.announce}>
           <Plate
             editor={editor}
-            readOnly={preview}
+            readOnly={preview || unsupported}
             onValueChange={({ value }) => {
               if (replacing.current) {
                 replacing.current = false;
@@ -225,26 +202,54 @@ export function PlateDocument({
                 latest.onChange({ ...latest.content, body: value });
             }}
           >
-            {!preview ? (
-              <DocumentToolbar
-                onUseNodes={onUseNodes}
-                onInsertReference={references.insert}
-              />
+            {documentId || (!preview && !unsupported) ? (
+              <div className="border-border-subtle bg-paper flex flex-wrap gap-1 border-b p-2">
+                {documentId ? (
+                  <DocumentFileMenu
+                    content={content}
+                    editor={editor}
+                    files={files}
+                    readOnly={preview || unsupported}
+                    courseId={courseId}
+                  />
+                ) : null}
+                {!preview && !unsupported ? (
+                  <DocumentToolbar
+                    onUseNodes={onUseNodes}
+                    onInsertReference={references.insert}
+                  />
+                ) : null}
+              </div>
             ) : null}
-            <PlateContent
-              onDrop={captureDrop}
-              onDragOver={captureDrop}
-              aria-label={t("documents.body")}
-              className="text-body text-ink caret-primary selection:bg-learning-soft min-h-64 min-w-0 overflow-x-auto px-5 py-6 leading-relaxed outline-offset-[-2px] focus-visible:outline-2"
-            />
+            {unsupported ? (
+              <div className="p-4">
+                <p role="status" className="text-label text-muted-foreground">
+                  {t("documents.unsupported")}
+                </p>
+                <pre className="bg-surface-subtle mt-3 overflow-auto p-3 text-sm whitespace-pre-wrap">
+                  {JSON.stringify(content.body, null, 2)}
+                </pre>
+              </div>
+            ) : (
+              <PlateContent
+                onDrop={captureDrop}
+                onDragOver={captureDrop}
+                aria-label={t("documents.body")}
+                className="text-body text-ink caret-primary selection:bg-learning-soft min-h-64 min-w-0 overflow-x-auto px-5 py-6 leading-relaxed outline-offset-[-2px] focus-visible:outline-2"
+              />
+            )}
           </Plate>
         </ObjectReferenceAnnouncement.Provider>
         {dropFeedback === "rejected" ? (
           <p
             role="status"
-            className="bg-surface-raised text-destructive absolute inset-x-2 top-2 p-2 text-sm"
+            className="bg-surface-raised text-destructive pointer-events-none absolute inset-x-2 top-2 p-2 text-sm"
           >
-            {t("documents.excerpts.rejected")}
+            {t(
+              files.feedback
+                ? "documents.files.rejected"
+                : "documents.excerpts.rejected",
+            )}
           </p>
         ) : dropFeedback ? (
           <div
@@ -252,9 +257,14 @@ export function PlateDocument({
             style={{ top: dropFeedback.top }}
           >
             <span className="bg-surface-raised text-learning-foreground text-label px-2">
-              {t("documents.excerpts.insertAt", {
-                position: dropFeedback.index + 1,
-              })}
+              {t(
+                files.feedback
+                  ? "documents.files.insertAt"
+                  : "documents.excerpts.insertAt",
+                {
+                  position: dropFeedback.index + 1,
+                },
+              )}
             </span>
           </div>
         ) : null}
