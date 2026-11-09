@@ -134,14 +134,22 @@ const exchangeRules: MdRules = {
   },
 };
 
-function withNodeIds(node: Descendant): Descendant {
-  return ElementApi.isElement(node)
-    ? {
-        ...node,
-        id: crypto.randomUUID(),
-        children: node.children.map(withNodeIds),
-      }
-    : node;
+function prepareNode(editor: SlateEditor, node: Descendant): Descendant {
+  if (!ElementApi.isElement(node)) return node;
+  const children: Descendant[] = [];
+  for (const child of node.children) {
+    // Slate pads adjacent or edge inline nodes. Include the padding in the size check.
+    const previous = children[children.length - 1];
+    if (
+      editor.api.isInline(child) &&
+      (!previous || editor.api.isInline(previous))
+    )
+      children.push({ text: "" });
+    children.push(prepareNode(editor, child));
+  }
+  const last = children[children.length - 1];
+  if (last && editor.api.isInline(last)) children.push({ text: "" });
+  return { ...node, id: crypto.randomUUID(), children };
 }
 
 function opaqueMarkdown(raw: string): TElement {
@@ -187,7 +195,7 @@ export function importDocumentMarkdown(editor: SlateEditor, source: string) {
         ? [raw(node)]
         : blocks[index],
     )
-    .map(withNodeIds) as TElement[];
+    .map((node) => prepareNode(editor, node)) as TElement[];
 }
 
 const markdownProperties: Readonly<Record<string, readonly string[]>> = {
@@ -330,6 +338,7 @@ export function exportDocumentMarkdown(
     value,
     remarkPlugins,
     rules: exchangeRules,
+    remarkStringifyOptions: { resourceLink: true },
     preserveEmptyParagraphs: false,
   });
 }

@@ -135,7 +135,7 @@ describe("工作稿 Markdown 交换", () => {
   it("把标准引用式链接转换成带标题的普通链接", () => {
     const body = importDocumentMarkdown(
       editor,
-      '看[资料][ref]。\n\n[ref]: https://example.org "来源"',
+      '[https://example.org][ref]\n\n[ref]: https://example.org "来源"',
     );
     expect(body).toHaveLength(1);
     expect(body[0].children).toEqual(
@@ -147,5 +147,11 @@ describe("工作稿 Markdown 交换", () => {
         }),
       ]),
     );
+    const markdown = exportDocumentMarkdown(
+      editor,
+      { title: "测试", format_version: 1, body },
+      { answer: "回答摘录", knowledge_point: "知识点", quiz: "习题" },
+    );
+    expect(markdown).toContain('https://example.org "来源"');
   });
 });

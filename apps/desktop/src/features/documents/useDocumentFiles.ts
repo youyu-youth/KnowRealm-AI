@@ -176,7 +176,7 @@ export function useDocumentFiles(
       return (
         !!hit?.closest("[data-slate-editor]") &&
         !hit.closest(
-          'button, input, textarea, select, [contenteditable="false"]',
+          'a[href], button, input, textarea, select, [contenteditable="false"]',
         )
       );
     };
