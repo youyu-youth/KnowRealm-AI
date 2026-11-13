@@ -228,7 +228,16 @@ class DocumentChangePayload(BaseModel):
     document_id: UUID
     base_revision: int = Field(ge=1)
     title: DocumentTitle
-    changes: list[DocumentEditPreview] = Field(min_length=1)
+    changes: list[DocumentEditPreview] = Field(default_factory=list[DocumentEditPreview])
+    append_paragraphs: list[str] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+    @model_validator(mode="after")
+    def one_change_kind(self) -> "DocumentChangePayload":
+        if bool(self.changes) == bool(self.append_paragraphs):
+            raise ValueError("请选择文字修改或追加段落")
+        return self
 
 
 class DocumentChangeOut(BaseModel):

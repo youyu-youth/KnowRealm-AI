@@ -1,5 +1,5 @@
 import { useLearningVisit } from "@/features/today/useLearningVisit";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { contextApi } from "@/features/chat/api/context";
@@ -8,6 +8,7 @@ import { ContextCompactionList } from "@/features/chat/ContextCompactionList";
 import { useTranslation } from "react-i18next";
 import {
   BookOpen,
+  FileText,
   GraduationCap,
   Library,
   MoreHorizontal,
@@ -61,6 +62,7 @@ import { cn } from "@/lib/utils";
 import { ProviderSetupGuide } from "@/components/common/ProviderSetupGuide";
 import { useWorkbench } from "@/features/workbench/WorkbenchContext";
 import { BoundInputBar } from "@/features/chat/BoundInputBar";
+import { ConversationDigestDialog } from "@/features/chat/ConversationDigestDialog";
 import type { AnswerNavigation } from "@/features/documents/answerExcerpts";
 
 type ChatConversationViewProps = {
@@ -148,6 +150,8 @@ export function ChatConversationView({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [recordPickOpen, setRecordPickOpen] = useState(false);
   const [coursePickOpen, setCoursePickOpen] = useState(false);
+  const [digestOpen, setDigestOpen] = useState(false);
+  const chatMenu = useRef<HTMLButtonElement>(null);
   const createSession = useCreateChatSession();
   const courseNames = useCourseNames();
   const favoriteSessionIds = useChatUiStore(
@@ -214,6 +218,9 @@ export function ChatConversationView({
     !isStreaming &&
     !scopeUnavailable;
   const favorited = favoriteSessionIds.has(sessionId);
+  const digestMessages = (messages.data ?? []).filter(
+    (message) => message.digest_selectable,
+  );
 
   function handleSelectScope(chip: ScopeChipId) {
     // 范围会话内不可变：点其它胶囊 = 发起对应范围的新会话（spec 根决策 2）。
@@ -321,6 +328,7 @@ export function ChatConversationView({
             <DropdownMenuTrigger
               render={
                 <Button
+                  ref={chatMenu}
                   variant="ghost"
                   size="icon-sm"
                   aria-label={t("chat.menu.action", { title })}
@@ -329,11 +337,20 @@ export function ChatConversationView({
             >
               <MoreHorizontal aria-hidden="true" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-40">
+            <DropdownMenuContent align="end" className="min-w-40">
               <DropdownMenuItem onClick={() => setRenameOpen(true)}>
                 <Pencil aria-hidden="true" />
                 {t("chat.menu.rename")}
               </DropdownMenuItem>
+              {!knowledge && digestMessages.length > 0 ? (
+                <DropdownMenuItem
+                  disabled={!aiAvailable || scopeUnavailable || isStreaming}
+                  onClick={() => setDigestOpen(true)}
+                >
+                  <FileText aria-hidden="true" />
+                  {t("chat.digest.action")}
+                </DropdownMenuItem>
+              ) : null}
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 variant="destructive"
@@ -346,6 +363,18 @@ export function ChatConversationView({
           </DropdownMenu>
         </div>
       </header>
+      {digestOpen ? (
+        <ConversationDigestDialog
+          key={sessionId}
+          messages={digestMessages}
+          returnFocus={chatMenu}
+          error={streamError}
+          submit={(binding) =>
+            send(t("chat.digest.action"), false, sessionAuthMode, binding)
+          }
+          onClose={() => setDigestOpen(false)}
+        />
+      ) : null}
 
       <div className="shrink-0 px-6 pt-4 max-md:px-3 max-md:pt-2">
         <ChatScopeChips

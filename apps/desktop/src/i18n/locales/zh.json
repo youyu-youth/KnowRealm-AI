@@ -2155,6 +2155,31 @@
     "error": "课程暂时无法读取，请关闭后重试。"
   },
   "chat": {
+    "digest": {
+      "action": "总结对话",
+      "generate": "生成总结",
+      "selected": "已选 {{count}} 条消息",
+      "destination": "保存位置",
+      "new": "新建工作稿",
+      "append": "追加到已有稿",
+      "organize": "整理已有稿",
+      "target": "选择工作稿",
+      "sources": "总结覆盖的消息",
+      "sourceRange": "版本 {{revision}}，共 {{count}} 条消息",
+      "citation": "来源 {{index}}",
+      "review": "待审阅",
+      "conflict": "建议未应用",
+      "rejected": "建议已拒绝",
+      "QUEUED": "已受理",
+      "RUNNING": "生成中",
+      "WAITING_USER": "等待处理",
+      "WAITING_JOB": "等待生成",
+      "INTERRUPTED": "已中断",
+      "COMPLETED": "总结已生成",
+      "FAILED": "总结生成失败",
+      "CANCELLED": "已停止",
+      "role": { "USER": "提问", "ASSISTANT": "回答" }
+    },
     "bound": {
       "draft": "学习草稿",
       "title": "本轮输入",

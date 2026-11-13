@@ -409,6 +409,12 @@ class ChatTurnRevisionOut(BaseModel):
     regenerated_text: str
 
 
+class DigestResult(BaseModel):
+    document_id: str | None = None
+    revision: int | None = None
+    proposal_id: str | None = None
+
+
 class ChatMessageTurnOut(BaseModel):
     """消息所属轮次的引用（规格 §15「以轮次引用合并」）。
 
@@ -423,6 +429,9 @@ class ChatMessageTurnOut(BaseModel):
     status: str
     output_text: str = ""
     result: ChatTurnResultOut | None = None
+    is_digest: Literal[True] | None = None
+    digest_result: DigestResult | None = None
+    digest_error_code: str | None = None
     revisions: list[ChatTurnRevisionOut] = Field(default_factory=list[ChatTurnRevisionOut])
 
 
@@ -449,6 +458,8 @@ class ChatMessageOut(BaseModel):
     # 轮次引用（规格 §15）：取消 / 失败 / 中断的部分输出与完成载荷的恢复入口；
     # 非轮次历史行（旧数据）为 None。
     turn: ChatMessageTurnOut | None = None
+    digest_selectable: Literal[True] | None = None
+    is_digest_confirmation: Literal[True] | None = None
 
     @model_validator(mode="after")
     def load_message_payloads(self) -> "ChatMessageOut":

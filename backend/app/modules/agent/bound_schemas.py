@@ -8,6 +8,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.modules.learning_plan.draft_schemas import PlanDraftContent
+from app.modules.workspace_document.digest_schemas import DigestRequest, DigestSnapshot
 from app.modules.workspace_document.schemas import (
     DocumentEditSnapshot,
     DocumentEditTarget,
@@ -43,6 +44,7 @@ class BoundInputRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     target: BoundObject | None = None
     document_target: DocumentEditTarget | None = None
+    digest: DigestRequest | None = Field(default=None, exclude_if=lambda value: value is None)
     materials: list[BoundMaterial] = Field(default_factory=list[BoundMaterial], max_length=8)
     documents: list[DocumentReadSelection] = Field(
         default_factory=list[DocumentReadSelection], max_length=8
@@ -52,6 +54,14 @@ class BoundInputRequest(BaseModel):
     def one_target(self) -> BoundInputRequest:
         if self.target and self.document_target:
             raise ValueError("每轮只能指定一个修改目标")
+        if self.digest and (
+            self.target
+            or self.materials
+            or self.documents
+            or (self.digest.destination == "new") != (self.document_target is None)
+            or (self.document_target and self.document_target.ranges)
+        ):
+            raise ValueError("总结须单独指定消息和目标稿件")
         return self
 
 
@@ -69,6 +79,7 @@ class BoundInputSnapshot(BaseModel):
     target_title: str | None = None
     target_content: PlanDraftContent | None = None
     document_target: DocumentEditSnapshot | None = None
+    digest: DigestSnapshot | None = Field(default=None, exclude_if=lambda value: value is None)
     source_ids: list[str] = Field(default_factory=list[str])
     materials: list[BoundMaterialSnapshot] = Field(default_factory=list[BoundMaterialSnapshot])
     documents: list[DocumentReadSnapshot] = Field(default_factory=list[DocumentReadSnapshot])

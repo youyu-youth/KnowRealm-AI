@@ -1,7 +1,9 @@
 """文稿修改建议复用通用操作的授权、提案和回执。"""
 
 import json
+from uuid import uuid4
 
+from pydantic import JsonValue, ValidationError
 from sqlalchemy import func, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,15 +20,28 @@ from app.modules.workspace_document.schemas import (
     DocumentChangeOut,
     DocumentChangePayload,
     WorkspaceDocumentCreated,
+    WorkspaceDocumentSave,
 )
 from app.modules.workspace_document.service import WorkspaceDocumentService, document_out
 from app.shared.errors import CodedHTTPException
 
 EDIT_DOCUMENT_ACTION = "edit_workspace_document"
+APPEND_DIGEST_ACTION = "append_conversation_digest"
 REWRITE_DOCUMENT_ACTION = "rewrite_workspace_document"
 DOCUMENT_CHANGE_TYPES = frozenset(
-    {ProposalType.OP_DOCUMENT_UPDATE, ProposalType.OP_DOCUMENT_REWRITE}
+    {
+        ProposalType.OP_DOCUMENT_UPDATE,
+        ProposalType.OP_DOCUMENT_APPEND,
+        ProposalType.OP_DOCUMENT_REWRITE,
+    }
 )
+
+
+def digest_paragraphs(paragraphs: list[str]) -> list[dict[str, JsonValue]]:
+    return [
+        {"id": str(uuid4()), "type": "p", "children": [{"text": paragraph}]}
+        for paragraph in paragraphs
+    ]
 
 
 async def mark_document_edited(session: AsyncSession, document_id: str, revision: int) -> None:
@@ -84,6 +99,7 @@ async def apply_document_change(
     if (
         turn is None
         or chat is None
+        or chat.deleted_at is not None
         or chat.agent_id != AgentId.GENERAL
         or proposal is None
         or proposal.session_id != turn.session_id
@@ -92,6 +108,10 @@ async def apply_document_change(
         or target.document_id != payload.document_id
         or target.revision != payload.base_revision
         or bool(target.ranges) != (proposal.proposal_type == ProposalType.OP_DOCUMENT_UPDATE)
+        or (proposal.proposal_type == ProposalType.OP_DOCUMENT_APPEND)
+        != bool(snapshot.digest and snapshot.digest.destination == "append")
+        or bool(payload.append_paragraphs)
+        != (proposal.proposal_type == ProposalType.OP_DOCUMENT_APPEND)
     ):
         raise invalid_selection("建议必须绑定本轮的文稿、修订和范围")
     if turn.cancel_requested or turn.status == "CANCELLED":
@@ -113,7 +133,19 @@ async def apply_document_change(
             detail="工作稿已修改或删除，请比较原建议和当前稿件",
         )
     await validate_snapshot(session, turn.session_id, snapshot)
-    data = edit_document_body(document_out(document), target, payload.changes)
+    current = document_out(document)
+    if payload.append_paragraphs:
+        try:
+            data = WorkspaceDocumentSave(
+                base_revision=target.revision,
+                title=current.title,
+                format_version=1,
+                body=[*current.body, *digest_paragraphs(payload.append_paragraphs)],
+            )
+        except ValidationError as exc:
+            raise invalid_selection("追加后的正文超出工作稿限制") from exc
+    else:
+        data = edit_document_body(current, target, payload.changes)
     result = await WorkspaceDocumentService.save_core(
         session, document.id, data, checkpoint_reason="before_ai_edit"
     )
@@ -127,6 +159,7 @@ def turn_has_document_conflict(turn: ChatTurn) -> bool:
 
 for action, proposal_type, level in (
     (EDIT_DOCUMENT_ACTION, ProposalType.OP_DOCUMENT_UPDATE, OperationLevel.L1),
+    (APPEND_DIGEST_ACTION, ProposalType.OP_DOCUMENT_APPEND, OperationLevel.L1),
     (REWRITE_DOCUMENT_ACTION, ProposalType.OP_DOCUMENT_REWRITE, OperationLevel.L3),
 ):
     register_operation(

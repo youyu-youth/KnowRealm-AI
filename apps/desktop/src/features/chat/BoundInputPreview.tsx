@@ -15,6 +15,23 @@ export function BoundInputPreview({
       aria-label={t("chat.bound.snapshot")}
     >
       <h2 className="text-section">{t("chat.bound.snapshot")}</h2>
+      {input.digest ? (
+        <details>
+          <summary className="text-body cursor-pointer">
+            {t("chat.digest.selected", { count: input.digest.messages.length })}
+          </summary>
+          {input.digest.messages.map((message) => (
+            <div key={message.message_id} className="mt-2">
+              <p className="text-label text-muted-foreground">
+                {t(`chat.digest.role.${message.role}`)}
+              </p>
+              <p className="text-body break-words whitespace-pre-wrap">
+                {message.content}
+              </p>
+            </div>
+          ))}
+        </details>
+      ) : null}
       {input.target ? (
         <p className="text-label break-all">
           {t(

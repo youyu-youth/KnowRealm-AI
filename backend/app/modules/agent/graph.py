@@ -102,6 +102,7 @@ from app.modules.agent.tools.delete_plan import DELETE_PLAN_TOOL_NAME, delete_pl
 from app.modules.agent.tools.diff_datetime import diff_datetime
 from app.modules.agent.tools.edit_plan_draft import rewrite_plan_draft, update_plan_draft
 from app.modules.agent.tools.edit_workspace_document import edit_workspace_document
+from app.modules.agent.tools.finish_conversation_digest import finish_conversation_digest
 from app.modules.agent.tools.finish_knowledge_report import finish_knowledge_report
 from app.modules.agent.tools.generate_learning_plan import (
     generate_learning_plan,
@@ -191,6 +192,7 @@ from app.modules.agent.tools.web_search import web_search
 from app.modules.agent.turns.background import interrupt_bindings, resume_results
 from app.modules.llm.service import build_chat_model, write_llm_call_log
 from app.modules.settings.config import LlmProviderConfig
+from app.modules.workspace_document.digest_schemas import DigestOutput
 from app.shared.errors import CodedHTTPException
 
 CHAT_PROMPT_VERSION = "chat-library-scope-v52"
@@ -286,6 +288,7 @@ class ChatStreamOutcome:
     final_text: str | None = None
     background_interrupts: dict[str, str] = field(default_factory=dict[str, str])
     knowledge_report: KnowledgeReport | None = None
+    digest: DigestOutput | None = None
 
 
 @dataclass(frozen=True)
@@ -406,6 +409,8 @@ class AgentConfig:
 
 
 CHAT_AGENT_CONFIG = AgentConfig()
+DIGEST_AGENT_CONFIG = AgentConfig(tools=(finish_conversation_digest,))
+DIGEST_PROMPT_VERSION = "conversation-digest-v1"
 # 检索挂载变体（工单 04）：五档范围会话（RECORD / LIBRARY_ITEM / COURSE / ALL）
 # 统一挂 search_library（作用域由统一 Agent 运行时上下文承载，工单 01 起）；
 # 自由聊天空配置。
@@ -924,6 +929,19 @@ def _knowledge_report(outcome: ChatStreamOutcome, values: dict[str, Any]) -> Non
         outcome.final_text = report.summary.rstrip() + "\n" + "\n".join(report.citation_lines)
 
 
+def _digest_output(outcome: ChatStreamOutcome, values: dict[str, Any]) -> None:
+    messages = values.get("messages", [])
+    final = messages[-1] if messages else None
+    if (
+        not isinstance(final, ToolMessage)
+        or final.name != finish_conversation_digest.name
+        or final.status == "error"
+        or not isinstance(final.content, str)
+    ):
+        raise CodedHTTPException(code="EMPTY_REPLY", status_code=409, detail="模型未提交有效总结")
+    outcome.digest = DigestOutput.model_validate_json(final.content)
+
+
 async def stream_chat_reply(
     *,
     checkpointer: BaseCheckpointSaver[str],
@@ -974,11 +992,15 @@ async def stream_chat_reply(
     # 检索归因（CB-08）：本轮资料检索命中合计（None=未检索，0=检索无命中）。
     retrieval_count: int | None = None
     try:
-        base_config = resolve_agent_config(
-            agent_id=runtime.agent_id,
-            retrieval=runtime.scope in RETRIEVAL_SCOPES,
-            web_search_enabled=runtime.web_search_provider is not None,
-            research=runtime.mode == ChatMode.RESEARCH,
+        base_config = (
+            DIGEST_AGENT_CONFIG
+            if runtime.conversation_digest
+            else resolve_agent_config(
+                agent_id=runtime.agent_id,
+                retrieval=runtime.scope in RETRIEVAL_SCOPES,
+                web_search_enabled=runtime.web_search_provider is not None,
+                research=runtime.mode == ChatMode.RESEARCH,
+            )
         )
         if runtime.execution_id is not None:
             base_config = replace(
@@ -1046,6 +1068,9 @@ async def stream_chat_reply(
                 [item for task in snapshot.tasks for item in task.interrupts]
             )
             if not snapshot.next and not pending:
+                if runtime.conversation_digest:
+                    _digest_output(outcome, snapshot.values)
+                    return
                 if runtime.execution_id is not None:
                     _knowledge_report(outcome, snapshot.values)
                     return
@@ -1088,6 +1113,12 @@ async def stream_chat_reply(
             durability="sync",  # 调用计划先落盘，工具副作用重放才能复用同一身份。
         ):
             mode, data = cast(tuple[str, object], stream_item)
+            if runtime.conversation_digest:
+                if mode == "messages":
+                    message, _ = cast(tuple[AnyMessage, object], data)
+                    if isinstance(message, AIMessageChunk):
+                        _accumulate_usage(outcome.token_usage, message.usage_metadata)
+                continue
             if mode == "updates":
                 if isinstance(data, dict) and "__interrupt__" in data:
                     outcome.background_interrupts.update(
@@ -1153,7 +1184,10 @@ async def stream_chat_reply(
                 yield result_event
                 for event in _tool_business_events(chunk):
                     yield event
-        if runtime.execution_id is not None and not outcome.background_interrupts:
+        if runtime.conversation_digest:
+            completed = await agent.aget_state({"configurable": {"thread_id": thread}})
+            _digest_output(outcome, completed.values)
+        elif runtime.execution_id is not None and not outcome.background_interrupts:
             completed = await agent.aget_state({"configurable": {"thread_id": thread}})
             _knowledge_report(outcome, completed.values)
     except CompactionWaiting:

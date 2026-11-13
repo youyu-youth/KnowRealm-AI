@@ -17,7 +17,11 @@ import { useChatUiStore } from "@/features/chat/chatUiStore";
 import { apiErrorMessage } from "@/services/http/apiErrorMessage";
 import { ApiError } from "@/services/http/client";
 import { derivePageSnapshot } from "@/features/chat/pageSnapshot";
-import { useBoundInputStore } from "@/features/chat/boundInputStore";
+import {
+  useBoundInputStore,
+  type PreparedInput,
+} from "@/features/chat/boundInputStore";
+import { workbenchKey } from "@/features/workbench/api";
 import { savedDraftForInput } from "@/features/workbench/usePlanDraft";
 import {
   documentApi,
@@ -134,6 +138,7 @@ export function useChatTurns(sessionId: string) {
   }, []);
 
   const invalidateTurnSideEffects = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: workbenchKey(sessionId) });
     void queryClient.invalidateQueries({
       queryKey: documentChangeKey(sessionId),
     });
@@ -430,7 +435,12 @@ export function useChatTurns(sessionId: string) {
   }, [sessionId]);
 
   const send = useCallback(
-    async (content: string, webSearch: boolean, authMode?: AuthMode) => {
+    async (
+      content: string,
+      webSearch: boolean,
+      authMode?: AuthMode,
+      explicitBinding?: PreparedInput,
+    ) => {
       if (submittingRef.current || (turn !== null && !isTerminal(turn.status)))
         return false;
       submittingRef.current = true;
@@ -441,11 +451,16 @@ export function useChatTurns(sessionId: string) {
       setResponseProcess(null);
       restoreFromSnapshot("");
       clearTurnMemory(sessionId);
-      let binding = useBoundInputStore.getState().sessions[sessionId];
+      let binding =
+        explicitBinding ?? useBoundInputStore.getState().sessions[sessionId];
       let pending = useBoundInputStore.getState().pending[sessionId];
       if (
         pending &&
-        (pending.body.content !== content || pending.binding !== binding)
+        (pending.body.content !== content ||
+          (pending.binding !== binding &&
+            (!explicitBinding ||
+              JSON.stringify(pending.binding?.input) !==
+                JSON.stringify(explicitBinding.input))))
       ) {
         pending = undefined;
         useBoundInputStore.getState().setPending(sessionId, undefined);
@@ -486,10 +501,12 @@ export function useChatTurns(sessionId: string) {
             };
             if (
               binding &&
-              useBoundInputStore.getState().sessions[sessionId] === binding
+              (explicitBinding ||
+                useBoundInputStore.getState().sessions[sessionId] === binding)
             ) {
               binding = { ...binding, input: boundInput };
-              useBoundInputStore.getState().set(sessionId, binding);
+              if (!explicitBinding)
+                useBoundInputStore.getState().set(sessionId, binding);
             }
           }
         }
@@ -511,7 +528,9 @@ export function useChatTurns(sessionId: string) {
           content,
           webSearch,
           requestId: crypto.randomUUID(),
-          page: derivePageSnapshot(),
+          page: explicitBinding?.input.digest
+            ? undefined
+            : derivePageSnapshot(),
           authMode,
           boundInput,
         };

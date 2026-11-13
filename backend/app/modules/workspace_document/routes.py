@@ -4,6 +4,8 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.workspace_document.digest_schemas import DocumentDigestSources
+from app.modules.workspace_document.digest_sources import document_digest_sources
 from app.modules.workspace_document.excerpt_schemas import (
     AnswerExcerptCreate,
     AnswerExcerptOut,
@@ -90,6 +92,13 @@ async def document_history(
     return await WorkspaceDocumentService.history(
         session, str(document_id), offset=offset, limit=limit
     )
+
+
+@router.get("/{document_id}/digest-sources", response_model=list[DocumentDigestSources])
+async def digest_sources(
+    document_id: UUID, session: AsyncSession = Depends(get_db)
+) -> list[DocumentDigestSources]:
+    return await document_digest_sources(session, str(document_id))
 
 
 @router.get("/{document_id}/revisions/{revision}", response_model=WorkspaceDocumentOut)

@@ -114,8 +114,23 @@ export function DocumentChangeView({
         <summary className="text-label cursor-pointer">
           {t("documents.aiEdit.suggestion")}
         </summary>
+        {change.append_paragraphs?.length ? (
+          <div className="mt-2 grid gap-2">
+            <p className="text-label text-muted-foreground">
+              {t("chat.digest.append")}
+            </p>
+            {change.append_paragraphs.map((paragraph, index) => (
+              <p
+                key={index}
+                className="text-body break-words whitespace-pre-wrap"
+              >
+                {paragraph}
+              </p>
+            ))}
+          </div>
+        ) : null}
         <ol className="divide-border-subtle mt-2 grid gap-2 divide-y">
-          {change.changes.map((part) => (
+          {change.changes?.map((part) => (
             <li
               key={`${part.node_id}:${part.child_index}`}
               className="grid min-w-0 gap-2 pb-2"

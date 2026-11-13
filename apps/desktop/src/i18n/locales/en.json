@@ -2169,6 +2169,31 @@
     "error": "Courses could not be loaded; close this and try again."
   },
   "chat": {
+    "digest": {
+      "action": "Summarize conversation",
+      "generate": "Generate summary",
+      "selected": "Selected messages: {{count}}",
+      "destination": "Save to",
+      "new": "New draft",
+      "append": "Append to draft",
+      "organize": "Reorganize draft",
+      "target": "Choose a draft",
+      "sources": "Messages covered by the summary",
+      "sourceRange": "Revision {{revision}}, {{count}} messages",
+      "citation": "Source {{index}}",
+      "review": "Awaiting review",
+      "conflict": "Suggestion not applied",
+      "rejected": "Suggestion declined",
+      "QUEUED": "Queued",
+      "RUNNING": "Generating",
+      "WAITING_USER": "Action needed",
+      "WAITING_JOB": "Waiting",
+      "INTERRUPTED": "Interrupted",
+      "COMPLETED": "Summary ready",
+      "FAILED": "Summary generation failed",
+      "CANCELLED": "Stopped",
+      "role": { "USER": "Question", "ASSISTANT": "Answer" }
+    },
     "bound": {
       "draft": "Learning draft",
       "title": "Turn input",

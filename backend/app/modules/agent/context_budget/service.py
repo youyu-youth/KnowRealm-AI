@@ -51,10 +51,15 @@ async def initialize_context(session: AsyncSession, session_id: str) -> ChatCont
 
 
 async def bind_context(
-    session: AsyncSession, turn_id: str, session_id: str, policy: ContextPolicy
+    session: AsyncSession,
+    turn_id: str,
+    session_id: str,
+    policy: ContextPolicy,
+    *,
+    isolated: bool = False,
 ) -> None:
     state = await initialize_context(session, session_id)
-    if state.summary_id:
+    if state.summary_id and not isolated:
         from app.modules.agent.context_budget.retrieval import validate_compaction_sources
 
         summary = await session.get(ChatCompaction, state.summary_id)
@@ -69,8 +74,8 @@ async def bind_context(
             context_version=state.version,
             policy_json=policy.model_dump_json(),
             segment=state.segment,
-            summary_id=state.summary_id,
-            pins_json=state.pins_json,
+            summary_id=None if isolated else state.summary_id,
+            pins_json="[]" if isolated else state.pins_json,
             rules_json=state.rules_json,
         )
     )
@@ -306,12 +311,35 @@ async def view_context(
         result.next_error_code = "LLM_PROVIDER_UNCONFIGURED"
         return result
     # 局部引用打断 service ↔ graph 装配依赖；所有选材仍由既有上下文服务负责。
-    from app.modules.agent.graph import resolve_agent_config
+    from app.modules.agent.graph import DIGEST_AGENT_CONFIG, resolve_agent_config
     from app.modules.agent.message_service import session_context
 
     try:
         policy = policy_for(provider)
         _, consent = await asyncio.to_thread(llm_consent, data_dir)
+        if preview.bound_input and preview.bound_input.digest:
+            from langchain_core.messages import HumanMessage
+
+            from app.modules.agent.bound_input import bound_system
+
+            if not consent:
+                raise CodedHTTPException(
+                    code="AI_CONSENT_REQUIRED", status_code=409, detail="请先同意 AI 外发处理"
+                )
+            async with session_factory() as session:
+                result.next_bound_input = await freeze_input(
+                    session, session_id, "preview", preview.bound_input
+                )
+            result.next_estimate = estimate_input(
+                policy,
+                [
+                    bound_system(None, result.next_bound_input, "preview"),
+                    HumanMessage(content="处理已选消息。"),
+                ],
+                DIGEST_AGENT_CONFIG.tools,
+            )
+            result.next_error_code = result.next_estimate.error_code
+            return result
         allowed = consent and await asyncio.to_thread(memory_outbound_enabled, data_dir)
         web_search = (
             preview.web_search

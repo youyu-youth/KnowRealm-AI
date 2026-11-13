@@ -1749,6 +1749,16 @@
       "BoundInputRequest": {
         "additionalProperties": false,
         "properties": {
+          "digest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DigestRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "document_target": {
             "anyOf": [
               {
@@ -1791,6 +1801,16 @@
       },
       "BoundInputSnapshot": {
         "properties": {
+          "digest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DigestSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "document_target": {
             "anyOf": [
               {
@@ -2722,6 +2742,18 @@
             "title": "Created At",
             "type": "string"
           },
+          "digest_selectable": {
+            "anyOf": [
+              {
+                "const": true,
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digest Selectable"
+          },
           "executed_operation_ids": {
             "description": "本轮直执行回执锚点（operation_id 列表；详情经操作历史查询）",
             "items": {
@@ -2733,6 +2765,18 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "is_digest_confirmation": {
+            "anyOf": [
+              {
+                "const": true,
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Digest Confirmation"
           },
           "model": {
             "anyOf": [
@@ -2780,9 +2824,42 @@
         "additionalProperties": false,
         "description": "消息所属轮次的引用（规格 §15「以轮次引用合并」）。\n\n- status：轮次状态（取值同 ChatTurnStatus；终态据此展示原因）；\n- output_text：无最终消息（取消 / 失败 / 中断）时的已持久化部分输出；\n- result：已完成轮次的展示载荷（记忆注入与提案，跨会话恢复确认卡）。",
         "properties": {
+          "digest_error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digest Error Code"
+          },
+          "digest_result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DigestResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "is_digest": {
+            "anyOf": [
+              {
+                "const": true,
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Digest"
           },
           "output_text": {
             "default": "",
@@ -3441,6 +3518,16 @@
           "created_at": {
             "title": "Created At",
             "type": "string"
+          },
+          "digest_result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DigestResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "error_code": {
             "anyOf": [
@@ -5843,6 +5930,218 @@
         "title": "DerivedRecordOut",
         "type": "object"
       },
+      "DigestMessage": {
+        "properties": {
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/ChatCitationOut"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "message_id": {
+            "format": "uuid",
+            "title": "Message Id",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "USER",
+              "ASSISTANT"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message_id",
+          "version",
+          "role",
+          "content",
+          "created_at",
+          "citations"
+        ],
+        "title": "DigestMessage",
+        "type": "object"
+      },
+      "DigestRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "destination": {
+            "default": "new",
+            "enum": [
+              "new",
+              "append",
+              "organize"
+            ],
+            "title": "Destination",
+            "type": "string"
+          },
+          "message_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Message Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "message_ids"
+        ],
+        "title": "DigestRequest",
+        "type": "object"
+      },
+      "DigestResult": {
+        "properties": {
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
+          },
+          "proposal_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal Id"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          }
+        },
+        "title": "DigestResult",
+        "type": "object"
+      },
+      "DigestSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "destination": {
+            "default": "new",
+            "enum": [
+              "new",
+              "append",
+              "organize"
+            ],
+            "title": "Destination",
+            "type": "string"
+          },
+          "message_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Message Ids",
+            "type": "array"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/DigestMessage"
+            },
+            "title": "Messages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "message_ids",
+          "messages"
+        ],
+        "title": "DigestSnapshot",
+        "type": "object"
+      },
+      "DigestSourceMessage": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/ChatCitationOut"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "message_id": {
+            "format": "uuid",
+            "title": "Message Id",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "USER",
+              "ASSISTANT"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message_id",
+          "version",
+          "role",
+          "created_at",
+          "available",
+          "citations"
+        ],
+        "title": "DigestSourceMessage",
+        "type": "object"
+      },
       "DismissDecision": {
         "description": "候选忽略：CANDIDATE→ARCHIVED；重建时同名概念可再次进入审核。",
         "properties": {
@@ -5939,6 +6238,20 @@
       "DocumentChangePayload": {
         "additionalProperties": false,
         "properties": {
+          "append_paragraphs": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Append Paragraphs"
+          },
           "base_revision": {
             "minimum": 1.0,
             "title": "Base Revision",
@@ -5948,7 +6261,6 @@
             "items": {
               "$ref": "#/components/schemas/DocumentEditPreview"
             },
-            "minItems": 1,
             "title": "Changes",
             "type": "array"
           },
@@ -5973,10 +6285,40 @@
           "turn_id",
           "document_id",
           "base_revision",
-          "title",
-          "changes"
+          "title"
         ],
         "title": "DocumentChangePayload",
+        "type": "object"
+      },
+      "DocumentDigestSources": {
+        "properties": {
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/DigestSourceMessage"
+            },
+            "title": "Messages",
+            "type": "array"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "turn_id": {
+            "title": "Turn Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "turn_id",
+          "session_id",
+          "revision",
+          "messages"
+        ],
+        "title": "DocumentDigestSources",
         "type": "object"
       },
       "DocumentEditFragment": {
@@ -11543,6 +11885,7 @@
         "enum": [
           "OP_DOCUMENT_CREATE",
           "OP_DOCUMENT_UPDATE",
+          "OP_DOCUMENT_APPEND",
           "OP_DOCUMENT_REWRITE",
           "OP_DOCUMENT_COPY",
           "OP_DOCUMENT_DELETE",
@@ -38119,6 +38462,69 @@
           }
         },
         "summary": "Save Document",
+        "tags": [
+          "workspace-documents"
+        ]
+      }
+    },
+    "/api/workspace-documents/{document_id}/digest-sources": {
+      "get": {
+        "operationId": "digest_sources_api_workspace_documents__document_id__digest_sources_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DocumentDigestSources"
+                  },
+                  "title": "Response Digest Sources Api Workspace Documents  Document Id  Digest Sources Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Digest Sources",
         "tags": [
           "workspace-documents"
         ]

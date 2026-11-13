@@ -1,4 +1,5 @@
 import { ChatPlanSummaries } from "@/features/workbench/ChatPlanSummaries";
+import { ConversationDigestTask } from "@/features/chat/ConversationDigestTask";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowDown, BookmarkPlus, RotateCcw } from "lucide-react";
@@ -102,11 +103,14 @@ export function ChatMessageList({
   const [showJump, setShowJump] = useState(false);
   const [saveTarget, setSaveTarget] = useState<ChatMessage | null>(null);
   // SYSTEM 是会话创建时的角色快照，仅喂给模型，不渲染给用户。
-  const visible = messages.filter((message) => message.role !== "SYSTEM");
+  const visible = messages.filter(
+    (message) => message.role !== "SYSTEM" && !message.is_digest_confirmation,
+  );
   const lastVisible = visible[visible.length - 1];
   const interrupted =
     lastVisible !== undefined &&
     lastVisible.role === "USER" &&
+    !lastVisible.turn?.is_digest &&
     !isStreaming &&
     streamingText === null;
 
@@ -150,9 +154,9 @@ export function ChatMessageList({
     if (locatedMessage.current === search.message) return;
     const message = Array.from(
       contentRef.current?.querySelectorAll<HTMLElement>(
-        "[data-answer-message-id]",
+        "[data-chat-message-id]",
       ) ?? [],
-    ).find((element) => element.dataset.answerMessageId === search.message);
+    ).find((element) => element.dataset.chatMessageId === search.message);
     if (!message) return;
     locatedMessage.current = search.message;
     followRef.current = false;
@@ -244,8 +248,20 @@ export function ChatMessageList({
           ) : (
             <ul className="flex flex-col gap-6 py-6">
               {visible.map((message) =>
-                message.role === "USER" ? (
-                  <li key={message.id} className="flex min-w-0 flex-col gap-1">
+                message.turn?.is_digest ? (
+                  <li key={message.id}>
+                    <ConversationDigestTask
+                      turn={message.turn}
+                      sessionId={sessionId}
+                    />
+                  </li>
+                ) : message.role === "USER" ? (
+                  <li
+                    key={message.id}
+                    data-chat-message-id={message.id}
+                    tabIndex={-1}
+                    className="flex min-w-0 flex-col gap-1"
+                  >
                     <div className="flex flex-col items-end gap-1">
                       <p className="bg-primary text-primary-foreground text-body max-w-[85%] rounded-2xl rounded-ee-md px-4 py-2.5 break-words whitespace-pre-wrap">
                         {message.content}
@@ -293,6 +309,7 @@ export function ChatMessageList({
                   <li
                     key={message.id}
                     data-answer-message-id={message.id}
+                    data-chat-message-id={message.id}
                     tabIndex={-1}
                     className="flex min-w-0 flex-col gap-3"
                   >

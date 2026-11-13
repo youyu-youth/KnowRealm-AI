@@ -11,7 +11,7 @@ from datetime import datetime, tzinfo
 from typing import Any, cast
 
 from langchain_core.messages import AnyMessage
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.modules.agent.citations import (
@@ -44,6 +44,7 @@ from app.modules.agent.schemas import (
     ChatRole,
     ChatScope,
     ChatTurnResultOut,
+    DigestResult,
 )
 from app.modules.agent.session_service import ChatSessionService
 from app.modules.agent.tools.time_utils import format_time_hint
@@ -124,11 +125,18 @@ def _turn_ref(turn: ChatTurn, events: list[ChatTurnEvent]) -> ChatMessageTurnOut
             research_proposals=_dict_list(payload.get("research_proposals")),
         )
         break
+    execution = cast(dict[str, Any], json.loads(turn.execution_json))
+    bound = cast(dict[str, Any], execution.get("bound_input") or {})
+    is_digest = bool(bound.get("digest"))
+    digest_result = execution.get("digest_result")
     return ChatMessageTurnOut(
         id=turn.id,
         status=turn.status,
         output_text=output_text,
         result=result,
+        is_digest=True if is_digest else None,
+        digest_result=DigestResult.model_validate(digest_result) if digest_result else None,
+        digest_error_code=turn.error_code if is_digest else None,
         revisions=project_revisions(events, turn),
     )
 
@@ -564,6 +572,18 @@ async def session_context(
             await session.scalars(
                 select(ChatMessage)
                 .where(ChatMessage.session_id == session_id)
+                .where(
+                    ~select(ChatTurn.id)
+                    .where(
+                        ChatTurn.session_id == session_id,
+                        func.json_type(ChatTurn.execution_json, "$.bound_input.digest") == "object",
+                        or_(
+                            ChatTurn.user_message_id == ChatMessage.id,
+                            ChatTurn.final_message_id == ChatMessage.id,
+                        ),
+                    )
+                    .exists()
+                )
                 .order_by(ChatMessage.created_at, ChatMessage.id)
             )
         ).all()
@@ -791,6 +811,7 @@ class ChatMessageService:
         for row in processes:
             by_user.setdefault(row.user_message_id, []).append(process_out(row))
         turn_by_user: dict[str, ChatMessageTurnOut] = {}
+        digest_confirmations: set[str] = set()
         turns = list(
             (
                 await session.scalars(
@@ -819,11 +840,37 @@ class ChatMessageService:
                 bucket = by_user.setdefault(turn.user_message_id, [])
                 bucket.append(process)
                 bucket.sort(key=lambda item: (item.started_at, item.id))
-                turn_by_user[turn.user_message_id] = _turn_ref(turn, turn_events)
+                ref = _turn_ref(turn, turn_events)
+                turn_by_user[turn.user_message_id] = ref
+                if ref.is_digest and turn.final_message_id:
+                    digest_confirmations.add(turn.final_message_id)
+        from app.modules.agent.context_budget.rules import (
+            context_rules,
+            evidence_excluded,
+            history_identities,
+            turn_allowed,
+        )
+
+        segment, rules = await context_rules(session, session_id, current=True)
+        identities = await history_identities(session, session_id, messages)
         result = [ChatMessageOut.model_validate(message) for message in messages]
         for message in result:
             message.response_processes = by_user.get(message.id, [])
             message.turn = turn_by_user.get(message.id)
+            message.is_digest_confirmation = True if message.id in digest_confirmations else None
+            identity = identities.get(message.id)
+            if (
+                identity
+                and identity[2] == "COMPLETED"
+                and not message.is_digest_confirmation
+                and not (message.turn and message.turn.is_digest)
+                and f"message:{message.id}" not in rules.excluded_source_ids
+                and turn_allowed(rules, segment, identity[0], identity[1])
+                and not evidence_excluded(
+                    [citation.model_dump() for citation in message.citations], rules
+                )
+            ):
+                message.digest_selectable = True
         return result
 
     @staticmethod

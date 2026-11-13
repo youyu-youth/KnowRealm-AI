@@ -11,6 +11,7 @@ import {
 } from "@/features/documents/api";
 import { PlateDocument } from "@/features/documents/PlateDocument";
 import { DocumentActions } from "@/features/documents/DocumentActions";
+import { DocumentDigestSources } from "@/features/documents/DocumentDigestSources";
 import { useDocumentBinding } from "@/features/documents/useDocumentBinding";
 import { useDurableDraft } from "@/features/workbench/useDurableDraft";
 import { writeDocumentDraft } from "@/features/documents/documentDraft";
@@ -143,6 +144,7 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
           </Button>
         </div>
       ) : null}
+      <DocumentDigestSources documentId={documentId} />
       <PlateDocument
         key={documentId}
         content={payload}

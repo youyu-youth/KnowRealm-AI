@@ -66,7 +66,7 @@ class InputBudgetMiddleware(AgentMiddleware[Any, Any, Any]):  # pyright: ignore[
             request.tools,
         )
         request_identity = estimate.input_fingerprint
-        if self.runtime.execution_id is not None:
+        if self.runtime.execution_id is not None or self.runtime.conversation_digest:
             # 子图没有父会话固定项或摘要，完整输入不容纳时由原准入拒绝。
             return await self._invoke(request, handler, request_identity=request_identity)
         if estimate.input_tokens >= estimate.usable_budget * 0.8:
@@ -158,7 +158,7 @@ class InputBudgetMiddleware(AgentMiddleware[Any, Any, Any]):  # pyright: ignore[
                 self.runtime.session_factory, self.runtime.session_id, request.messages
             )
         )
-        if self.runtime.execution_id is not None:
+        if self.runtime.execution_id is not None or self.runtime.conversation_digest:
             system, pins, overflow = request.system_message, [], False
         else:
             pins_json, segment = await turn_pins(self.runtime)

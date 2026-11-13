@@ -13,6 +13,7 @@ from app.modules.agent.schemas import (
     ChatPageSnapshot,
     ChatResponseProcessOut,
     ChatTurnRevisionOut,
+    DigestResult,
     iso_utc,
 )
 
@@ -201,6 +202,7 @@ class ChatTurnOut(BaseModel):
 
     id: str
     bound_input: BoundInputSnapshot | None = None
+    digest_result: DigestResult | None = None
     session_id: str
     user_message_id: str
     final_message_id: str | None = None

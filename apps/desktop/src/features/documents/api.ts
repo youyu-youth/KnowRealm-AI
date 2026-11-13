@@ -5,6 +5,7 @@ export type WorkspaceDocument = components["schemas"]["WorkspaceDocumentOut"];
 export type DocumentTextRange = components["schemas"]["DocumentTextRange"];
 export const documentChangeTypes = new Set([
   "OP_DOCUMENT_UPDATE",
+  "OP_DOCUMENT_APPEND",
   "OP_DOCUMENT_REWRITE",
 ]);
 export type DocumentContent = Pick<
@@ -20,6 +21,8 @@ export const documentHistoryKey = (id: string) =>
   ["workspace-document-history", id] as const;
 export const documentChangeKey = (sessionId: string) =>
   ["document-change", sessionId] as const;
+export const documentDigestSourcesKey = (id: string) =>
+  [...documentKey(id), "digest-sources"] as const;
 
 const withPayload = (doc: WorkspaceDocument) => ({
   ...doc,
@@ -31,6 +34,10 @@ const withPayload = (doc: WorkspaceDocument) => ({
 });
 
 export const documentApi = {
+  digestSources: (id: string) =>
+    apiFetch<components["schemas"]["DocumentDigestSources"][]>(
+      `/api/workspace-documents/${id}/digest-sources`,
+    ),
   markEditing: (id: string, revision: number) =>
     apiFetchNoContent(
       `/api/chat-sessions/workbench/documents/${id}/revisions/${revision}/editing`,

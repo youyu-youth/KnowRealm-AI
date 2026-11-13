@@ -226,6 +226,7 @@ class ProposalService:
                             "OP_PLAN_DRAFT_UPDATE",
                             "OP_PLAN_DRAFT_REWRITE",
                             "OP_DOCUMENT_UPDATE",
+                            "OP_DOCUMENT_APPEND",
                             "OP_DOCUMENT_REWRITE",
                         )
                         and edited_payload is None
@@ -325,6 +326,7 @@ class ProposalService:
         创建不改任何业务事实。尚未注册 payload schema 的类型（MEMORY）拒绝。"""
         if body.proposal_type in (
             ProposalType.OP_DOCUMENT_UPDATE,
+            ProposalType.OP_DOCUMENT_APPEND,
             ProposalType.OP_DOCUMENT_REWRITE,
         ):
             raise CodedHTTPException(
