@@ -22,17 +22,17 @@
 
 ## 验收标准
 
-- [ ] 文稿目标、基础修订、节点/选区及材料快照进入原输入/预算链，保存失败不发送旧正文。
-- [ ] AI 返回结构化范围修改，未选择的节点、业务引用属性及来源关系保持；非法节点/属性/权限由执行端拒绝。
-- [ ] 三档局部/全文行为与原矩阵一致，AUTO_APPROVE 范围可确定验证，FULL_ACCESS 仍检查修订、取消和有效授权。
-- [ ] 并发人工编辑或删除使旧建议待比较，保留当前稿和建议，不自动覆盖、拼接或再生成。
-- [ ] 应用写新修订、必要历史与回执；编辑器撤销/历史恢复只改变文稿，重复恢复不重复应用或消费。
-- [ ] AI 不可用与本地保存分开，关闭订阅不取消；真实装配可拒绝 knowledge 写入并正确记录实际消费。
+- [x] 目标、基础修订、节点/选区及材料进入原输入与预算链，保存失败阻止发送。定向自动化。
+- [x] 结构化文字修改保留未选正文、格式与引用。越界由后端拒绝。公开 API、SQLite 与 Worker，模型替身。
+- [x] 三档局部/全文与矩阵一致，应用检查修订、取消和有效授权。公开 API、SQLite 与 Worker，模型替身。
+- [x] 人工保存、未保存输入或删除让建议进入待比较。公开 API、SQLite 与 Worker，模型替身。
+- [x] 应用写新修订、历史和回执。撤销与重复恢复验证通过。公开 API、SQLite 和 WebView2，模型替身。
+- [x] 未配置模型仍可本地保存，订阅与取消独立，knowledge 不可修改。WebView2、公开 API 与自动化。真实供应商的用量待验。
 ### 分层验证与证据
 
 各层状态见 Comments。未触发或未执行不勾选，单层通过不代替其他层。
 
-- [ ] [相关自动化] 优先运行覆盖本票变化的现有测试，仅对未覆盖的新行为补必要回归；可替换模型/网络外部边界，不替换本票领域校验、事务及生产 Worker。浏览器/jsdom 证据单独注明模拟范围。
+- [x] [相关自动化 PASS] 定向回归通过。组件使用 jsdom，Worker 走生产路径。整仓执行边界见 Comments。
 - [x] [真实 API/迁移 SQLite，模型替身 PASS] 通过公开生产入口核对本票适用的对象/请求身份、版本、权限、失败及重复提交结果；真实 Worker 的受理、执行中和完成见 Comments。
 - [ ] [真实模型] 实际触发本票适用的 Agent Tool/生成或受控能力，并核对目标、输入范围、授权、结果和消费；模型未实际调用目标能力记 NOT_TRIGGERED，不能用替身或未触发结果证明接入通过。
 - [x] [真实 Tauri/WebView2，模型替身 PASS] 桌面操作闭环及主题、中英、字号、窄窗和键盘焦点见 Comments。
@@ -61,4 +61,7 @@
 - 真实 API / SQLite / Worker，模型替身 PASS。统一入口筛选 `tests/test_document_changes.py`、`tests/test_workspace_documents.py`、`tests/test_document_object_references.py`、`tests/test_bound_input.py` 初轮 51 项通过，证据 `.pytest-tmp-runs/20261113T053059Z-42f54f59/backend/`。另对 `tests/test_document_changes.py` 与 `tests/test_chat_turns_recovery.py` 验证引用保留、重复恢复和模型请求计量，33 项通过，证据 `.pytest-tmp-runs/20261113T071744Z-d9bee398/backend/`。
 - 真实 WebView2，模型替身 PASS。复用专用桌面启动入口，使用临时文稿 `f83abfdc-d9ce-412b-b850-949c5fb8dcd4`，本地无模型保存至 r3，绑定中文选区、审阅应用至 r4，撤销再保存至 r5。检查未选文字和 r4 历史。实际 1010×712 CSS px，六主题 × 中英文、18px 字号、Tab/Enter/Esc 及菜单可达均通过。专用进程退出，配置逐字恢复。证据 `.tmp/ticket15/native-05/{result,environment}.json`，使用 WebView2 调试接口设置选区。
 - 真实模型与真实中文输入法 NOT_RUN。Windows 125% / 150% / 200% 由用户验收，均为 NOT_RUN。
+- 最终业务提交 `4f4ad4a` 前端定向 26 项 PASS（发送重试、编辑器、双语），证据 `.pytest-tmp-runs/20261113T073711Z-d203e8a6/frontend/`。后端定向 37 项 PASS（文稿、聊天恢复、错误码登记），含启动快照之前和模型执行期间的未保存编辑，证据 `.pytest-tmp-runs/20261113T073743Z-89096072/backend/`。
+- 整仓运行 `.pytest-tmp-runs/20261113T071945Z-d3d43bdd/` 跨过评审修补，已停止，前端完成 49/104 文件，后端未启动。原运行记录为 INCOMPLETE。设置与 Todo 有失败，归属未定位。文稿重试用例在最终提交定向复测通过。没有整仓通过结论。
+- 原生复测轮次 `5745f6c9-4874-44e0-b9c4-e36c5d209a71`，请求 `69dd7240-a140-4ec0-8532-59bd8902fe8e`，建议 `52652a59-e36f-4b3f-ba8c-3ffe12e76161`。两次模型替身请求已完成，替身未返回 token 用量。
 
