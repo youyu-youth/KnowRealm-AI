@@ -29,7 +29,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.base import utcnow
-from app.modules.agent.bound_input import snapshot_for
+from app.modules.agent.bound_input import public_snapshot_for
 from app.modules.agent.budget.policy import POLICY_VERSION
 from app.modules.agent.budget.service import cleanup
 from app.modules.agent.context_budget.policy import policy_for
@@ -222,7 +222,7 @@ def turn_out(turn: ChatTurn, events: list[ChatTurnEvent] | None = None) -> ChatT
         return ChatTurnOut.model_validate(json.loads(turn.snapshot_json)["turn"])
     return ChatTurnOut(
         id=turn.id,
-        bound_input=snapshot_for(turn),
+        bound_input=public_snapshot_for(turn),
         digest_result=DigestResult.model_validate(digest_result) if digest_result else None,
         session_id=turn.session_id,
         user_message_id=turn.user_message_id,
@@ -444,6 +444,11 @@ async def resume_blocked_reason(
     if (
         execution.get("provider_base_url") != provider.base_url
         or execution.get("provider_model") != provider.model
+        or (
+            isinstance(bound := execution.get("bound_input"), dict)
+            and cast(dict[str, Any], bound).get("digest")
+            and execution.get("provider_fingerprint") != llm_provider_fingerprint(provider)
+        )
     ):
         return (
             ChatTurnWaitingKind.PROVIDER_CHANGED,

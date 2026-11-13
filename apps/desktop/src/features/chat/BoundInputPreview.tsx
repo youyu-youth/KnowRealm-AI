@@ -7,7 +7,7 @@ export function BoundInputPreview({
 }: {
   input: components["schemas"]["BoundInputSnapshot"] | null | undefined;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   if (!input) return null;
   return (
     <section
@@ -20,16 +20,20 @@ export function BoundInputPreview({
           <summary className="text-body cursor-pointer">
             {t("chat.digest.selected", { count: input.digest.messages.length })}
           </summary>
-          {input.digest.messages.map((message) => (
-            <div key={message.message_id} className="mt-2">
-              <p className="text-label text-muted-foreground">
-                {t(`chat.digest.role.${message.role}`)}
-              </p>
-              <p className="text-body break-words whitespace-pre-wrap">
-                {message.content}
-              </p>
-            </div>
-          ))}
+          <ul className="mt-2 grid gap-1">
+            {input.digest.messages.map((message) => (
+              <li
+                key={message.message_id}
+                className="text-label text-muted-foreground"
+              >
+                {t(`chat.digest.role.${message.role}`)}{" "}
+                {new Intl.DateTimeFormat(i18n.language, {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                }).format(new Date(message.created_at))}
+              </li>
+            ))}
+          </ul>
         </details>
       ) : null}
       {input.target ? (

@@ -95,6 +95,32 @@ async def test_digest_uses_only_selected_messages_and_replays_result(
         refused = await client.post(path + "/turns", json={**request, "request_id": str(uuid4())})
         assert refused.json()["code"] == "CONTEXT_SOURCE_EXCLUDED"
         assert (await client.get(url)).json() == document
+        lookup = (await client.get(f"/api/chat-turns/{turn_id}")).json()
+        frozen = lookup["bound_input"]["digest"]["messages"]
+        assert [item["message_id"] for item in frozen] == selected
+        assert not any(item["content"] or item["citations"] for item in frozen)
+        copied = await client.post(
+            url + "/manage",
+            json={
+                "action": "copy",
+                "request_id": str(uuid4()),
+                "base_revision": document["revision"],
+            },
+        )
+        assert copied.status_code == 200, copied.text
+        for identity, revision in (
+            (document_id, document["revision"]),
+            (copied.json()["document_id"], copied.json()["revision"]),
+        ):
+            reused = await client.post(
+                path + "/turns",
+                json={
+                    "request_id": str(uuid4()),
+                    "content": "读工作稿",
+                    "bound_input": {"documents": [{"document_id": identity, "revision": revision}]},
+                },
+            )
+            assert reused.json()["code"] == "CONTEXT_SOURCE_EXCLUDED"
 
 
 @pytest.mark.anyio
@@ -234,8 +260,9 @@ async def test_digest_rejects_incomplete_and_cancel_writes_no_draft(
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("checkpoint_available", [True, False])
 async def test_digest_recovers_finished_generation_before_business_commit(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, checkpoint_available: bool
 ) -> None:
     from app.modules.agent.turns.service import ChatTurnService
 
@@ -259,7 +286,7 @@ async def test_digest_recovers_finished_generation_before_business_commit(
                     "finish_conversation_digest", {"title": "恢复稿", "paragraphs": ["结果"]}
                 ),
             ],
-        ) as (_, client, _):
+        ) as (app, client, _):
             sid = await create_session(client)
             original = await submit(client, sid, "来源", request_id=str(uuid4()))
             source = (await wait_terminal(client, original.json()["id"]))["final_message_id"]
@@ -272,6 +299,10 @@ async def test_digest_recovers_finished_generation_before_business_commit(
             assert accepted.status_code == 202, accepted.text
             turn_id = accepted.json()["id"]
             await asyncio.wait_for(entered.wait(), 10)
+            if not checkpoint_available:
+                from app.modules.agent.turns.worker import turn_thread_id
+
+                await app.state.chat_checkpointer.adelete_thread(turn_thread_id(turn_id))
             assert (await client.get("/api/workspace-documents", params={"scope": "ALL"})).json()[
                 "total"
             ] == 0
@@ -287,6 +318,11 @@ async def test_digest_recovers_finished_generation_before_business_commit(
         continued = await client.post(f"/api/chat-turns/{turn_id}/resume", json={})
         assert continued.status_code == 200, continued.text
         completed = await wait_terminal(client, turn_id)
+        if not checkpoint_available:
+            assert completed["status"] == "FAILED"
+            assert completed["error_code"] == "CHAT_TURN_RESUME_UNSAFE"
+            assert not inputs
+            return
         assert completed["status"] == "COMPLETED", completed
         assert completed["digest_result"]["document_id"]
         assert not inputs

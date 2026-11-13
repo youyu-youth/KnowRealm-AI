@@ -204,6 +204,21 @@ class InputBudgetMiddleware(AgentMiddleware[Any, Any, Any]):  # pyright: ignore[
         async with self.runtime.session_factory() as session, session.begin():
             if not await self.runtime.turn_write_allowed(session):
                 raise TurnCancelledError
+            if self.runtime.conversation_digest and await session.scalar(
+                select(ChatModelRequest.id)
+                .where(
+                    ChatModelRequest.turn_id == self.runtime.turn_id,
+                    ChatModelRequest.status.in_(
+                        (ModelRequestStatus.STARTED, ModelRequestStatus.COMPLETED)
+                    ),
+                )
+                .limit(1)
+            ):
+                raise CodedHTTPException(
+                    code="CHAT_TURN_RESUME_UNSAFE",
+                    status_code=409,
+                    detail="已有总结请求但模型结果未保存，不能安全重发",
+                )
             if self.runtime.execution_id is not None:
                 from app.modules.agent.delegations.models import AgentDelegation
                 from app.modules.agent.delegations.service import unresolved_requests

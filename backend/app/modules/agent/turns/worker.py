@@ -411,6 +411,14 @@ class _TurnExecutor:
                 ChatTurnWaitingKind.PROVIDER_CHANGED, "AI 服务已变更，请恢复原配置或停止后重新提问"
             )
             return
+        binding = snapshot_for(turn)
+        if (
+            binding
+            and binding.digest
+            and llm_provider_fingerprint(provider) != execution.get("provider_fingerprint")
+        ):
+            await self._wait(ChatTurnWaitingKind.PROVIDER_CHANGED, "总结任务的原 AI 服务凭据已变更")
+            return
         try:
             await self._drive(turn, execution, provider, resume=is_resume)
         except TurnCheckpointMissingError:

@@ -204,7 +204,7 @@ async def view_context(
             raise CodedHTTPException(
                 code="CHAT_TURN_NOT_FOUND", status_code=404, detail="轮次不存在"
             )
-        from app.modules.agent.bound_input import freeze_input, snapshot_for
+        from app.modules.agent.bound_input import freeze_input, public_snapshot_for
 
         requests = (
             list(
@@ -244,7 +244,7 @@ async def view_context(
             ],
             next_estimate=None,
             next_error_code=None,
-            actual_bound_input=snapshot_for(latest_turn) if latest_turn else None,
+            actual_bound_input=public_snapshot_for(latest_turn) if latest_turn else None,
         )
         from app.modules.agent.context_budget.pins import resolve_pins
         from app.modules.agent.context_budget.schemas import ContextRules

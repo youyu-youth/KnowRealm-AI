@@ -21,6 +21,7 @@ from app.modules.workspace_document.digest_schemas import (
     DigestSourceMessage,
     DocumentDigestSources,
 )
+from app.modules.workspace_document.models import WorkspaceDocumentRequest
 from app.shared.errors import CodedHTTPException
 
 
@@ -59,11 +60,14 @@ def require_digest_message(
 async def freeze_digest(
     session: AsyncSession, session_id: str, data: DigestRequest
 ) -> DigestSnapshot:
+    from app.modules.agent.message_service import validate_sendable_chat
+
     chat = await session.get(ChatSession, session_id)
     if chat is None or chat.deleted_at is not None:
         raise CodedHTTPException(
             code="CHAT_SESSION_NOT_FOUND", status_code=404, detail="原对话不存在或已删除"
         )
+    await validate_sendable_chat(session, chat)
     identities = await history_identities(session, session_id)
     segment, rules = await context_rules(session, session_id, current=True)
     rows = list(
@@ -121,6 +125,54 @@ async def validate_digest(session: AsyncSession, session_id: str, snapshot: Dige
         )
 
 
+def digest_source_ids(snapshot: DigestSnapshot) -> set[str]:
+    ids = {f"message:{message.message_id}" for message in snapshot.messages}
+    for message in snapshot.messages:
+        for citation in message.citations:
+            if citation.record_id:
+                ids.add(f"record:{citation.record_id}")
+            if citation.library_item_id:
+                ids.add(f"library:{citation.library_item_id}")
+    return ids
+
+
+async def digest_operations(
+    session: AsyncSession, document_id: str, revision: int
+) -> list[AgentOperation]:
+    operations: list[AgentOperation] = []
+    while True:
+        operations.extend(
+            await session.scalars(
+                select(AgentOperation)
+                .where(
+                    AgentOperation.target_type == "workspace_document",
+                    AgentOperation.target_id == document_id,
+                    AgentOperation.status == "SUCCEEDED",
+                    AgentOperation.action.in_(
+                        (
+                            "create_conversation_digest",
+                            "append_conversation_digest",
+                            "rewrite_workspace_document",
+                        )
+                    ),
+                    func.json_extract(AgentOperation.result_json, "$.revision") <= revision,
+                )
+                .order_by(AgentOperation.created_at, AgentOperation.id)
+            )
+        )
+        copy = await session.scalar(
+            select(WorkspaceDocumentRequest).where(
+                func.json_extract(WorkspaceDocumentRequest.result_json, "$.document_id")
+                == document_id,
+                func.json_extract(WorkspaceDocumentRequest.parameters_json, "$.action") == "copy",
+            )
+        )
+        if copy is None:
+            return operations
+        document_id = copy.document_id
+        revision = int(json.loads(copy.parameters_json)["base_revision"])
+
+
 async def document_digest_sources(
     session: AsyncSession, document_id: str
 ) -> list[DocumentDigestSources]:
@@ -128,23 +180,8 @@ async def document_digest_sources(
     from app.modules.agent.message_service import validate_sendable_chat
     from app.modules.workspace_document.service import WorkspaceDocumentService
 
-    await WorkspaceDocumentService.get(session, document_id)
-    operations = await session.scalars(
-        select(AgentOperation)
-        .where(
-            AgentOperation.target_type == "workspace_document",
-            AgentOperation.target_id == document_id,
-            AgentOperation.action.in_(
-                (
-                    "create_conversation_digest",
-                    "append_conversation_digest",
-                    "rewrite_workspace_document",
-                )
-            ),
-            AgentOperation.status == "SUCCEEDED",
-        )
-        .order_by(AgentOperation.created_at, AgentOperation.id)
-    )
+    document = await WorkspaceDocumentService.get(session, document_id)
+    operations = await digest_operations(session, document_id, document.revision)
     result: list[DocumentDigestSources] = []
     for operation in operations:
         turn_id = json.loads(operation.payload_json).get("turn_id")

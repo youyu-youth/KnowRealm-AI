@@ -74,10 +74,6 @@ export function ConversationDigestDialog({
         const doc =
           destination === "new" ? null : await documentApi.get(target);
         const local = doc ? pendingDocument(queryClient, doc.id) : null;
-        if (local) {
-          setLocalError(t("documents.aiEdit.saveFirst"));
-          return;
-        }
         prepared.current = {
           persistent: false,
           input: {
@@ -86,7 +82,7 @@ export function ConversationDigestDialog({
               ? { document_id: doc.id, revision: doc.revision }
               : null,
           },
-          documentBody: doc?.body,
+          documentBody: local?.payload.body ?? doc?.body,
         };
       }
       if (await submit(prepared.current)) onClose();

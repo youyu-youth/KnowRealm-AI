@@ -270,6 +270,17 @@ class WorkspaceDocumentService:
         found: set[str] = set()
         parts: list[str] = []
         sources: set[str] = set()
+        from app.modules.agent.bound_input import snapshot_for
+        from app.modules.agent.turns.models import ChatTurn
+        from app.modules.workspace_document.digest_sources import digest_operations
+
+        for operation in await digest_operations(session, document.id, document.revision):
+            turn_id = json.loads(operation.payload_json).get("turn_id")
+            if isinstance(turn_id, str):
+                turn = await session.get(ChatTurn, turn_id)
+                bound = snapshot_for(turn) if turn else None
+                if bound and bound.digest:
+                    sources.add(f"digest:{turn_id}")
         # 副本沿既有请求事实保留来源，改换稿件身份不能绕过已排除的原稿。
         parent = document.id
         while parent:

@@ -1016,7 +1016,7 @@ async def read_pin_source(
                 code="CONTEXT_SOURCE_UNAVAILABLE", status_code=404, detail="本轮材料不可用"
             )
         snapshot = snapshot_for(turn)
-        if snapshot is None:
+        if snapshot is None or snapshot.digest:
             raise CodedHTTPException(
                 code="CONTEXT_SOURCE_UNAVAILABLE", status_code=404, detail="本轮无绑定材料"
             )

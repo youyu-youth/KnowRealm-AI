@@ -1032,7 +1032,7 @@ async def stream_chat_reply(
                 *base_config.middleware,
                 ToolCallIdentityMiddleware(tool_namespace or thread),
                 ToolBudgetMiddleware(),
-                ContextOutputMiddleware(),
+                *([] if runtime.conversation_digest else [ContextOutputMiddleware()]),
             ),
         )
         if runtime.context_policy is not None:

@@ -26,7 +26,11 @@ from app.modules.library.models import AgentProposal
 from app.modules.library.retrieval import LibraryRetrievalService, RetrievalScope
 from app.modules.settings.config import llm_consent
 from app.modules.workspace_document.changes import freeze_document_edit
-from app.modules.workspace_document.digest_sources import freeze_digest, validate_digest
+from app.modules.workspace_document.digest_sources import (
+    digest_source_ids,
+    freeze_digest,
+    validate_digest,
+)
 from app.modules.workspace_document.schemas import DocumentEditSnapshot, DocumentReadSnapshot
 from app.modules.workspace_document.service import WorkspaceDocumentService
 from app.shared.errors import CodedHTTPException
@@ -133,6 +137,15 @@ async def validate_snapshot(
         for source_id in document.source_ids:
             # 已合法保存的摘录不实时读取原资料；排除仍约束这些明确来源。
             await require_source_allowed(session, session_id, source_id)
+            if source_id.startswith("digest:"):
+                turn = await session.get(ChatTurn, source_id.removeprefix("digest:"))
+                original = snapshot_for(turn) if turn else None
+                if turn is None or original is None or original.digest is None:
+                    raise unavailable()
+                await validate_digest(session, turn.session_id, original.digest)
+                if turn.session_id != session_id:
+                    for origin in digest_source_ids(original.digest):
+                        await require_source_allowed(session, session_id, origin)
             if source_id.startswith("excerpt:"):
                 from app.modules.workspace_document.excerpts import AnswerExcerptService
 
@@ -179,6 +192,19 @@ async def validate_snapshot(
 def snapshot_for(turn: ChatTurn) -> BoundInputSnapshot | None:
     raw = json.loads(turn.execution_json).get("bound_input")
     return BoundInputSnapshot.model_validate(raw) if raw else None
+
+
+def public_snapshot_for(turn: ChatTurn) -> BoundInputSnapshot | None:
+    snapshot = snapshot_for(turn)
+    if snapshot and snapshot.digest:
+        # 稿件和任务保留覆盖身份，正文读取仍走原消息/资料的权限入口。
+        for message in snapshot.digest.messages:
+            message.content = ""
+            message.citations = []
+        if snapshot.document_target:
+            snapshot.document_target.fragments = []
+            snapshot.document_target.reference_context = None
+    return snapshot
 
 
 async def bind_draft_for_edit(

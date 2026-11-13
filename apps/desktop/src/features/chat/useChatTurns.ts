@@ -267,7 +267,8 @@ export function useChatTurns(sessionId: string) {
                 }
                 if (payload.phase === "generating") {
                   setTurn((current) =>
-                    current?.status === "WAITING_JOB"
+                    current?.status === "WAITING_JOB" ||
+                    current?.status === "QUEUED"
                       ? { ...current, status: "RUNNING", waiting_reason: null }
                       : current,
                   );
