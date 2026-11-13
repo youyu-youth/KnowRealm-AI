@@ -19,6 +19,10 @@ export const preferencesPayload = {
 };
 
 export const handlers = [
+  http.get(
+    `${TEST_SIDECAR_URL}/api/workspace-documents/:documentId/digest-sources`,
+    () => HttpResponse.json([]),
+  ),
   http.post(
     `${TEST_SIDECAR_URL}/api/chat-sessions/workbench/documents/:id/revisions/:revision/editing`,
     () => new HttpResponse(null, { status: 204 }),
