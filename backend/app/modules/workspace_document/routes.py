@@ -26,7 +26,7 @@ from app.modules.workspace_document.schemas import (
     WorkspaceDocumentOut,
     WorkspaceDocumentSave,
 )
-from app.modules.workspace_document.service import WorkspaceDocumentService, document_out
+from app.modules.workspace_document.service import WorkspaceDocumentService
 from app.shared.deps import get_db, require_launch_token
 
 router = APIRouter(
@@ -117,7 +117,7 @@ async def create_document(
 async def get_document(
     document_id: UUID, session: AsyncSession = Depends(get_db)
 ) -> WorkspaceDocumentOut:
-    return document_out(await WorkspaceDocumentService.get(session, str(document_id)))
+    return await WorkspaceDocumentService.read_current(session, str(document_id))
 
 
 @router.put("/{document_id}", response_model=WorkspaceDocumentOut)

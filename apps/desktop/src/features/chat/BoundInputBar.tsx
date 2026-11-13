@@ -14,25 +14,36 @@ export function BoundInputBar({
   const { t } = useTranslation();
   const binding = useBoundInputStore((state) => state.sessions[sessionId]);
   const set = useBoundInputStore((state) => state.set);
+  const documentTarget = binding?.input.document_target;
   return (
     <div
       className="text-label flex flex-col gap-2 pt-2"
       aria-label={t("chat.bound.title")}
     >
       <div className="flex flex-wrap items-center gap-2">
-        {binding?.input.target ? (
+        {binding && (binding.input.target || documentTarget) ? (
           <>
             <span role="status" className="min-w-0 break-all">
-              {t(
-                binding.input.target.item_ids?.length
-                  ? "chat.bound.target"
-                  : "chat.bound.targetAll",
-                {
-                  id: binding.targetTitle ?? t("chat.bound.draft"),
-                  revision: binding.input.target.revision,
-                  count: binding.input.target.item_ids?.length ?? 0,
-                },
-              )}
+              {documentTarget
+                ? t(
+                    documentTarget.ranges?.length
+                      ? "documents.aiEdit.targetSelection"
+                      : "documents.aiEdit.targetWhole",
+                    {
+                      title: binding.targetTitle,
+                      revision: documentTarget.revision,
+                    },
+                  )
+                : t(
+                    binding.input.target?.item_ids?.length
+                      ? "chat.bound.target"
+                      : "chat.bound.targetAll",
+                    {
+                      id: binding.targetTitle ?? t("chat.bound.draft"),
+                      revision: binding.input.target?.revision,
+                      count: binding.input.target?.item_ids?.length ?? 0,
+                    },
+                  )}
             </span>
             <Button
               size="sm"
@@ -42,7 +53,12 @@ export function BoundInputBar({
                 set(sessionId, {
                   ...binding,
                   proposalId: undefined,
-                  input: { ...binding.input, target: null },
+                  documentBody: undefined,
+                  input: {
+                    ...binding.input,
+                    target: null,
+                    document_target: null,
+                  },
                 })
               }
             >
@@ -120,7 +136,7 @@ export function BoundInputBar({
           </Button>
         </div>
       ))}
-      {binding ? (
+      {binding && !documentTarget ? (
         <label className="flex items-center gap-2">
           <Checkbox
             disabled={disabled}

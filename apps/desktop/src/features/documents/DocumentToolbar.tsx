@@ -1,25 +1,40 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ElementApi, NodeApi, RangeApi, TextApi } from "platejs";
 import { useEditorRef, useEditorSelector } from "platejs/react";
 import { TablePlugin } from "@platejs/table/react";
 import { ListPlugin } from "@platejs/list-classic/react";
 import { CodeBlockPlugin } from "@platejs/code-block/react";
 import { Button } from "@/components/ui/button";
+import { appToast } from "@/components/common/appToastManager";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { ObjectReferencePicker } from "@/features/documents/ObjectReferencePicker";
 import type { ObjectReference } from "@/features/documents/objectReferences";
 import { opaqueMarkdownType } from "@/features/documents/documentNodes";
+import type { DocumentTextRange } from "@/features/documents/api";
 
 export function DocumentToolbar({
   onUseNodes,
+  onEditRanges,
   onInsertReference,
 }: {
   onUseNodes?: (nodeIds: string[]) => void;
+  onEditRanges?: (ranges: DocumentTextRange[]) => void;
   onInsertReference: (reference: ObjectReference) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const editor = useEditorRef();
   const hasSelection = useEditorSelector((editor) => !!editor.selection, []);
+  const hasExpandedSelection = useEditorSelector(
+    (editor) => RangeApi.isExpanded(editor.selection),
+    [],
+  );
   const protectedSelection = useEditorSelector((editor) => {
     if (!editor.selection) return false;
     const { anchor, focus } = editor.selection;
@@ -34,6 +49,63 @@ export function DocumentToolbar({
   }, []);
   const [link, setLink] = useState<string | null>(null);
   const [referencesOpen, setReferencesOpen] = useState(false);
+  const editRanges = (wholeBlock: boolean) => {
+    if (!editor.selection || editor.api.isComposing()) return;
+    const [start, end] = RangeApi.edges(editor.selection);
+    const at = wholeBlock ? [start.path[0]] : editor.selection;
+    const ranges: DocumentTextRange[] = [];
+    for (const [leaf, path] of editor.api.nodes({
+      at,
+      match: TextApi.isText,
+    })) {
+      if (!TextApi.isText(leaf) || !leaf.text) continue;
+      const parent = editor.api.parent(path)?.[0];
+      if (!ElementApi.isElement(parent) || typeof parent.id !== "string")
+        continue;
+      if (
+        [...NodeApi.ancestors(editor, path)].some(
+          ([node]) =>
+            ElementApi.isElement(node) &&
+            [
+              "answer_reference",
+              "object_reference",
+              opaqueMarkdownType,
+              "equation",
+              "inline_equation",
+            ].includes(node.type),
+        )
+      )
+        continue;
+      const from =
+        !wholeBlock && start.path.join() === path.join() ? start.offset : 0;
+      const to =
+        !wholeBlock && end.path.join() === path.join()
+          ? end.offset
+          : leaf.text.length;
+      if (from < to)
+        ranges.push({
+          node_id: parent.id,
+          child_index: path[path.length - 1],
+          start: Array.from(leaf.text.slice(0, from)).length,
+          end: Array.from(leaf.text.slice(0, to)).length,
+        });
+    }
+    if (!ranges.length) {
+      appToast.add({
+        description: t("documents.aiEdit.noText"),
+        type: "error",
+      });
+      return;
+    }
+    if (ranges.length > 100) {
+      appToast.add({
+        description: t("documents.aiEdit.selectionTooLarge"),
+        type: "error",
+      });
+      return;
+    }
+    onEditRanges?.(ranges);
+  };
   return (
     <div
       className="flex min-w-0 flex-1 basis-48 flex-wrap gap-1"
@@ -166,6 +238,40 @@ export function DocumentToolbar({
         >
           {t("documents.useSelection")}
         </Button>
+      ) : null}
+      {onEditRanges ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                size="sm"
+                variant="ghost"
+                onMouseDown={(event) => event.preventDefault()}
+              />
+            }
+          >
+            {t("documents.aiEdit.label")}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            <DropdownMenuItem
+              disabled={!hasExpandedSelection}
+              onClick={() => editRanges(false)}
+            >
+              {t("documents.aiEdit.selection")}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={!hasSelection || protectedSelection}
+              onClick={() => editRanges(true)}
+            >
+              {t("documents.aiEdit.block")}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => !editor.api.isComposing() && onEditRanges([])}
+            >
+              {t("documents.aiEdit.whole")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       ) : null}
       {link !== null ? (
         <form

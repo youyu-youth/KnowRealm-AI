@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { appToast } from "@/components/common/appToastManager";
 import {
   documentApi,
   documentKey,
@@ -18,6 +19,7 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const [preview, setPreview] = useState(false);
+  const notifiedRevision = useRef<number | undefined>(undefined);
   const { saved, pending, payload, change, saveNow, isSaving, reload } =
     useDurableDraft<
       Awaited<ReturnType<typeof documentApi.get>>,
@@ -30,7 +32,10 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
       write: (revision, content) =>
         writeDocumentDraft(client, documentId, revision, content),
     });
-  const bind = useDocumentBinding(saved.data);
+  const bind = useDocumentBinding(saved.data, payload);
+  useEffect(() => {
+    if (!pending) notifiedRevision.current = undefined;
+  }, [pending]);
   if (!saved.data || !payload || (saved.isError && !pending))
     return (
       <div className="p-4">
@@ -44,6 +49,20 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
         ) : null}
       </div>
     );
+  const edit = (content: DocumentContent) => {
+    const revision = saved.data?.revision;
+    if (revision !== undefined && notifiedRevision.current !== revision) {
+      notifiedRevision.current = revision;
+      void documentApi.markEditing(documentId, revision).catch(() => {
+        notifiedRevision.current = undefined;
+        appToast.add({
+          description: t("documents.aiEdit.conflictNoticeFailed"),
+          type: "error",
+        });
+      });
+    }
+    change(content);
+  };
   return (
     <section
       className="min-w-0"
@@ -66,9 +85,7 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
           maxLength={200}
           readOnly={preview}
           className="min-w-32 flex-1"
-          onChange={(event) =>
-            change({ ...payload, title: event.target.value })
-          }
+          onChange={(event) => edit({ ...payload, title: event.target.value })}
         />
         <Button
           variant="ghost"
@@ -130,8 +147,10 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
         key={documentId}
         content={payload}
         preview={preview}
-        onChange={change}
-        onUseNodes={!pending ? bind : undefined}
+        onChange={edit}
+        onUseNodes={!pending ? bind?.bindRead : undefined}
+        onEditRanges={bind?.bindEdit}
+        undoableUpdate={!pending && saved.data.ai_edit}
         documentId={documentId}
         courseId={saved.data.course_id}
         onEdit={() => setPreview(false)}

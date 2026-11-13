@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { expect, it, vi } from "vitest";
 import { DocumentEditor } from "@/features/documents/DocumentEditor";
 import { DocumentLibrary } from "@/features/documents/DocumentLibrary";
-import { documentListKey } from "@/features/documents/api";
+import { documentKey, documentListKey } from "@/features/documents/api";
 import { server } from "@/mocks/server";
 import { TEST_SIDECAR_URL } from "@/mocks/handlers";
 import { renderWithQuery } from "@/test/test-utils";
@@ -16,6 +16,48 @@ vi.mock("@/services/tauri/sidecar", () => ({
     token: "test-launch-token",
   }),
 }));
+
+it("已应用的 AI 修改可以在文稿中撤销", async () => {
+  const document = {
+    id: "ai-edit",
+    title: "工作稿",
+    body: [
+      { id: "edited", type: "p", children: [{ text: "原段落", bold: true }] },
+      { id: "kept", type: "p", children: [{ text: "保留段落" }] },
+    ],
+    format_version: 1,
+    revision: 2,
+  };
+  const key = documentKey(document.id);
+  server.use(
+    http.get(`${TEST_SIDECAR_URL}/api/workspace-documents/${document.id}`, () =>
+      HttpResponse.json(document),
+    ),
+  );
+  const { queryClient } = renderWithQuery(
+    <DocumentEditor documentId={document.id} />,
+  );
+  const editor = await screen.findByRole("textbox", { name: "文稿正文" });
+  expect(editor).toHaveTextContent("原段落");
+  const body = [
+    { ...document.body[0], children: [{ text: "精简段落", bold: true }] },
+    document.body[1],
+  ];
+  act(() => {
+    queryClient.setQueryData(key, {
+      ...document,
+      ai_edit: true,
+      body,
+      revision: 3,
+      payload: { title: document.title, body, format_version: 1 },
+    });
+  });
+  await waitFor(() => expect(editor).toHaveTextContent("精简段落"));
+  fireEvent.click(screen.getByRole("button", { name: "撤销" }));
+  await waitFor(() => expect(editor).toHaveTextContent("原段落"));
+  expect(editor).toHaveTextContent("保留段落");
+  expect(screen.getByText("未保存")).toBeVisible();
+});
 
 it.each([500, 409])("保存失败（%s）保留提示，重试最新编辑", async (status) => {
   let document = {

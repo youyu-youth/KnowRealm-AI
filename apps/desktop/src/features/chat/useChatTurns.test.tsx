@@ -8,6 +8,7 @@ import { libraryKeys } from "@/features/library/api/keys";
 import { chatKeys } from "@/features/chat/api/keys";
 import { ApiError } from "@/services/http/client";
 import { useBoundInputStore } from "@/features/chat/boundInputStore";
+import { documentKey } from "@/features/documents/api";
 import type { ChatResponseProcess, ChatTurn } from "./api/types";
 import { useChatTurns } from "./useChatTurns";
 
@@ -16,6 +17,7 @@ const { chatApi } = vi.hoisted(() => ({
     submitTurn: vi.fn(),
     turnEvents: vi.fn(),
     getTurn: vi.fn(),
+    findTurnByRequest: vi.fn(),
     activeTurn: vi.fn(),
     cancelTurn: vi.fn(),
     resumeTurn: vi.fn(),
@@ -102,6 +104,38 @@ beforeEach(() => {
 });
 
 describe("useChatTurns 订阅与失效", () => {
+  it("网络失败后文稿变动，重试只回查原请求", async () => {
+    const client = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    chatApi.activeTurn.mockResolvedValue(null);
+    chatApi.submitTurn.mockRejectedValueOnce(new Error("network offline"));
+    chatApi.findTurnByRequest.mockResolvedValue(undefined);
+    useBoundInputStore.getState().set("s-1", {
+      persistent: false,
+      input: { document_target: { document_id: "doc-1", revision: 2 } },
+    });
+    const { result } = renderHook(() => useChatTurns("s-1"), { wrapper });
+    await act(async () => {
+      expect(await result.current.send("精简", false)).toBe(false);
+    });
+    const request =
+      useBoundInputStore.getState().pending["s-1"]?.body.requestId;
+    client.setQueryData([...documentKey("doc-1"), "unsaved"], {
+      payload: { title: "人工修改" },
+    });
+    await act(async () => {
+      expect(await result.current.send("精简", false)).toBe(false);
+    });
+    expect(request).toBeTruthy();
+    expect(chatApi.findTurnByRequest).toHaveBeenCalledWith("s-1", request);
+    expect(chatApi.submitTurn).toHaveBeenCalledTimes(1);
+    expect(useBoundInputStore.getState().pending["s-1"]?.body.requestId).toBe(
+      request,
+    );
+  });
+
   it("等待快照迟到不能覆盖已接续的轮次", async () => {
     let handlers: StreamHandlers | undefined;
     const { result } = await setup((callbacks) => {

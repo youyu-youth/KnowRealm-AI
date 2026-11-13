@@ -25,6 +25,8 @@ from app.modules.learning_plan.service import GoalService
 from app.modules.library.models import AgentProposal
 from app.modules.library.retrieval import LibraryRetrievalService, RetrievalScope
 from app.modules.settings.config import llm_consent
+from app.modules.workspace_document.changes import freeze_document_edit
+from app.modules.workspace_document.schemas import DocumentEditSnapshot, DocumentReadSnapshot
 from app.modules.workspace_document.service import WorkspaceDocumentService
 from app.shared.errors import CodedHTTPException
 
@@ -41,6 +43,8 @@ async def freeze_input(
     session: AsyncSession, session_id: str, request_id: str, body: BoundInputRequest
 ) -> BoundInputSnapshot:
     result = BoundInputSnapshot(request_id=request_id, target=body.target)
+    if body.document_target:
+        result.document_target = await freeze_document_edit(session, body.document_target)
     if body.target:
         target = body.target
         draft = await session.get(LearningPlanDraft, str(target.object_id))
@@ -103,7 +107,10 @@ async def freeze_input(
 async def validate_snapshot(
     session: AsyncSession, session_id: str, snapshot: BoundInputSnapshot
 ) -> None:
-    for document in snapshot.documents:
+    documents: list[DocumentReadSnapshot | DocumentEditSnapshot] = [*snapshot.documents]
+    if snapshot.document_target:
+        documents.append(snapshot.document_target)
+    for document in documents:
         await WorkspaceDocumentService.get(session, str(document.document_id))
         await require_source_allowed(session, session_id, f"document:{document.document_id}")
         for source_id in document.source_ids:
@@ -183,6 +190,8 @@ async def bind_draft_for_edit(
         turn = await session.get(ChatTurn, runtime.turn_id)
         assert turn is not None
         previous = snapshot_for(turn)
+        if previous and previous.document_target:
+            raise unavailable()
         if previous and previous.target:
             if (
                 previous.target_content is None
@@ -244,6 +253,14 @@ def bound_system(
     system: SystemMessage | None, snapshot: BoundInputSnapshot, turn_id: str
 ) -> SystemMessage:
     guidance = ""
+    if snapshot.document_target:
+        guidance = (
+            "\n本轮文稿修改目标为 document_target。fragments 按正文顺序给出可编辑文字及位置。"
+            "用户明确要求精简、补充、整理或改写时，调用 edit_workspace_document，"
+            "只传需要替换的文字及 node_id、child_index。选区内的原文仅为 text，"
+            "不要补回未选中的前后文字。保留业务引用及格式。"
+            "只解释或回答问题时不要修改。冲突保留建议，不自行重试。\n"
+        )
     if snapshot.target:
         count = len(snapshot.target.item_ids)
         scope = f"已选 {count} 项任务" if count else "整份草稿"

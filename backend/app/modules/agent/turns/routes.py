@@ -284,6 +284,7 @@ async def list_chat_turns(
     active_only: bool = Query(default=False),
     limit: int = Query(default=20, ge=1, le=100),
     before_seq_cursor: str | None = Query(default=None),
+    request_id: str | None = Query(default=None, max_length=64),
 ) -> ChatTurnsPage:
     """会话轮次列表（新到旧游标分页）；active_only 只取非终态轮次（至多一条）。"""
     before: tuple[datetime, str] | None = None
@@ -303,6 +304,7 @@ async def list_chat_turns(
         active_only=active_only,
         limit=limit,
         before=before,
+        request_id=request_id,
     )
     next_before: tuple[datetime, str] | None = None
     if len(turns) == limit and not active_only:

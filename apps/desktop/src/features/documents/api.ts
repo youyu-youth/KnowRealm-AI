@@ -1,7 +1,12 @@
 import type { components } from "@knowrealm/api-types";
-import { apiFetch } from "@/services/http/client";
+import { apiFetch, apiFetchNoContent } from "@/services/http/client";
 
 export type WorkspaceDocument = components["schemas"]["WorkspaceDocumentOut"];
+export type DocumentTextRange = components["schemas"]["DocumentTextRange"];
+export const documentChangeTypes = new Set([
+  "OP_DOCUMENT_UPDATE",
+  "OP_DOCUMENT_REWRITE",
+]);
 export type DocumentContent = Pick<
   WorkspaceDocument,
   "title" | "body" | "format_version"
@@ -13,6 +18,8 @@ export type DocumentSummary = components["schemas"]["DocumentSummary"];
 export const documentListKey = ["workspace-documents"] as const;
 export const documentHistoryKey = (id: string) =>
   ["workspace-document-history", id] as const;
+export const documentChangeKey = (sessionId: string) =>
+  ["document-change", sessionId] as const;
 
 const withPayload = (doc: WorkspaceDocument) => ({
   ...doc,
@@ -24,6 +31,17 @@ const withPayload = (doc: WorkspaceDocument) => ({
 });
 
 export const documentApi = {
+  markEditing: (id: string, revision: number) =>
+    apiFetchNoContent(
+      `/api/chat-sessions/workbench/documents/${id}/revisions/${revision}/editing`,
+      {
+        method: "POST",
+      },
+    ),
+  change: (sessionId: string, proposalId: string) =>
+    apiFetch<components["schemas"]["DocumentChangeOut"]>(
+      `/api/chat-sessions/${sessionId}/workbench/document-changes/${proposalId}`,
+    ),
   list: (
     scope: "CURRENT" | "ALL" | "DELETED",
     query: string,

@@ -6,6 +6,7 @@ export type BoundInput = components["schemas"]["BoundInputRequest"];
 export type PreparedInput = {
   input: BoundInput;
   proposalId?: string;
+  documentBody?: unknown;
   targetTitle?: string;
   persistent: boolean;
   materialTitles?: Record<string, string>;

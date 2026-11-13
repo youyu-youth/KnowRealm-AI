@@ -1,6 +1,6 @@
 # 项目交接
 
-更新：2026-11-09。本文只保留当前状态、未关闭问题、下一步和证据入口。
+更新：2026-11-13。本文只保留当前状态、未关闭问题、下一步和证据入口。
 维护：不超过200行、8000字符；详细实现及测试经过放在对应实施记录，完成或失效的事项及时替换。
 
 ## 当前状态
@@ -15,6 +15,7 @@ KnowRealm-AI 是本地优先的个人学习与工作 Agent 工作台，桌面端
 | 回答摘录12 | 整条/选区加入新稿或已有稿、独立来源快照、原文校验、拖放/撤销与回跳位置；修复上下移动旧位置及空行阻隔 | ready-for-human；原功能150baa1，排序修复相关17项及真实WebView2交换/撤销/保存重开通过，规范/类型/构建通过；未重跑整仓全量，见[12实施记录](.scratch/chat-workbench/implementation-12.md) |
 | 业务引用13 | 知识点/习题来源引用、无答案预览、范围校验、拖放排序/撤销与原对象定位 | 3ff76ef实现、29aa6cd修补，ready-for-human；相关后端25项、前端50项及修补后39项/最后2项、规范/类型/契约通过，双轴复核无未解决项；真实桌面六主题中英及窄窗复验通过，全量边界见[13实施记录](.scratch/chat-workbench/implementation-13.md) |
 | 文件交换14 | Plate 文稿插入与导出 Markdown、静态引用与未知原文、现有资料捕获/处理回执、完整备份恢复 | ready-for-human；转换、回执、真实 API/Worker 与 WebView2 通过；输入法、资源管理器拖放和系统缩放留人工验收，见[14工单](.scratch/chat-workbench/issues/14-markdown-exchange-and-file-import.md) |
+| AI 文稿修改15 | 选区、节点与全文修改，沿用三档授权、建议对比、版本历史及操作回执 | ready-for-human；真实 API/Worker 与 WebView2 使用模型替身通过，真实模型、输入法及用户的系统缩放待验，见[15工单](.scratch/chat-workbench/issues/15-ai-document-editing.md) |
 | 通用Agent与后台任务 | 页面和Agent复用领域服务、Operation/确认卡/回执；ChatTurn管一次回答，Run管业务执行，JobRunner调度 | 第一至三阶段已实现，仍有人工验收及文档收口项；见[第二阶段收口](.scratch/general-agent-v2/issues/07-phase2-acceptance-and-docs-closure.md)、[第三阶段收口](.scratch/general-agent-v3/issues/08-recovery-acceptance-docs.md) |
 | 会话上下文管理 | 完整输入预算、持久摘要、受限原文/大输出取回、固定/排除/重置及旧历史纳入 | 01～05已实现，06为 ready-for-human，完整真实验收未完成；见[06验收票](.scratch/agent-context/issues/06-upgrade-and-real-runtime-acceptance.md) |
 | 多助手协作 | general/knowledge独立入口、共享装配、受限本地知识委派、父子预算与持久恢复 | 01～03已实现，04尚不具备完整通过条件；见[验收与阻塞项](.scratch/multi-agent-refactor/validation.md) |
@@ -24,7 +25,7 @@ KnowRealm-AI 是本地优先的个人学习与工作 Agent 工作台，桌面端
 | 重复失败专项 | 条件复用旧失败归属证据，修复图标、材料内容块兼容、启动占用检查及测试准备/顺序问题 | 已提交1b5c737；后端102项、前端23项及规范/类型/构建通过，快检接入现有CI；未重跑整仓全量，详见[失败登记与修复](.scratch/validation-reliability/known-failures.md) |
 | Windows首发 | v0.1.0使用独立发布基点，已记录打包、安装及后端启动验证 | 该版本不包含后续Chat工作台，不能作为当前分支的验收依据；见[发布记录](.scratch/release-v0.1.0/implementation.md) |
 
-工作台15～20尚未实施，按[工单索引](.scratch/chat-workbench/ticket-breakdown.proposed.md)及各票阻塞关系推进。12～14号人工验收按各票记录，Windows 系统缩放由用户验证。
+工作台16～20按[工单索引](.scratch/chat-workbench/ticket-breakdown.proposed.md)及各票阻塞关系推进。12～15号人工验收按各票记录，Windows 系统缩放由用户验证。
 
 ## 已知问题与待验收
 
@@ -41,7 +42,7 @@ KnowRealm-AI 是本地优先的个人学习与工作 Agent 工作台，桌面端
 
 ## 下一步
 
-1. 如继续工作台开发，先读[当前规格](.scratch/chat-workbench/spec.md)及对应票，按依赖推进15～20。01～14已实现，待验收范围见各票。
+1. 如继续工作台开发，先读[当前规格](.scratch/chat-workbench/spec.md)及对应票，按依赖推进16～20。01～15已实现，待验收范围见各票。
 2. 接续人工验收时，从各票未勾选项开始，优先工作台09/10/11、多助手04、上下文06和计划学习05；保留真实模型、原生、系统缩放各自的范围。
 3. 修复已复现失败时按所属模块处理，优先关注委派恢复问题；时序失败先复现定位，保留原断言与失败记录。
 4. 提交并推送CI接线后，确认远端预算快检、后续回归和失败日志保存实际执行；本地通过不代表远端已执行或已设置分支保护。

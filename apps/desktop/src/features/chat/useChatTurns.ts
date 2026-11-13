@@ -19,6 +19,16 @@ import { ApiError } from "@/services/http/client";
 import { derivePageSnapshot } from "@/features/chat/pageSnapshot";
 import { useBoundInputStore } from "@/features/chat/boundInputStore";
 import { savedDraftForInput } from "@/features/workbench/usePlanDraft";
+import {
+  documentApi,
+  documentChangeKey,
+  documentKey,
+  type WorkspaceDocument,
+} from "@/features/documents/api";
+import {
+  pendingDocument,
+  saveDocumentDraft,
+} from "@/features/documents/documentDraft";
 
 /** 轮次终态判定（QUEUED、RUNNING、WAITING 系、INTERRUPTED 均为在途或可处理）。 */
 const TERMINAL_STATUSES = new Set(["COMPLETED", "FAILED", "CANCELLED"]);
@@ -124,6 +134,9 @@ export function useChatTurns(sessionId: string) {
   }, []);
 
   const invalidateTurnSideEffects = useCallback(() => {
+    void queryClient.invalidateQueries({
+      queryKey: documentChangeKey(sessionId),
+    });
     void queryClient.invalidateQueries({ queryKey: ["workspace-document"] });
     void queryClient.invalidateQueries({ queryKey: ["workspace-documents"] });
     void queryClient.invalidateQueries({
@@ -439,6 +452,47 @@ export function useChatTurns(sessionId: string) {
       }
       try {
         let boundInput = binding?.input;
+        const documentTarget = boundInput?.document_target;
+        if (!pending && boundInput && documentTarget) {
+          const id = documentTarget.document_id;
+          const local = pendingDocument(queryClient, id);
+          const saved = queryClient.getQueryData<WorkspaceDocument>(
+            documentKey(id),
+          );
+          if (
+            (local?.base.revision ??
+              saved?.revision ??
+              documentTarget.revision) !== documentTarget.revision ||
+            (binding?.documentBody &&
+              (local || saved) &&
+              JSON.stringify(binding.documentBody) !==
+                JSON.stringify(local?.payload.body ?? saved?.body))
+          )
+            throw new Error(t("documents.aiEdit.selectionChanged"));
+          if (local) {
+            if (!(await saveDocumentDraft(queryClient, id)))
+              throw new Error(
+                pendingDocument(queryClient, id)?.error ??
+                  t("documents.aiEdit.saveFirst"),
+              );
+            const revision = queryClient.getQueryData<WorkspaceDocument>(
+              documentKey(id),
+            )?.revision;
+            if (revision === undefined)
+              throw new Error(t("documents.aiEdit.saveFirst"));
+            boundInput = {
+              ...boundInput,
+              document_target: { ...documentTarget, revision },
+            };
+            if (
+              binding &&
+              useBoundInputStore.getState().sessions[sessionId] === binding
+            ) {
+              binding = { ...binding, input: boundInput };
+              useBoundInputStore.getState().set(sessionId, binding);
+            }
+          }
+        }
         if (!pending && binding?.proposalId && boundInput?.target) {
           const saved = await savedDraftForInput(
             queryClient,
@@ -461,8 +515,36 @@ export function useChatTurns(sessionId: string) {
           authMode,
           boundInput,
         };
-        useBoundInputStore.getState().setPending(sessionId, { body, binding });
-        const snapshot = await chatApi.submitTurn(sessionId, body);
+        const changedBeforeRetry =
+          pending &&
+          documentTarget &&
+          (pendingDocument(queryClient, documentTarget.document_id) ||
+            (queryClient.getQueryData<WorkspaceDocument>(
+              documentKey(documentTarget.document_id),
+            )?.revision ?? documentTarget.revision) !==
+              documentTarget.revision);
+        let snapshot;
+        if (changedBeforeRetry) {
+          snapshot = await chatApi.findTurnByRequest(sessionId, body.requestId);
+          if (!snapshot)
+            throw new Error(t("documents.aiEdit.selectionChanged"));
+          snapshot = await chatApi.getTurn(snapshot.id);
+        } else {
+          useBoundInputStore
+            .getState()
+            .setPending(sessionId, { body, binding });
+          snapshot = await chatApi.submitTurn(sessionId, body);
+        }
+        if (body.boundInput?.document_target) {
+          const target = body.boundInput.document_target;
+          if (pendingDocument(queryClient, target.document_id)) {
+            void documentApi
+              .markEditing(target.document_id, target.revision)
+              .catch(() =>
+                setStreamError(t("documents.aiEdit.conflictNoticeFailed")),
+              );
+          }
+        }
         if (
           useBoundInputStore.getState().pending[sessionId]?.body.requestId ===
           body.requestId
@@ -506,6 +588,7 @@ export function useChatTurns(sessionId: string) {
       restoreFromSnapshot,
       sessionId,
       startObservation,
+      t,
       turn,
     ],
   );

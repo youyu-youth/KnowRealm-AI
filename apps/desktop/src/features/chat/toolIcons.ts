@@ -106,6 +106,8 @@ export const TOOL_ICONS: Record<string, typeof Wrench> = {
   regenerate_plan: RefreshCw,
   update_plan_draft: ListChecks,
   rewrite_plan_draft: FilePenLine,
+  edit_workspace_document: FilePenLine,
+  rewrite_workspace_document: FilePenLine,
   create_goal: Flag,
   update_goal: SquarePen,
   // 课程与资料

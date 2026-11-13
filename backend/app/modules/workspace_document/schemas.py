@@ -13,6 +13,8 @@ from pydantic import (
     model_validator,
 )
 
+from app.modules.library.schemas import ProposalStatus
+
 DocumentTitle = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
 ]
@@ -91,6 +93,7 @@ class WorkspaceDocumentOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     deleted_at: datetime | None = None
+    ai_edit: bool = False
 
 
 class WorkspaceDocumentCreated(BaseModel):
@@ -177,6 +180,64 @@ class DocumentReadSnapshot(DocumentReadSelection):
     title: str
     content: str
     source_ids: list[str] = Field(default_factory=list[str])
+
+
+class DocumentTextAddress(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    node_id: str = Field(min_length=1, description="正文元素的稳定身份")
+    child_index: int = Field(ge=0, description="元素下直接文字节点的位置")
+
+
+class DocumentTextRange(DocumentTextAddress):
+    start: int = Field(default=0, ge=0)
+    end: int | None = Field(default=None, ge=1)
+
+
+class DocumentEditTarget(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    document_id: UUID
+    revision: int = Field(ge=1)
+    ranges: list[DocumentTextRange] = Field(default_factory=list[DocumentTextRange], max_length=100)
+
+
+class DocumentEditFragment(DocumentTextRange):
+    text: str
+
+
+class DocumentEditSnapshot(DocumentEditTarget):
+    title: str
+    fragments: list[DocumentEditFragment]
+    source_ids: list[str]
+    reference_context: str | None = None
+
+
+class DocumentTextChange(DocumentTextAddress):
+    text: str = Field(max_length=2_000_000, description="替换所选文字的纯文本，空串表示删除文字")
+
+
+class DocumentEditPreview(DocumentTextChange):
+    before: str
+
+
+class DocumentChangePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    turn_id: UUID
+    document_id: UUID
+    base_revision: int = Field(ge=1)
+    title: DocumentTitle
+    changes: list[DocumentEditPreview] = Field(min_length=1)
+
+
+class DocumentChangeOut(BaseModel):
+    change: DocumentChangePayload
+    status: ProposalStatus
+    error_code: str | None
+    cancelled: bool
+    conflicted: bool
+    result: WorkspaceDocumentCreated | None
 
 
 class DocumentOperation(BaseModel):

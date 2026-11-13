@@ -66,6 +66,12 @@ async def explicit_document(
                 await validate_snapshot(session, runtime.session_id, snapshot)
                 runtime.outbound_consent_required = True
                 return document
+        if snapshot.document_target and snapshot.document_target.document_id == document_id:
+            raise CodedHTTPException(
+                code="CONTEXT_SOURCE_UNAVAILABLE",
+                status_code=409,
+                detail="请使用本轮已提供的修改范围，读取整稿需用户另行明确提供",
+            )
         if any(document.document_id == document_id for document in snapshot.documents):
             raise CodedHTTPException(
                 code="CONTEXT_SOURCE_STALE", status_code=409, detail="修订不在本轮材料内"

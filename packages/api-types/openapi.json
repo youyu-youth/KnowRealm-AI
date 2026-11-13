@@ -1749,6 +1749,16 @@
       "BoundInputRequest": {
         "additionalProperties": false,
         "properties": {
+          "document_target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentEditTarget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "documents": {
             "items": {
               "$ref": "#/components/schemas/DocumentReadSelection"
@@ -1781,6 +1791,16 @@
       },
       "BoundInputSnapshot": {
         "properties": {
+          "document_target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentEditSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "documents": {
             "items": {
               "$ref": "#/components/schemas/DocumentReadSnapshot"
@@ -5867,6 +5887,269 @@
         "title": "DismissRelationDecision",
         "type": "object"
       },
+      "DocumentChangeOut": {
+        "properties": {
+          "cancelled": {
+            "title": "Cancelled",
+            "type": "boolean"
+          },
+          "change": {
+            "$ref": "#/components/schemas/DocumentChangePayload"
+          },
+          "conflicted": {
+            "title": "Conflicted",
+            "type": "boolean"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkspaceDocumentCreated"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProposalStatus"
+          }
+        },
+        "required": [
+          "change",
+          "status",
+          "error_code",
+          "cancelled",
+          "conflicted",
+          "result"
+        ],
+        "title": "DocumentChangeOut",
+        "type": "object"
+      },
+      "DocumentChangePayload": {
+        "additionalProperties": false,
+        "properties": {
+          "base_revision": {
+            "minimum": 1.0,
+            "title": "Base Revision",
+            "type": "integer"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentEditPreview"
+            },
+            "minItems": 1,
+            "title": "Changes",
+            "type": "array"
+          },
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "turn_id": {
+            "format": "uuid",
+            "title": "Turn Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "turn_id",
+          "document_id",
+          "base_revision",
+          "title",
+          "changes"
+        ],
+        "title": "DocumentChangePayload",
+        "type": "object"
+      },
+      "DocumentEditFragment": {
+        "additionalProperties": false,
+        "properties": {
+          "child_index": {
+            "description": "元素下直接文字节点的位置",
+            "minimum": 0.0,
+            "title": "Child Index",
+            "type": "integer"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "node_id": {
+            "description": "正文元素的稳定身份",
+            "minLength": 1,
+            "title": "Node Id",
+            "type": "string"
+          },
+          "start": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Start",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_id",
+          "child_index",
+          "text"
+        ],
+        "title": "DocumentEditFragment",
+        "type": "object"
+      },
+      "DocumentEditPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "before": {
+            "title": "Before",
+            "type": "string"
+          },
+          "child_index": {
+            "description": "元素下直接文字节点的位置",
+            "minimum": 0.0,
+            "title": "Child Index",
+            "type": "integer"
+          },
+          "node_id": {
+            "description": "正文元素的稳定身份",
+            "minLength": 1,
+            "title": "Node Id",
+            "type": "string"
+          },
+          "text": {
+            "description": "替换所选文字的纯文本，空串表示删除文字",
+            "maxLength": 2000000,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_id",
+          "child_index",
+          "text",
+          "before"
+        ],
+        "title": "DocumentEditPreview",
+        "type": "object"
+      },
+      "DocumentEditSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "fragments": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentEditFragment"
+            },
+            "title": "Fragments",
+            "type": "array"
+          },
+          "ranges": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentTextRange"
+            },
+            "maxItems": 100,
+            "title": "Ranges",
+            "type": "array"
+          },
+          "reference_context": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Context"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "source_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Source Ids",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "document_id",
+          "revision",
+          "title",
+          "fragments",
+          "source_ids"
+        ],
+        "title": "DocumentEditSnapshot",
+        "type": "object"
+      },
+      "DocumentEditTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "ranges": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentTextRange"
+            },
+            "maxItems": 100,
+            "title": "Ranges",
+            "type": "array"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "document_id",
+          "revision"
+        ],
+        "title": "DocumentEditTarget",
+        "type": "object"
+      },
       "DocumentHistorySummary": {
         "properties": {
           "created_at": {
@@ -6276,6 +6559,47 @@
           "deleted_at"
         ],
         "title": "DocumentSummary",
+        "type": "object"
+      },
+      "DocumentTextRange": {
+        "additionalProperties": false,
+        "properties": {
+          "child_index": {
+            "description": "元素下直接文字节点的位置",
+            "minimum": 0.0,
+            "title": "Child Index",
+            "type": "integer"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "node_id": {
+            "description": "正文元素的稳定身份",
+            "minLength": 1,
+            "title": "Node Id",
+            "type": "string"
+          },
+          "start": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "node_id",
+          "child_index"
+        ],
+        "title": "DocumentTextRange",
         "type": "object"
       },
       "EducationStage": {
@@ -11218,6 +11542,8 @@
       "ProposalType": {
         "enum": [
           "OP_DOCUMENT_CREATE",
+          "OP_DOCUMENT_UPDATE",
+          "OP_DOCUMENT_REWRITE",
           "OP_DOCUMENT_COPY",
           "OP_DOCUMENT_DELETE",
           "OP_DOCUMENT_RESTORE",
@@ -15304,8 +15630,31 @@
         "title": "WorkspaceDocumentCreate",
         "type": "object"
       },
+      "WorkspaceDocumentCreated": {
+        "properties": {
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "document_id",
+          "revision"
+        ],
+        "title": "WorkspaceDocumentCreated",
+        "type": "object"
+      },
       "WorkspaceDocumentOut": {
         "properties": {
+          "ai_edit": {
+            "default": false,
+            "title": "Ai Edit",
+            "type": "boolean"
+          },
           "body": {
             "items": {
               "additionalProperties": {
@@ -17615,6 +17964,107 @@
         ]
       }
     },
+    "/api/chat-sessions/workbench/documents/{document_id}/revisions/{revision}/editing": {
+      "post": {
+        "operationId": "notify_document_editing_api_chat_sessions_workbench_documents__document_id__revisions__revision__editing_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "title": "Revision",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Notify Document Editing",
+        "tags": [
+          "chat-sessions"
+        ]
+      }
+    },
     "/api/chat-sessions/{session_id}": {
       "delete": {
         "operationId": "delete_chat_session_api_chat_sessions__session_id__delete",
@@ -18908,6 +19358,23 @@
             }
           },
           {
+            "in": "query",
+            "name": "request_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Request Id"
+            }
+          },
+          {
             "in": "header",
             "name": "x-knowrealm-token",
             "required": false,
@@ -19194,6 +19661,115 @@
           }
         },
         "summary": "Get Chat Workbench",
+        "tags": [
+          "chat-sessions"
+        ]
+      }
+    },
+    "/api/chat-sessions/{session_id}/workbench/document-changes/{proposal_id}": {
+      "get": {
+        "operationId": "get_document_change_api_chat_sessions__session_id__workbench_document_changes__proposal_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentChangeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Document Change",
         "tags": [
           "chat-sessions"
         ]

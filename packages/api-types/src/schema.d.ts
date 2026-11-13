@@ -351,6 +351,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/chat-sessions/workbench/documents/{document_id}/revisions/{revision}/editing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Notify Document Editing */
+        post: operations["notify_document_editing_api_chat_sessions_workbench_documents__document_id__revisions__revision__editing_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/chat-sessions/{session_id}": {
         parameters: {
             query?: never;
@@ -580,6 +597,23 @@ export interface paths {
         };
         /** Get Chat Workbench */
         get: operations["get_chat_workbench_api_chat_sessions__session_id__workbench_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chat-sessions/{session_id}/workbench/document-changes/{proposal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Document Change */
+        get: operations["get_document_change_api_chat_sessions__session_id__workbench_document_changes__proposal_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3998,6 +4032,7 @@ export interface components {
         };
         /** BoundInputRequest */
         BoundInputRequest: {
+            document_target?: components["schemas"]["DocumentEditTarget"] | null;
             /** Documents */
             documents?: components["schemas"]["DocumentReadSelection"][];
             /** Materials */
@@ -4006,6 +4041,7 @@ export interface components {
         };
         /** BoundInputSnapshot */
         BoundInputSnapshot: {
+            document_target?: components["schemas"]["DocumentEditSnapshot"] | null;
             /** Documents */
             documents?: components["schemas"]["DocumentReadSnapshot"][];
             /** Materials */
@@ -5712,6 +5748,111 @@ export interface components {
              */
             relation_id: string;
         };
+        /** DocumentChangeOut */
+        DocumentChangeOut: {
+            /** Cancelled */
+            cancelled: boolean;
+            change: components["schemas"]["DocumentChangePayload"];
+            /** Conflicted */
+            conflicted: boolean;
+            /** Error Code */
+            error_code: string | null;
+            result: components["schemas"]["WorkspaceDocumentCreated"] | null;
+            status: components["schemas"]["ProposalStatus"];
+        };
+        /** DocumentChangePayload */
+        DocumentChangePayload: {
+            /** Base Revision */
+            base_revision: number;
+            /** Changes */
+            changes: components["schemas"]["DocumentEditPreview"][];
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Title */
+            title: string;
+            /**
+             * Turn Id
+             * Format: uuid
+             */
+            turn_id: string;
+        };
+        /** DocumentEditFragment */
+        DocumentEditFragment: {
+            /**
+             * Child Index
+             * @description 元素下直接文字节点的位置
+             */
+            child_index: number;
+            /** End */
+            end?: number | null;
+            /**
+             * Node Id
+             * @description 正文元素的稳定身份
+             */
+            node_id: string;
+            /**
+             * Start
+             * @default 0
+             */
+            start: number;
+            /** Text */
+            text: string;
+        };
+        /** DocumentEditPreview */
+        DocumentEditPreview: {
+            /** Before */
+            before: string;
+            /**
+             * Child Index
+             * @description 元素下直接文字节点的位置
+             */
+            child_index: number;
+            /**
+             * Node Id
+             * @description 正文元素的稳定身份
+             */
+            node_id: string;
+            /**
+             * Text
+             * @description 替换所选文字的纯文本，空串表示删除文字
+             */
+            text: string;
+        };
+        /** DocumentEditSnapshot */
+        DocumentEditSnapshot: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Fragments */
+            fragments: components["schemas"]["DocumentEditFragment"][];
+            /** Ranges */
+            ranges?: components["schemas"]["DocumentTextRange"][];
+            /** Reference Context */
+            reference_context?: string | null;
+            /** Revision */
+            revision: number;
+            /** Source Ids */
+            source_ids: string[];
+            /** Title */
+            title: string;
+        };
+        /** DocumentEditTarget */
+        DocumentEditTarget: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Ranges */
+            ranges?: components["schemas"]["DocumentTextRange"][];
+            /** Revision */
+            revision: number;
+        };
         /** DocumentHistorySummary */
         DocumentHistorySummary: {
             /**
@@ -5865,6 +6006,26 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** DocumentTextRange */
+        DocumentTextRange: {
+            /**
+             * Child Index
+             * @description 元素下直接文字节点的位置
+             */
+            child_index: number;
+            /** End */
+            end?: number | null;
+            /**
+             * Node Id
+             * @description 正文元素的稳定身份
+             */
+            node_id: string;
+            /**
+             * Start
+             * @default 0
+             */
+            start: number;
         };
         /**
          * EducationStage
@@ -7719,7 +7880,7 @@ export interface components {
          * ProposalType
          * @enum {string}
          */
-        ProposalType: "OP_DOCUMENT_CREATE" | "OP_DOCUMENT_COPY" | "OP_DOCUMENT_DELETE" | "OP_DOCUMENT_RESTORE" | "OP_DOCUMENT_RESTORE_REVISION" | "OP_PLAN_DRAFT_UPDATE" | "OP_PLAN_DRAFT_REWRITE" | "ORGANIZE" | "MEMORY" | "RESEARCH_INGEST" | "COURSE_CREATE" | "TEXT_RECORD_ADD" | "OP_COURSE_UPDATE" | "OP_COURSE_ARCHIVE" | "OP_COURSE_RESTORE" | "OP_LIBRARY_ITEM_UPDATE" | "OP_LIBRARY_ITEM_ARCHIVE" | "OP_LIBRARY_ITEM_RESTORE" | "OP_RECORD_SOFT_DELETE" | "OP_COURSE_SOFT_DELETE" | "OP_RECORD_MOVE_COURSE" | "OP_BATCH" | "OP_UNDO" | "OP_GOAL_CREATE" | "OP_GOAL_UPDATE" | "OP_CONTEXT_PIN" | "OP_CONTEXT_RULES" | "OP_PLAN_CONFIRM" | "OP_PLAN_ITEM_UPDATE" | "OP_PLAN_ITEM_COMPLETE" | "OP_PLAN_DELETE" | "OP_PLAN_REGENERATE" | "OP_SHARED_REF_ADD" | "OP_SHARED_REF_REMOVE" | "OP_LIBRARY_ITEM_INGEST" | "OP_LOCAL_DOCUMENT_INGEST" | "OP_PLAN_DRAFT" | "OP_PRACTICE_REQUIREMENTS" | "OP_PRACTICE_PREPARE" | "OP_PRACTICE_CANCEL" | "OP_PRACTICE_ROUND_START" | "OP_PRACTICE_GRADING_RETRY";
+        ProposalType: "OP_DOCUMENT_CREATE" | "OP_DOCUMENT_UPDATE" | "OP_DOCUMENT_REWRITE" | "OP_DOCUMENT_COPY" | "OP_DOCUMENT_DELETE" | "OP_DOCUMENT_RESTORE" | "OP_DOCUMENT_RESTORE_REVISION" | "OP_PLAN_DRAFT_UPDATE" | "OP_PLAN_DRAFT_REWRITE" | "ORGANIZE" | "MEMORY" | "RESEARCH_INGEST" | "COURSE_CREATE" | "TEXT_RECORD_ADD" | "OP_COURSE_UPDATE" | "OP_COURSE_ARCHIVE" | "OP_COURSE_RESTORE" | "OP_LIBRARY_ITEM_UPDATE" | "OP_LIBRARY_ITEM_ARCHIVE" | "OP_LIBRARY_ITEM_RESTORE" | "OP_RECORD_SOFT_DELETE" | "OP_COURSE_SOFT_DELETE" | "OP_RECORD_MOVE_COURSE" | "OP_BATCH" | "OP_UNDO" | "OP_GOAL_CREATE" | "OP_GOAL_UPDATE" | "OP_CONTEXT_PIN" | "OP_CONTEXT_RULES" | "OP_PLAN_CONFIRM" | "OP_PLAN_ITEM_UPDATE" | "OP_PLAN_ITEM_COMPLETE" | "OP_PLAN_DELETE" | "OP_PLAN_REGENERATE" | "OP_SHARED_REF_ADD" | "OP_SHARED_REF_REMOVE" | "OP_LIBRARY_ITEM_INGEST" | "OP_LOCAL_DOCUMENT_INGEST" | "OP_PLAN_DRAFT" | "OP_PRACTICE_REQUIREMENTS" | "OP_PRACTICE_PREPARE" | "OP_PRACTICE_CANCEL" | "OP_PRACTICE_ROUND_START" | "OP_PRACTICE_GRADING_RETRY";
         /** PurgeResultOut */
         PurgeResultOut: {
             /** Operations Deleted */
@@ -9162,8 +9323,20 @@ export interface components {
              */
             title: string;
         };
+        /** WorkspaceDocumentCreated */
+        WorkspaceDocumentCreated: {
+            /** Document Id */
+            document_id: string;
+            /** Revision */
+            revision: number;
+        };
         /** WorkspaceDocumentOut */
         WorkspaceDocumentOut: {
+            /**
+             * Ai Edit
+             * @default false
+             */
+            ai_edit: boolean;
             /** Body */
             body: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -10689,6 +10862,74 @@ export interface operations {
             };
         };
     };
+    notify_document_editing_api_chat_sessions_workbench_documents__document_id__revisions__revision__editing_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                document_id: string;
+                revision: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     get_chat_session_api_chat_sessions__session_id__get: {
         parameters: {
             query?: never;
@@ -11482,6 +11723,7 @@ export interface operations {
                 active_only?: boolean;
                 limit?: number;
                 before_seq_cursor?: string | null;
+                request_id?: string | null;
             };
             header?: {
                 "x-knowrealm-token"?: string | null;
@@ -11642,6 +11884,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkbenchOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_document_change_api_chat_sessions__session_id__workbench_document_changes__proposal_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                session_id: string;
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentChangeOut"];
                 };
             };
             /** @description Forbidden */

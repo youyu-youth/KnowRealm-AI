@@ -222,7 +222,12 @@ class ProposalService:
                     if (
                         existing.status == ProposalStatus.APPLIED.value
                         and existing.proposal_type
-                        in ("OP_PLAN_DRAFT_UPDATE", "OP_PLAN_DRAFT_REWRITE")
+                        in (
+                            "OP_PLAN_DRAFT_UPDATE",
+                            "OP_PLAN_DRAFT_REWRITE",
+                            "OP_DOCUMENT_UPDATE",
+                            "OP_DOCUMENT_REWRITE",
+                        )
                         and edited_payload is None
                         and draft_id is None
                         and draft_revision is None
@@ -318,6 +323,15 @@ class ProposalService:
     async def create(session: AsyncSession, body: ProposalCreateRequest) -> AgentProposalOut:
         """通用提案创建（工单 05）：payload 按 proposal_type 判别校验后落库，
         创建不改任何业务事实。尚未注册 payload schema 的类型（MEMORY）拒绝。"""
+        if body.proposal_type in (
+            ProposalType.OP_DOCUMENT_UPDATE,
+            ProposalType.OP_DOCUMENT_REWRITE,
+        ):
+            raise CodedHTTPException(
+                code="PROPOSAL_PAYLOAD_INVALID",
+                status_code=422,
+                detail="文稿修改建议必须由已绑定目标的聊天轮次创建",
+            )
         async with session.begin():
             return await ProposalService.create_core(session, body)
 

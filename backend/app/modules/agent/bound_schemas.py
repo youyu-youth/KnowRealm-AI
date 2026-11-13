@@ -8,7 +8,12 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.modules.learning_plan.draft_schemas import PlanDraftContent
-from app.modules.workspace_document.schemas import DocumentReadSelection, DocumentReadSnapshot
+from app.modules.workspace_document.schemas import (
+    DocumentEditSnapshot,
+    DocumentEditTarget,
+    DocumentReadSelection,
+    DocumentReadSnapshot,
+)
 
 
 class BoundObject(BaseModel):
@@ -37,10 +42,17 @@ class BoundMaterial(BaseModel):
 class BoundInputRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     target: BoundObject | None = None
+    document_target: DocumentEditTarget | None = None
     materials: list[BoundMaterial] = Field(default_factory=list[BoundMaterial], max_length=8)
     documents: list[DocumentReadSelection] = Field(
         default_factory=list[DocumentReadSelection], max_length=8
     )
+
+    @model_validator(mode="after")
+    def one_target(self) -> BoundInputRequest:
+        if self.target and self.document_target:
+            raise ValueError("每轮只能指定一个修改目标")
+        return self
 
 
 class BoundMaterialSnapshot(BaseModel):
@@ -56,6 +68,13 @@ class BoundInputSnapshot(BaseModel):
     target: BoundObject | None = None
     target_title: str | None = None
     target_content: PlanDraftContent | None = None
+    document_target: DocumentEditSnapshot | None = None
     source_ids: list[str] = Field(default_factory=list[str])
     materials: list[BoundMaterialSnapshot] = Field(default_factory=list[BoundMaterialSnapshot])
     documents: list[DocumentReadSnapshot] = Field(default_factory=list[DocumentReadSnapshot])
+
+    @model_validator(mode="after")
+    def one_target(self) -> BoundInputSnapshot:
+        if self.target and self.document_target:
+            raise ValueError("每轮只能指定一个修改目标")
+        return self

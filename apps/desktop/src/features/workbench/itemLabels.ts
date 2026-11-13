@@ -1,7 +1,10 @@
 import type { TFunction } from "i18next";
 import type { WorkbenchItem } from "@/features/workbench/api";
+import { documentChangeTypes } from "@/features/documents/api";
 
 export function itemTitle(item: WorkbenchItem, t: TFunction): string {
+  if (documentChangeTypes.has(item.proposal_type ?? ""))
+    return t("documents.aiEdit.itemTitle", { title: item.title });
   if (
     ["OP_PLAN_DRAFT_UPDATE", "OP_PLAN_DRAFT_REWRITE"].includes(
       item.proposal_type ?? "",

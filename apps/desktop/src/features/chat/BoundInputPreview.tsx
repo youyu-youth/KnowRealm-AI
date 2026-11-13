@@ -36,6 +36,26 @@ export function BoundInputPreview({
           t={t}
         />
       ) : null}
+      {input.document_target ? (
+        <details>
+          <summary className="text-body cursor-pointer break-words">
+            {input.document_target.title} / r{input.document_target.revision}
+          </summary>
+          {input.document_target.fragments.map((fragment) => (
+            <p
+              key={`${fragment.node_id}:${fragment.child_index}`}
+              className="text-body break-words whitespace-pre-wrap"
+            >
+              {fragment.text}
+            </p>
+          ))}
+          {input.document_target.reference_context ? (
+            <p className="text-body break-words whitespace-pre-wrap">
+              {input.document_target.reference_context}
+            </p>
+          ) : null}
+        </details>
+      ) : null}
       {(input.materials ?? []).map((material, index) => (
         <details key={`${material.source_id}:${index}`}>
           <summary className="text-body cursor-pointer break-words">

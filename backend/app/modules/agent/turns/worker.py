@@ -643,7 +643,6 @@ class _TurnExecutor:
             (m for m in prompt_context.messages if isinstance(m, SystemMessage)), None
         )
         execution = {
-            **execution,
             "system_prompt": system_prompt.content if system_prompt is not None else None,
             "injected_memories": list(prompt_context.learner_memories),
         }
@@ -660,7 +659,11 @@ class _TurnExecutor:
             if row is None or row.claim_token != self._ctx.claim_token:
                 raise _ClaimLost
             messages = await save_messages(session, turn.id, prompt_context.messages)
-            row.execution_json = json.dumps(execution, ensure_ascii=False, separators=(",", ":"))
+            row.execution_json = json.dumps(
+                {**json.loads(row.execution_json), **execution},
+                ensure_ascii=False,
+                separators=(",", ":"),
+            )
             row.updated_at = utcnow()
             return messages
 

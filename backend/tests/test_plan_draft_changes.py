@@ -170,7 +170,7 @@ async def test_applied_change_replay_after_downgrade_returns_original_receipt(
 
     from sqlalchemy import select
 
-    from app.modules.agent.operations.plan_draft_changes import submit_draft_change
+    from app.modules.agent.operations.content_changes import submit_content_change
     from app.modules.agent.runs.schemas import AuthMode
     from app.modules.agent.runtime import AgentRuntimeContext
     from app.modules.agent.turns.effects import (
@@ -246,7 +246,7 @@ async def test_applied_change_replay_after_downgrade_returns_original_receipt(
                 ToolCallIdentity(namespace=effect.namespace, logical_call_id=effect.logical_call_id)
             )
             try:
-                replayed = await submit_draft_change(
+                replayed = await submit_content_change(
                     runtime, action, PlanDraftChangePayload.model_validate(proposals[0]["payload"])
                 )
             finally:

@@ -33,11 +33,13 @@ import {
 
 export function ChatWorkbench({
   sessionId,
+  agentId,
   children,
   tools,
   sourceNavigation: search,
 }: {
   sessionId: string;
+  agentId?: "general" | "knowledge";
   children: ReactNode;
   tools: ReactNode;
   sourceNavigation?: AnswerNavigation;
@@ -253,6 +255,7 @@ export function ChatWorkbench({
   const context = useMemo(
     () => ({
       sessionId,
+      agentId,
       items,
       openItem,
       rememberPosition,
@@ -261,6 +264,7 @@ export function ChatWorkbench({
       canSend,
     }),
     [
+      agentId,
       sessionId,
       items,
       openItem,

@@ -66,6 +66,14 @@ class WorkspaceDocumentService:
         return document
 
     @staticmethod
+    async def read_current(session: AsyncSession, document_id: str) -> WorkspaceDocumentOut:
+        document = await WorkspaceDocumentService.get(session, document_id)
+        version = await session.get(WorkspaceDocumentHistory, (document_id, document.revision))
+        result = document_out(document)
+        result.ai_edit = version is not None and version.reason == "ai_edit"
+        return result
+
+    @staticmethod
     async def validate_links(session: AsyncSession, data: WorkspaceDocumentCreate) -> None:
         if data.course_id is not None:
             course = await session.get(Course, str(data.course_id))
@@ -253,7 +261,7 @@ class WorkspaceDocumentService:
 
     @staticmethod
     async def read_selection(
-        session: AsyncSession, selection: DocumentReadSelection
+        session: AsyncSession, selection: DocumentReadSelection, *, references_only: bool = False
     ) -> DocumentReadSnapshot:
         document = await WorkspaceDocumentService.read_revision(
             session, str(selection.document_id), selection.revision
@@ -307,7 +315,7 @@ class WorkspaceDocumentService:
             if included:
                 sources.update(inherited_sources)
                 text = node.get("text")
-                if isinstance(text, str):
+                if isinstance(text, str) and not references_only:
                     parts.append(text)
                 formula = node.get("texExpression")
                 if isinstance(formula, str):
@@ -318,9 +326,10 @@ class WorkspaceDocumentService:
                     await visit(child, included, inherited_sources)
                 if included:
                     url = node.get("url")
-                    if isinstance(url, str):
+                    if isinstance(url, str) and not references_only:
                         parts.append(f" ({url})")
-                    parts.append("\n")
+                    if not references_only:
+                        parts.append("\n")
 
         for node in document.body:
             await visit(cast(JsonValue, node), not selected, set())
@@ -469,39 +478,51 @@ class WorkspaceDocumentService:
         session: AsyncSession, document_id: str, data: WorkspaceDocumentSave
     ) -> WorkspaceDocumentOut:
         async with session.begin():
-            await session.execute(
-                update(WorkspaceDocument)
-                .where(WorkspaceDocument.id == document_id)
-                .values(revision=WorkspaceDocument.revision)
-            )
-            initial = await WorkspaceDocumentService.get(session, document_id)
-            from app.modules.workspace_document.excerpts import AnswerExcerptService
+            return await WorkspaceDocumentService.save_core(session, document_id, data)
 
-            await AnswerExcerptService.validate_nodes(session, data.body)
-            if initial.revision == 1:
-                await WorkspaceDocumentService.checkpoint(session, initial, "created")
-            changed = await session.scalar(
-                update(WorkspaceDocument)
-                .where(
-                    WorkspaceDocument.id == document_id,
-                    WorkspaceDocument.deleted_at.is_(None),
-                    WorkspaceDocument.revision == data.base_revision,
-                    WorkspaceDocument.format_version == data.format_version,
-                )
-                .values(
-                    title=data.title,
-                    body_json=json.dumps(data.body, ensure_ascii=False),
-                    revision=WorkspaceDocument.revision + 1,
-                    updated_at=utcnow(),
-                )
-                .returning(WorkspaceDocument.id)
+    @staticmethod
+    async def save_core(
+        session: AsyncSession,
+        document_id: str,
+        data: WorkspaceDocumentSave,
+        *,
+        checkpoint_reason: str | None = None,
+    ) -> WorkspaceDocumentOut:
+        await session.execute(
+            update(WorkspaceDocument)
+            .where(WorkspaceDocument.id == document_id)
+            .values(revision=WorkspaceDocument.revision)
+        )
+        initial = await WorkspaceDocumentService.get(session, document_id)
+        from app.modules.workspace_document.excerpts import AnswerExcerptService
+
+        await AnswerExcerptService.validate_nodes(session, data.body)
+        if checkpoint_reason:
+            await WorkspaceDocumentService.checkpoint(session, initial, checkpoint_reason)
+        elif initial.revision == 1:
+            await WorkspaceDocumentService.checkpoint(session, initial, "created")
+        changed = await session.scalar(
+            update(WorkspaceDocument)
+            .where(
+                WorkspaceDocument.id == document_id,
+                WorkspaceDocument.deleted_at.is_(None),
+                WorkspaceDocument.revision == data.base_revision,
+                WorkspaceDocument.format_version == data.format_version,
             )
-            document = await WorkspaceDocumentService.get(session, document_id)
-            if changed is None:
-                raise CodedHTTPException(
-                    code="WORKSPACE_DOCUMENT_REVISION_CONFLICT",
-                    status_code=409,
-                    detail="工作稿已在其他窗口更新或格式不兼容，请保留当前内容并重新读取",
-                )
-            await session.refresh(document)
-            return document_out(document)
+            .values(
+                title=data.title,
+                body_json=json.dumps(data.body, ensure_ascii=False),
+                revision=WorkspaceDocument.revision + 1,
+                updated_at=utcnow(),
+            )
+            .returning(WorkspaceDocument.id)
+        )
+        document = await WorkspaceDocumentService.get(session, document_id)
+        if changed is None:
+            raise CodedHTTPException(
+                code="WORKSPACE_DOCUMENT_REVISION_CONFLICT",
+                status_code=409,
+                detail="工作稿已在其他窗口更新或格式不兼容，请保留当前内容并重新读取",
+            )
+        await session.refresh(document)
+        return document_out(document)

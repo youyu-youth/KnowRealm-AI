@@ -456,6 +456,13 @@ export const chatApi = {
     return page.turns[0] ?? null;
   },
   getTurn: (turnId: string) => apiFetch<ChatTurn>(`/api/chat-turns/${turnId}`),
+  findTurnByRequest: async (sessionId: string, requestId: string) => {
+    const params = new URLSearchParams({ request_id: requestId, limit: "1" });
+    const page = await apiFetch<ChatTurnsPage>(
+      `/api/chat-sessions/${sessionId}/turns?${params}`,
+    );
+    return page.turns[0];
+  },
   /** 持久停止指令（票 01）：返回实际状态与 cancel_requested（RUNNING＝正在停止）。 */
   cancelTurn: (turnId: string) =>
     apiFetch<{ turn: ChatTurn }>(`/api/chat-turns/${turnId}/cancel`, {

@@ -3,6 +3,7 @@ import type { WorkbenchItem } from "@/features/workbench/api";
 
 export const WorkbenchContext = createContext<{
   sessionId?: string;
+  agentId?: "general" | "knowledge";
   items: WorkbenchItem[];
   openItem: (key: string) => void;
   rememberPosition?: (key: string) => void;

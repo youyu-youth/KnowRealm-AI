@@ -101,6 +101,7 @@ from app.modules.agent.tools.delete_course import (
 from app.modules.agent.tools.delete_plan import DELETE_PLAN_TOOL_NAME, delete_plan
 from app.modules.agent.tools.diff_datetime import diff_datetime
 from app.modules.agent.tools.edit_plan_draft import rewrite_plan_draft, update_plan_draft
+from app.modules.agent.tools.edit_workspace_document import edit_workspace_document
 from app.modules.agent.tools.finish_knowledge_report import finish_knowledge_report
 from app.modules.agent.tools.generate_learning_plan import (
     generate_learning_plan,
@@ -192,7 +193,7 @@ from app.modules.llm.service import build_chat_model, write_llm_call_log
 from app.modules.settings.config import LlmProviderConfig
 from app.shared.errors import CodedHTTPException
 
-CHAT_PROMPT_VERSION = "chat-library-scope-v51"
+CHAT_PROMPT_VERSION = "chat-library-scope-v52"
 # 研究会话独立 prompt 版本（研究会话 V1）：研究语义进版本串；评测黄金集回归随
 # 此版本触发。工单 01 起两版随模型可见面变化同步 bump（工单 04：删除与跨课
 # 迁移三工具；工单 05：批量整理计划工具与批量指引；插队票 08：对象枚举工具
@@ -204,13 +205,13 @@ CHAT_PROMPT_VERSION = "chat-library-scope-v51"
 # 指引——四类来源、建目标与末步草案产出步骤）。
 # 工作台 01：生成结果持久可查，完整预览迁入工作台，工具只要求聊天摘要。
 # 工作台 04：绑定目标优先解释省略指代，工具查询不得替换冻结选区。
-CHAT_RESEARCH_PROMPT_VERSION = "chat-research-scope-v52"
+CHAT_RESEARCH_PROMPT_VERSION = "chat-research-scope-v53"
 CHAT_RECURSION_LIMIT = 25
 # 图 / 工具集版本（票 02，规格 §10）：受理时随执行快照固化，续跑前比对——
 # 版本不一致即图状态语义可能变化，保守等待（GRAPH_INCOMPATIBLE）不盲目重放。
 # 工具集合、图结构或 checkpoint 状态语义变化时 bump。
 # 工作台 08：旧批量工具参数不再隐式延展；旧聊天轮次停止后重新提问，Run 独立恢复。
-CHAT_GRAPH_VERSION = "chat-graph-v25"
+CHAT_GRAPH_VERSION = "chat-graph-v26"
 # 计入 llm_call_logs.retrieval_count 的资料检索工具（web_search 是外网检索，不混入）。
 RETRIEVAL_TOOL_NAMES = frozenset({"search_library"})
 
@@ -233,6 +234,7 @@ OPERATION_TOOL_NAMES = frozenset(
         "restore_workspace_document_revision",
         "update_plan_draft",
         "rewrite_plan_draft",
+        "edit_workspace_document",
         "change_context_pin",
         "confirm_practice_requirements",
         "prepare_plan_practice",
@@ -499,6 +501,7 @@ def resolve_agent_config(
             generate_learning_plan,
             update_plan_draft,
             rewrite_plan_draft,
+            edit_workspace_document,
             propose_memory,
             create_course,
             create_workspace_document,

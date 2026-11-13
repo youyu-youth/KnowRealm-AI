@@ -8,6 +8,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.agent.models import ChatSession
+from app.modules.agent.operations.document_changes import DOCUMENT_CHANGE_TYPES
 from app.modules.agent.runs.models import AgentOperation, AgentRun
 from app.modules.agent.schemas import ChatScope
 from app.modules.agent.session_service import ChatSessionService
@@ -86,6 +87,7 @@ async def workbench_catalog(session: AsyncSession, session_id: str) -> Workbench
     assert chat is not None
     items: list[WorkbenchItemOut] = []
     goal_ids: set[str] = set()
+    document_ids: set[str] = set()
     target_proposals = select(LearningPlanDraft.proposal_id).where(
         LearningPlanDraft.id.in_(
             select(AgentProposal.target_id).where(
@@ -99,12 +101,15 @@ async def workbench_catalog(session: AsyncSession, session_id: str) -> Workbench
         select(AgentProposal)
         .where(
             or_(AgentProposal.session_id == session_id, AgentProposal.id.in_(target_proposals)),
-            AgentProposal.proposal_type.in_(PLAN_PROPOSAL_TYPES),
+            AgentProposal.proposal_type.in_(PLAN_PROPOSAL_TYPES | DOCUMENT_CHANGE_TYPES),
         )
         .order_by(AgentProposal.created_at)
     )
     for proposal in proposals:
         payload = object_json(proposal.payload_json)
+        is_document_change = proposal.proposal_type in DOCUMENT_CHANGE_TYPES
+        if is_document_change and proposal.target_id:
+            document_ids.add(proposal.target_id)
         snapshot = object_json(proposal.snapshot_json)
         result = object_json(proposal.result_json)
         goal_id = string_field(payload, "goal_id") or string_field(result, "goal_id")
@@ -121,6 +126,7 @@ async def workbench_catalog(session: AsyncSession, session_id: str) -> Workbench
                 status=proposal.status,
                 proposal_type=proposal.proposal_type,
                 message_id=proposal.message_id,
+                turn_id=string_field(payload, "turn_id") if is_document_change else None,
                 goal_id=goal_id,
                 proposal_id=proposal.id,
                 run_id=string_field(result, "run_id"),
@@ -145,7 +151,6 @@ async def workbench_catalog(session: AsyncSession, session_id: str) -> Workbench
         )
     )
     job_operations: dict[str, AgentOperation] = {}
-    document_ids: set[str] = set()
     for operation in operations:
         payload = object_json(operation.payload_json)
         result = object_json(operation.result_json)
@@ -156,6 +161,8 @@ async def workbench_catalog(session: AsyncSession, session_id: str) -> Workbench
                 "copy_workspace_document",
                 "restore_workspace_document",
                 "restore_workspace_document_revision",
+                "edit_workspace_document",
+                "rewrite_workspace_document",
             )
             and operation.status == "SUCCEEDED"
         ):

@@ -8,9 +8,9 @@ from pydantic import ValidationError
 
 from app.modules.agent.bound_input import snapshot_for
 from app.modules.agent.budget.service import budgeted, mark_output
+from app.modules.agent.operations.content_changes import submit_content_change
 from app.modules.agent.operations.plan_draft_changes import (
     invalid_change,
-    submit_draft_change,
 )
 from app.modules.agent.runtime import current_agent_runtime
 from app.modules.agent.schemas import AgentId
@@ -72,7 +72,7 @@ async def submit_changes(
                     )
         # 局部性来自服务器冻结的选区；模型不能自行声明低风险。
         action = "update_plan_draft" if target.item_ids else "rewrite_plan_draft"
-        result = await submit_draft_change(
+        result = await submit_content_change(
             runtime,
             action,
             PlanDraftChangePayload(

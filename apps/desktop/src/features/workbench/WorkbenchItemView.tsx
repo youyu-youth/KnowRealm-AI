@@ -10,6 +10,8 @@ import { useWorkbench } from "@/features/workbench/WorkbenchContext";
 import { WorkbenchGoalView } from "@/features/workbench/WorkbenchGoalView";
 import { WorkbenchPlanView } from "@/features/workbench/WorkbenchPlanView";
 import { PlanDraftChangeView } from "@/features/workbench/PlanDraftChangeView";
+import { DocumentChangeView } from "@/features/documents/DocumentChangeView";
+import { documentChangeTypes } from "@/features/documents/api";
 
 export function WorkbenchItemView({
   item,
@@ -30,6 +32,10 @@ export function WorkbenchItemView({
     case "run":
       return <AgentRunProgress runId={item.id} />;
     case "proposal":
+      if (documentChangeTypes.has(item.proposal_type ?? ""))
+        return (
+          <DocumentChangeView proposalId={item.id} sessionId={sessionId} />
+        );
       if (
         ["OP_PLAN_DRAFT_UPDATE", "OP_PLAN_DRAFT_REWRITE"].includes(
           item.proposal_type ?? "",

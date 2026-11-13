@@ -107,7 +107,11 @@ def request_fingerprint(payload: ChatTurnSubmitRequest) -> str:
         "auth_mode": payload.auth_mode.value if payload.auth_mode is not None else None,
     }
     if payload.bound_input:
-        normalized["bound_input"] = payload.bound_input.model_dump(mode="json")
+        binding = payload.bound_input.model_dump(mode="json")
+        # 保持升级前已受理轮次的请求指纹。
+        if payload.bound_input.document_target is None:
+            binding.pop("document_target")
+        normalized["bound_input"] = binding
     return sha256(
         json.dumps(normalized, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode(
             "utf-8"
@@ -271,6 +275,12 @@ async def _submit_in_transaction(
         )
     await validate_sendable_chat(session, chat)
     if payload.bound_input:
+        if payload.bound_input.document_target and chat.agent_id != AgentId.GENERAL:
+            raise CodedHTTPException(
+                code="WORKSPACE_DOCUMENT_SELECTION_INVALID",
+                status_code=422,
+                detail="当前助手仅可读取文稿",
+            )
         from app.modules.agent.bound_input import freeze_input
 
         execution["bound_input"] = (
@@ -634,9 +644,12 @@ class ChatTurnService:
         active_only: bool = False,
         limit: int = 20,
         before: tuple[datetime, str] | None = None,
+        request_id: str | None = None,
     ) -> list[ChatTurn]:
         """会话轮次列表（新到旧游标分页）；active_only 只取非终态（至多一条）。"""
         stmt = select(ChatTurn).where(ChatTurn.session_id == session_id)
+        if request_id is not None:
+            stmt = stmt.where(ChatTurn.request_id == request_id)
         if active_only:
             stmt = stmt.where(_ACTIVE_TURN_FILTER)
         if before is not None:
@@ -656,6 +669,7 @@ class ChatTurnService:
         active_only: bool = False,
         limit: int = 20,
         before: tuple[datetime, str] | None = None,
+        request_id: str | None = None,
     ) -> list[ChatTurnOut]:
         """轮次列表投影：active_only（至多一条）带事件投影（返回会话时
         部分输出与过程可见，规格 §15）；其余列表不带事件（轻量元数据）。"""
@@ -668,6 +682,7 @@ class ChatTurnService:
             active_only=active_only,
             limit=limit,
             before=before,
+            request_id=request_id,
         )
         if not active_only:
             return [turn_out(row) for row in rows]

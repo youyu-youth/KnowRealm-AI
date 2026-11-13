@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import type { Value } from "platejs";
+import { NodeApi, TextApi, type Value } from "platejs";
 import {
   createPlatePlugin,
   Plate,
@@ -18,7 +18,10 @@ import { EquationPlugin, InlineEquationPlugin } from "@platejs/math/react";
 import { TablePlugin } from "@platejs/table/react";
 import { DocumentNode } from "@/features/documents/DocumentNode";
 import { DocumentToolbar } from "@/features/documents/DocumentToolbar";
-import type { DocumentContent } from "@/features/documents/api";
+import type {
+  DocumentContent,
+  DocumentTextRange,
+} from "@/features/documents/api";
 import { AnswerReferenceNode } from "@/features/documents/AnswerReferenceNode";
 import {
   DocumentIdContext,
@@ -56,6 +59,8 @@ export function PlateDocument({
   preview,
   onChange,
   onUseNodes,
+  onEditRanges,
+  undoableUpdate,
   documentId,
   courseId,
   onEdit,
@@ -64,6 +69,8 @@ export function PlateDocument({
   preview: boolean;
   onChange: (content: DocumentContent) => void;
   onUseNodes?: (nodeIds: string[]) => void;
+  onEditRanges?: (ranges: DocumentTextRange[]) => void;
+  undoableUpdate?: boolean;
   documentId?: string;
   courseId?: string | null;
   onEdit?: () => void;
@@ -171,9 +178,44 @@ export function PlateDocument({
       JSON.stringify(editor.children) !== JSON.stringify(content.body)
     ) {
       replacing.current = true;
+      if (undoableUpdate) {
+        // AI edits preserve the tree. Verify shape before creating an undo batch.
+        const next = content.body as Value;
+        const withoutText = (value: Value) =>
+          JSON.stringify(value, (key, entry: unknown) =>
+            key === "text" && typeof entry === "string" ? "" : entry,
+          );
+        if (withoutText(editor.children) === withoutText(next)) {
+          const root = { type: "document", children: next };
+          editor.tf.withNewBatch(() =>
+            editor.tf.withoutNormalizing(() => {
+              for (const [target, path] of NodeApi.texts(root)) {
+                const updated = NodeApi.get(editor, path);
+                if (!TextApi.isText(updated) || updated.text === target.text)
+                  continue;
+                if (updated.text)
+                  editor.tf.apply({
+                    type: "remove_text",
+                    path,
+                    offset: 0,
+                    text: updated.text,
+                  });
+                if (target.text)
+                  editor.tf.apply({
+                    type: "insert_text",
+                    path,
+                    offset: 0,
+                    text: target.text,
+                  });
+              }
+            }),
+          );
+          return;
+        }
+      }
       editor.tf.setValue(content.body as Value);
     }
-  }, [editor, content.body, unsupported]);
+  }, [editor, content.body, unsupported, undoableUpdate]);
   return (
     <DocumentIdContext.Provider value={documentId}>
       <div
@@ -216,6 +258,7 @@ export function PlateDocument({
                 {!preview && !unsupported ? (
                   <DocumentToolbar
                     onUseNodes={onUseNodes}
+                    onEditRanges={onEditRanges}
                     onInsertReference={references.insert}
                   />
                 ) : null}

@@ -175,6 +175,7 @@ export function ChatWorkspace({
         <ChatWorkbench
           key={sessionId}
           sessionId={sessionId}
+          agentId={detail.data.agent_id}
           tools={tools}
           sourceNavigation={sourceNavigation}
         >

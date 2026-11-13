@@ -77,7 +77,7 @@ export function DocumentActions({
           size="sm"
           variant="ghost"
           disabled={blocked}
-          onClick={() => bind()}
+          onClick={() => bind.bindRead()}
         >
           {t("documents.useInTurn")}
         </Button>
