@@ -41,6 +41,9 @@ const TOOL_ICONS: Record<ChatToolId, typeof Globe> = {
   documentParse: FileText,
 };
 
+const toolSwitchClass =
+  "data-checked:bg-chat-accent data-unchecked:bg-border-strong dark:data-unchecked:bg-border-strong h-4! w-7! [&_[data-slot=switch-thumb]]:size-3! [&_[data-slot=switch-thumb]]:data-checked:translate-x-3.5!";
+
 /** 右栏来源引用仅预览前 4 条，超出部分收进「查看全部」弹窗。 */
 const CITATION_PREVIEW_COUNT = 4;
 
@@ -112,7 +115,7 @@ export function ChatContextPanel({
     <aside
       className={
         embedded
-          ? "flex h-full min-w-0 flex-col overflow-y-auto"
+          ? "bg-surface-subtle [&>section+section]:border-border-subtle flex h-full min-w-0 flex-col overflow-y-auto overscroll-contain [&>section]:px-4 [&>section]:py-4 [&>section+section]:border-t"
           : "border-border-subtle max-data:hidden flex w-80 shrink-0 flex-col overflow-y-auto border-l"
       }
       aria-label={t("chat.context.label")}
@@ -134,7 +137,7 @@ export function ChatContextPanel({
           ) : null}
         </div>
         {scope === "FREE" ? (
-          <p className="border-border-subtle text-label text-muted-foreground mt-3 rounded-lg border border-dashed px-3 py-3">
+          <p className="text-label text-muted-foreground mt-2 leading-relaxed">
             {t("chat.context.free")}
           </p>
         ) : scope === "RECORD" ? (
@@ -264,7 +267,7 @@ export function ChatContextPanel({
         <h2 className="text-section font-section text-ink-strong">
           {t("chat.tools.title")}
         </h2>
-        <ul className="mt-3 flex flex-col gap-3.5">
+        <ul className="divide-border-subtle mt-1 flex flex-col divide-y">
           <ChatToolRow
             id="webSearch"
             label={t("chat.tools.webSearch.title")}
@@ -282,7 +285,7 @@ export function ChatContextPanel({
                     setWebSearchEnabled(sessionId, checked)
                   }
                   aria-label={t("chat.tools.webSearch.title")}
-                  className="data-checked:bg-chat-accent"
+                  className={toolSwitchClass}
                 />
               ) : (
                 <AppTooltip
@@ -298,7 +301,7 @@ export function ChatContextPanel({
                       size="sm"
                       disabled
                       aria-label={t("chat.tools.webSearch.title")}
-                      className="data-checked:bg-chat-accent"
+                      className={toolSwitchClass}
                     />
                   </span>
                 </AppTooltip>
@@ -319,7 +322,7 @@ export function ChatContextPanel({
                       checked={tools[id]}
                       onCheckedChange={() => toggleTool(id)}
                       aria-label={t(`chat.tools.${id}.title`)}
-                      className="data-checked:bg-chat-accent"
+                      className={toolSwitchClass}
                     />
                   }
                 />
@@ -329,7 +332,7 @@ export function ChatContextPanel({
       </section>
 
       <section className="px-5 py-6">
-        <div className="bg-chat-accent-soft rounded-xl p-4">
+        <div className="bg-chat-accent-soft px-3 py-2.5">
           <p className="text-body-dense text-ink flex items-center gap-1.5 font-medium">
             <Lightbulb className="text-chat-accent size-4" aria-hidden="true" />
             {t("chat.tips.title")}
@@ -367,12 +370,10 @@ function ChatToolRow({
 }: ChatToolRowProps) {
   const Icon = TOOL_ICONS[id];
   return (
-    <li className="flex items-center gap-3">
-      <span className="bg-surface-subtle flex size-8 shrink-0 items-center justify-center rounded-md">
-        <Icon className="text-ink-muted size-4" aria-hidden="true" />
-      </span>
+    <li className="flex items-center gap-2.5 py-2.5">
+      <Icon className="text-ink-muted size-4 shrink-0" aria-hidden="true" />
       <span className="min-w-0 flex-1">
-        <span className="text-body-dense text-ink flex items-center gap-1.5 font-medium">
+        <span className="text-body-dense text-ink flex flex-wrap items-center gap-x-1.5 font-medium">
           {label}
           {badge ? (
             <span className="bg-chat-accent-soft text-chat-accent text-label rounded-xs px-1.5 font-semibold">

@@ -83,7 +83,7 @@ export function DurablePlanDraft({
     <li className="flex min-w-0 flex-col gap-4 py-2">
       <p
         role="status"
-        className="text-label text-muted-foreground bg-surface-subtle w-fit max-w-full rounded-md px-2.5 py-1.5 tabular-nums"
+        className="text-label text-muted-foreground w-fit max-w-full tabular-nums"
       >
         {settled
           ? t(

@@ -245,7 +245,7 @@ export function PlateDocument({
             }}
           >
             {documentId || (!preview && !unsupported) ? (
-              <div className="border-border-subtle bg-paper flex flex-wrap gap-1 border-b p-2">
+              <div className="border-border-subtle bg-paper in-[.workbench-sheet]:bg-surface-subtle flex flex-wrap items-start gap-1 border-b p-2 in-[.workbench-sheet]:px-4 in-[.workbench-sheet]:py-1.5">
                 {documentId ? (
                   <DocumentFileMenu
                     content={content}
@@ -278,7 +278,7 @@ export function PlateDocument({
                 onDrop={captureDrop}
                 onDragOver={captureDrop}
                 aria-label={t("documents.body")}
-                className="text-body text-ink caret-primary selection:bg-learning-soft min-h-64 min-w-0 overflow-x-auto px-5 py-6 leading-relaxed outline-offset-[-2px] focus-visible:outline-2"
+                className="text-body text-ink caret-primary selection:bg-learning-soft in-[.workbench-sheet]:caret-chat-accent in-[.workbench-sheet]:selection:bg-chat-accent-soft in-[.workbench-sheet]:focus-visible:outline-chat-accent in-[.workbench-sheet]:max-w-reading min-h-64 min-w-0 overflow-x-auto px-5 py-6 leading-relaxed outline-offset-[-2px] focus-visible:outline-2"
               />
             )}
           </Plate>

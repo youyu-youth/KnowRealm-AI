@@ -5,8 +5,9 @@ import { Button } from "@/components/ui/button";
 import {
   Empty,
   EmptyHeader,
-  EmptyMedia,
   EmptyDescription,
+  EmptyMedia,
+  EmptyTitle,
 } from "@/components/ui/empty";
 import { itemKey, type WorkbenchItem } from "@/features/workbench/api";
 import { WorkbenchObject } from "@/features/workbench/WorkbenchObject";
@@ -46,17 +47,29 @@ export function WorkbenchViews({
   return (
     <>
       {!layout.keys.length ? (
-        <Empty className="min-h-64 border-0">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
+        <Empty className="min-h-72 border-0">
+          <EmptyHeader className="gap-2.5">
+            <EmptyMedia
+              variant="icon"
+              className="bg-chat-accent-soft text-chat-accent mb-1 rounded-lg"
+            >
               <PanelsTopLeft aria-hidden="true" />
             </EmptyMedia>
-            <EmptyDescription>{t("chat.workbench.empty")}</EmptyDescription>
+            <EmptyTitle className="text-ink-strong text-base">
+              {t("chat.workbench.emptyTitle")}
+            </EmptyTitle>
+            <EmptyDescription>
+              {t(
+                items.length
+                  ? "chat.workbench.empty"
+                  : "chat.workbench.emptyNew",
+              )}
+            </EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : null}
       <div
-        className="grid items-start gap-4"
+        className="grid items-start gap-x-3 gap-y-4 p-3"
         style={{
           gridTemplateColumns: layout.compare
             ? "repeat(auto-fit, minmax(min(100%, 26rem), 1fr))"
@@ -119,7 +132,7 @@ export function WorkbenchViews({
               key={viewKeys[index]}
               hidden={!layout.keys.includes(viewKeys[index])}
               role="status"
-              className="bg-surface-raised text-body text-muted-foreground flex items-center justify-between gap-3 rounded-xl p-4"
+              className="bg-surface-subtle text-body text-muted-foreground flex items-center justify-between gap-3 rounded-md p-4"
             >
               {t("chat.workbench.unavailable")}
               <Button

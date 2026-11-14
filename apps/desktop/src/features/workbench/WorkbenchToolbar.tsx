@@ -7,6 +7,7 @@ import {
   Minimize2,
   PanelRight,
   RotateCcw,
+  PanelsTopLeft,
 } from "lucide-react";
 import { CreateDocumentButton } from "@/features/documents/CreateDocumentButton";
 import { DocumentLibrary } from "@/features/documents/DocumentLibrary";
@@ -42,10 +43,11 @@ export function WorkbenchToolbar({
 }) {
   const { t } = useTranslation();
   return (
-    <header className="border-border-subtle bg-paper flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2">
+    <header className="border-border-subtle bg-paper flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-b px-3 py-2 select-none [&_button]:cursor-pointer motion-reduce:[&_button]:transition-none">
       <Button
         size="sm"
-        variant={layout.open ? "secondary" : "ghost"}
+        variant="ghost"
+        className="aria-pressed:bg-chat-accent-soft aria-pressed:text-ink-strong focus-visible:ring-chat-accent"
         aria-pressed={layout.open}
         onClick={() => {
           patch({ open: !layout.open });
@@ -53,14 +55,19 @@ export function WorkbenchToolbar({
           setPane(layout.open ? "chat" : "workbench");
         }}
       >
-        <Columns2 aria-hidden="true" />
+        <PanelsTopLeft aria-hidden="true" />
         {t(layout.open ? "chat.workbench.close" : "chat.workbench.open")}
       </Button>
-      <CreateDocumentButton sessionId={sessionId} onOpen={onOpenDocument} />
-      <DocumentLibrary sessionId={sessionId} onOpen={onOpenDocument} />
+      <div className="flex min-w-0 flex-wrap items-center gap-0.5">
+        <CreateDocumentButton sessionId={sessionId} onOpen={onOpenDocument} />
+        <DocumentLibrary sessionId={sessionId} onOpen={onOpenDocument} />
+      </div>
       {layout.open ? (
-        <div className="flex items-center gap-1">
-          <Separator orientation="vertical" className="mr-2 h-4 self-center" />
+        <div className="flex max-w-full flex-wrap items-center gap-0.5">
+          <Separator
+            orientation="vertical"
+            className="mr-1.5 h-4 self-center"
+          />
           {single ? (
             <Button
               size="sm"
@@ -87,7 +94,8 @@ export function WorkbenchToolbar({
           >
             <Button
               size="icon-sm"
-              variant={layout.directory ? "secondary" : "ghost"}
+              variant="ghost"
+              className="aria-pressed:bg-chat-accent-soft aria-pressed:text-ink-strong focus-visible:ring-chat-accent"
               aria-label={t(
                 layout.directory
                   ? "chat.workbench.hideDirectory"
@@ -102,7 +110,8 @@ export function WorkbenchToolbar({
           <AppTooltip side="bottom" label={t("chat.workbench.compare")}>
             <Button
               size="icon-sm"
-              variant={layout.compare ? "secondary" : "ghost"}
+              variant="ghost"
+              className="aria-pressed:bg-chat-accent-soft aria-pressed:text-ink-strong focus-visible:ring-chat-accent"
               aria-label={t("chat.workbench.compare")}
               aria-pressed={layout.compare}
               onClick={() => patch({ compare: !layout.compare })}
@@ -157,8 +166,8 @@ export function WorkbenchToolbar({
       ) : null}
       <Button
         size="sm"
-        variant={showTools ? "secondary" : "ghost"}
-        className="ml-auto"
+        variant="ghost"
+        className="aria-pressed:bg-chat-accent-soft aria-pressed:text-ink-strong focus-visible:ring-chat-accent ml-auto"
         aria-pressed={showTools}
         onClick={() => {
           patch({ tools: !showTools });

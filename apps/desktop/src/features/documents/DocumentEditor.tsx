@@ -79,19 +79,20 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
         }
       }}
     >
-      <div className="border-border-subtle flex flex-wrap items-center gap-2 border-b p-3">
+      <div className="border-border-subtle flex flex-wrap items-center gap-2 border-b p-3 in-[.workbench-sheet]:gap-x-1 in-[.workbench-sheet]:gap-y-2 in-[.workbench-sheet]:px-4 in-[.workbench-sheet]:py-3">
         <Input
           aria-label={t("documents.title")}
           value={payload.title}
           maxLength={200}
           readOnly={preview}
-          className="min-w-32 flex-1"
+          className="in-[.workbench-sheet]:text-ink-strong in-[.workbench-sheet]:hover:border-border-subtle in-[.workbench-sheet]:focus-visible:border-chat-accent min-w-32 flex-1 in-[.workbench-sheet]:h-10 in-[.workbench-sheet]:min-w-0 in-[.workbench-sheet]:basis-full in-[.workbench-sheet]:rounded-sm in-[.workbench-sheet]:border-transparent in-[.workbench-sheet]:bg-transparent in-[.workbench-sheet]:text-lg in-[.workbench-sheet]:font-semibold md:in-[.workbench-sheet]:text-lg"
           onChange={(event) => edit({ ...payload, title: event.target.value })}
         />
         <Button
           variant="ghost"
           size="sm"
           aria-pressed={preview}
+          className="in-[.workbench-sheet]:aria-pressed:bg-chat-accent-soft in-[.workbench-sheet]:aria-pressed:text-ink-strong"
           onClick={() => setPreview(!preview)}
         >
           {t(preview ? "documents.edit" : "documents.preview")}
@@ -106,7 +107,7 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
         <DocumentActions document={saved.data} disabled={!!pending} />
         <span
           role="status"
-          className="text-label text-muted-foreground tabular-nums"
+          className="text-label text-muted-foreground tabular-nums in-[.workbench-sheet]:ml-auto"
         >
           {t(
             isSaving

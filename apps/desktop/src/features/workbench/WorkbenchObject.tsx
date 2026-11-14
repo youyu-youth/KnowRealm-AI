@@ -76,15 +76,20 @@ export function WorkbenchObject({
       role="region"
       data-workbench-key={key}
       className={cn(
-        "bg-surface-raised border-border-subtle focus-visible:ring-ring focus-visible:ring-offset-canvas min-w-0 scroll-mt-4 rounded-xl border focus-visible:ring-2 focus-visible:ring-offset-2",
-        focused && "border-border-strong",
-        over && "ring-ring ring-2",
+        "workbench-sheet border-border-subtle focus-visible:outline-chat-accent @container min-w-0 scroll-mt-3 border-t focus-visible:outline-2",
+        focused && "border-chat-accent/50",
+        over && "outline-chat-accent outline-2",
       )}
     >
-      <header className="border-border-subtle flex min-w-0 flex-wrap items-center gap-1 rounded-t-xl border-b px-3 py-2">
+      <header
+        className={cn(
+          "border-border-subtle bg-surface-subtle flex min-w-0 flex-wrap items-center gap-1 border-b px-2 py-1.5 select-none",
+          focused && "bg-chat-accent-soft",
+        )}
+      >
         <Button
           ref={handle}
-          size="icon-xs"
+          size="icon-sm"
           variant="ghost"
           className="text-muted-foreground cursor-grab active:cursor-grabbing"
           aria-label={t("chat.workbench.reorder", { title })}
@@ -96,24 +101,31 @@ export function WorkbenchObject({
           size="sm"
           onClick={onCollapse}
           aria-expanded={!collapsed}
-          className="h-auto min-h-8 min-w-0 flex-1 justify-start gap-2 py-1.5 text-left aria-expanded:bg-transparent"
+          className="aria-expanded:hover:bg-muted/60 h-auto min-h-8 min-w-0 flex-1 cursor-pointer justify-start gap-2 px-1.5 py-1.5 text-left transition-colors aria-expanded:bg-transparent motion-reduce:transition-none"
         >
           <ChevronDown
             aria-hidden="true"
-            className={cn(collapsed && "-rotate-90")}
+            className={cn(
+              "text-ink-muted transition-transform duration-150 motion-reduce:transition-none",
+              focused && "text-chat-accent",
+              collapsed && "-rotate-90",
+            )}
           />
           <span
-            className="text-body text-ink-strong line-clamp-2 break-words whitespace-normal"
+            className="text-section font-section text-ink-strong line-clamp-2 break-words whitespace-normal"
             title={title}
           >
             {title}
           </span>
         </Button>
-        <StatusTag className="ml-auto text-xs">{itemStatus(item, t)}</StatusTag>
-        <div className="ml-1 flex shrink-0 items-center gap-0.5">
+        <StatusTag className="bg-paper ml-auto h-5 px-1.5 text-xs">
+          {itemStatus(item, t)}
+        </StatusTag>
+        <div className="flex shrink-0 items-center">
           <Button
-            size="icon-xs"
+            size="icon-sm"
             variant="ghost"
+            className="cursor-pointer motion-reduce:transition-none"
             disabled={index === 0}
             aria-label={t("chat.workbench.moveUp", { title })}
             onClick={() => onMove(key, index - 1)}
@@ -121,8 +133,9 @@ export function WorkbenchObject({
             <ArrowUp aria-hidden="true" />
           </Button>
           <Button
-            size="icon-xs"
+            size="icon-sm"
             variant="ghost"
+            className="cursor-pointer motion-reduce:transition-none"
             disabled={index === count - 1}
             aria-label={t("chat.workbench.moveDown", { title })}
             onClick={() => onMove(key, index + 1)}
@@ -130,8 +143,9 @@ export function WorkbenchObject({
             <ArrowDown aria-hidden="true" />
           </Button>
           <Button
-            size="icon-xs"
+            size="icon-sm"
             variant="ghost"
+            className="hover:bg-danger-soft hover:text-destructive cursor-pointer motion-reduce:transition-none"
             onClick={onClose}
             aria-label={t("chat.workbench.closeItem", { title })}
           >
@@ -139,7 +153,13 @@ export function WorkbenchObject({
           </Button>
         </div>
       </header>
-      <div hidden={collapsed} className="min-w-0 p-5">
+      <div
+        hidden={collapsed}
+        className={cn(
+          "min-w-0",
+          item.kind !== "document" && "px-3 py-4 @sm:px-4",
+        )}
+      >
         <WorkbenchItemView item={item} sessionId={sessionId} />
       </div>
     </section>

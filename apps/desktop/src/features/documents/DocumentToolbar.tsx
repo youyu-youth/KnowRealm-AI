@@ -5,6 +5,20 @@ import { useEditorRef, useEditorSelector } from "platejs/react";
 import { TablePlugin } from "@platejs/table/react";
 import { ListPlugin } from "@platejs/list-classic/react";
 import { CodeBlockPlugin } from "@platejs/code-block/react";
+import {
+  Bold,
+  Code2,
+  Heading2,
+  Italic,
+  List,
+  ListOrdered,
+  Pilcrow,
+  Redo2,
+  Sigma,
+  Table,
+  Undo2,
+} from "lucide-react";
+import { AppTooltip } from "@/components/common/AppTooltip";
 import { Button } from "@/components/ui/button";
 import { appToast } from "@/components/common/appToastManager";
 import {
@@ -18,6 +32,21 @@ import { ObjectReferencePicker } from "@/features/documents/ObjectReferencePicke
 import type { ObjectReference } from "@/features/documents/objectReferences";
 import { opaqueMarkdownType } from "@/features/documents/documentNodes";
 import type { DocumentTextRange } from "@/features/documents/api";
+import { useWorkbench } from "@/features/workbench/WorkbenchContext";
+
+const formatIcons = {
+  undo: Undo2,
+  redo: Redo2,
+  heading: Heading2,
+  paragraph: Pilcrow,
+  bold: Bold,
+  italic: Italic,
+  bullets: List,
+  numbered: ListOrdered,
+  table: Table,
+  code: Code2,
+  formula: Sigma,
+};
 
 export function DocumentToolbar({
   onUseNodes,
@@ -30,6 +59,7 @@ export function DocumentToolbar({
 }) {
   const { t } = useTranslation();
   const editor = useEditorRef();
+  const workbench = useWorkbench();
   const hasSelection = useEditorSelector((editor) => !!editor.selection, []);
   const hasExpandedSelection = useEditorSelector(
     (editor) => RangeApi.isExpanded(editor.selection),
@@ -108,7 +138,7 @@ export function DocumentToolbar({
   };
   return (
     <div
-      className="flex min-w-0 flex-1 basis-48 flex-wrap gap-1"
+      className="flex min-w-0 flex-1 basis-48 flex-wrap gap-1 in-[.workbench-sheet]:basis-52 in-[.workbench-sheet]:gap-0.5 in-[.workbench-sheet]:[&_button]:cursor-pointer motion-reduce:in-[.workbench-sheet]:[&_button]:transition-none"
       role="group"
       aria-label={t("documents.formatting")}
     >
@@ -185,31 +215,43 @@ export function DocumentToolbar({
               }),
           ],
         ] as const
-      ).map(([name, action]) => (
-        <Button
-          key={name}
-          variant="ghost"
-          size="sm"
-          disabled={
-            protectedSelection &&
-            [
-              "heading",
-              "paragraph",
-              "bullets",
-              "numbered",
-              "code",
-              "table",
-            ].includes(name)
-          }
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => {
-            action();
-            editor.tf.focus();
-          }}
-        >
-          {t(`documents.${name}`)}
-        </Button>
-      ))}
+      ).map(([name, action]) => {
+        const Icon = formatIcons[name];
+        const label = t(`documents.${name}`);
+        const button = (
+          <Button
+            key={name}
+            variant="ghost"
+            size={workbench ? "icon-sm" : "sm"}
+            aria-label={workbench ? label : undefined}
+            disabled={
+              protectedSelection &&
+              [
+                "heading",
+                "paragraph",
+                "bullets",
+                "numbered",
+                "code",
+                "table",
+              ].includes(name)
+            }
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              action();
+              editor.tf.focus();
+            }}
+          >
+            {workbench ? <Icon aria-hidden="true" /> : label}
+          </Button>
+        );
+        return workbench ? (
+          <AppTooltip key={name} label={label} side="bottom">
+            {button}
+          </AppTooltip>
+        ) : (
+          button
+        );
+      })}
       <Button
         variant="ghost"
         size="sm"

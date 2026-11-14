@@ -13,7 +13,15 @@ import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import type { components } from "@knowrealm/api-types";
 import type { AnswerNavigation } from "@/features/documents/answerExcerpts";
-import { FileText, ListTree } from "lucide-react";
+import {
+  CalendarDays,
+  FilePenLine,
+  FileText,
+  ListChecks,
+  ListTree,
+  Sparkles,
+  Target,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
@@ -21,6 +29,7 @@ import {
   itemKey,
   useWorkbenchItems,
   workbenchKey,
+  type WorkbenchItem,
 } from "@/features/workbench/api";
 import { itemTitle, itemStatus } from "@/features/workbench/itemLabels";
 import { WorkbenchContext } from "@/features/workbench/WorkbenchContext";
@@ -30,6 +39,15 @@ import {
   useWorkbenchStore,
   type WorkbenchLayout,
 } from "@/features/workbench/workbenchStore";
+
+const itemIcons = {
+  goal: Target,
+  plan: CalendarDays,
+  proposal: ListChecks,
+  run: ListTree,
+  generation: Sparkles,
+  document: FilePenLine,
+} satisfies Record<WorkbenchItem["kind"], typeof FileText>;
 
 export function ChatWorkbench({
   sessionId,
@@ -364,50 +382,50 @@ export function ChatWorkbench({
                 <nav
                   aria-label={t("chat.workbench.directory")}
                   className={cn(
-                    "bg-surface-subtle min-h-0 shrink-0 overflow-y-auto overscroll-contain p-3",
+                    "bg-surface-subtle min-h-0 shrink-0 overflow-y-auto overscroll-contain px-2.5 py-3",
                     !directoryVisible && "hidden",
                   )}
                   style={{
                     width: `${preview.directoryWidth ?? layout.directoryWidth}rem`,
                   }}
                 >
-                  <div className="text-label text-muted-foreground mb-3 flex items-center gap-2 px-2 pt-1 font-medium">
+                  <div className="text-label text-ink-neutral mb-2 flex items-center gap-2 px-2.5 py-1.5 font-semibold select-none">
                     <ListTree
                       className="size-3.5 shrink-0"
                       aria-hidden="true"
                     />
                     {t("chat.workbench.directory")}
-                    <span className="ml-auto tabular-nums">{items.length}</span>
+                    <span className="bg-surface-strong text-ink-neutral ml-auto min-w-5 rounded-sm px-1 text-center tabular-nums">
+                      {items.length}
+                    </span>
                   </div>
-                  {items.map((item) => (
-                    <Button
-                      key={itemKey(item)}
-                      variant={
-                        layout.focused === itemKey(item) ? "secondary" : "ghost"
-                      }
-                      size="sm"
-                      className="aria-current:border-border-strong aria-current:bg-surface-raised mb-1 h-auto w-full items-start justify-start gap-2 px-2 py-2.5 text-left"
-                      aria-current={
-                        layout.focused === itemKey(item) ? "true" : undefined
-                      }
-                      title={itemTitle(item, t)}
-                      onClick={() => openItem(itemKey(item))}
-                    >
-                      <FileText
-                        className="mt-0.5 shrink-0"
-                        aria-hidden="true"
-                      />
-                      <span className="flex min-w-0 flex-1 flex-col gap-1">
-                        <span className="line-clamp-2 w-full break-words whitespace-normal">
-                          {itemTitle(item, t)}
+                  {items.map((item) => {
+                    const Icon = itemIcons[item.kind];
+                    return (
+                      <Button
+                        key={itemKey(item)}
+                        variant="ghost"
+                        size="sm"
+                        className="text-ink aria-current:bg-chat-accent-soft aria-current:text-ink-strong focus-visible:ring-chat-accent mb-0.5 h-auto w-full cursor-pointer items-start justify-start gap-2 rounded-sm px-2 py-2 text-left transition-colors motion-reduce:transition-none"
+                        aria-current={
+                          layout.focused === itemKey(item) ? "true" : undefined
+                        }
+                        title={itemTitle(item, t)}
+                        onClick={() => openItem(itemKey(item))}
+                      >
+                        <Icon className="mt-0.5 shrink-0" aria-hidden="true" />
+                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <span className="line-clamp-2 w-full break-words whitespace-normal">
+                            {itemTitle(item, t)}
+                          </span>
+                          <span className="text-label text-muted-foreground flex flex-wrap gap-x-2 gap-y-0.5 font-normal">
+                            <span>{t(`chat.workbench.kind.${item.kind}`)}</span>
+                            <span>{itemStatus(item, t)}</span>
+                          </span>
                         </span>
-                        <span className="text-label text-muted-foreground flex flex-wrap gap-x-2 gap-y-1 font-normal">
-                          <span>{t(`chat.workbench.kind.${item.kind}`)}</span>
-                          <span>{itemStatus(item, t)}</span>
-                        </span>
-                      </span>
-                    </Button>
-                  ))}
+                      </Button>
+                    );
+                  })}
                 </nav>
                 {directoryVisible ? (
                   <WorkbenchResizeHandle
@@ -429,7 +447,7 @@ export function ChatWorkbench({
             ) : null}
             <div
               ref={surface}
-              className="bg-canvas min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4"
+              className="bg-surface-raised dark:bg-paper min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain"
             >
               <div ref={content}>
                 {query.isPending ? (
@@ -439,7 +457,7 @@ export function ChatWorkbench({
                 ) : query.isError ? (
                   <div
                     role="alert"
-                    className="bg-surface-raised text-body text-destructive flex flex-wrap items-center gap-3 rounded-xl p-5"
+                    className="bg-danger-soft text-body text-destructive m-4 flex flex-wrap items-center gap-3 rounded-md p-4"
                   >
                     {query.error.message}
                     <Button
@@ -459,14 +477,14 @@ export function ChatWorkbench({
                   </p>
                 ) : (
                   <>
-                    {!directoryVisible ? (
-                      <div className="border-border-subtle mb-4 flex flex-wrap gap-2 border-b pb-4">
+                    {!directoryVisible && items.length > 0 ? (
+                      <div className="border-border-subtle bg-surface-subtle flex gap-1 overflow-x-auto border-b px-3 py-2">
                         {items.map((item) => (
                           <Button
                             key={itemKey(item)}
                             size="sm"
-                            variant="outline"
-                            className="max-w-full"
+                            variant="ghost"
+                            className="text-ink aria-current:bg-chat-accent-soft aria-current:text-ink-strong focus-visible:ring-chat-accent max-w-full cursor-pointer rounded-sm transition-colors motion-reduce:transition-none"
                             aria-current={
                               layout.focused === itemKey(item)
                                 ? "true"
@@ -522,7 +540,9 @@ export function ChatWorkbench({
               <div
                 className={cn(
                   "min-h-0 min-w-0",
-                  toolsOnly ? "flex-1" : "shrink-0",
+                  toolsOnly
+                    ? "[&>aside>section]:max-w-reading flex-1"
+                    : "shrink-0",
                 )}
                 style={
                   !toolsOnly

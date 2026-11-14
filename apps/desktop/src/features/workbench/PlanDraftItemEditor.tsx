@@ -83,12 +83,12 @@ export function PlanDraftItemEditor({
     <li
       ref={element}
       className={cn(
-        "bg-paper border-border-subtle flex min-w-0 flex-col gap-3 rounded-lg border p-4",
+        "border-border-subtle flex min-w-0 flex-col gap-2.5 border-t px-1 pt-3 pb-1",
         over && "ring-ring ring-2",
       )}
     >
       {showPhase ? (
-        <label className="text-label text-muted-foreground border-border-subtle flex flex-wrap items-center gap-2 border-b pb-3 font-medium">
+        <label className="text-label text-ink-neutral bg-surface-subtle flex flex-wrap items-center gap-2 px-2.5 py-2 font-medium">
           {t("chat.planDraft.phase")}
           <Input
             disabled={phaseLocked}
