@@ -43,7 +43,7 @@ KnowRealm-AI 是本地优先的个人学习与工作 Agent 工作台，桌面端
 
 ## 下一步
 
-1. 如继续工作台开发，先读[当前规格](.scratch/chat-workbench/spec.md)及对应票，按依赖推进16～20。01～15已实现，待验收范围见各票。
+1. 如继续工作台开发，先读[当前规格](.scratch/chat-workbench/spec.md)，再从[工单索引](.scratch/chat-workbench/ticket-breakdown.proposed.md)进入对应工单，按各票状态和依赖推进。
 2. 接续人工验收时，从各票未勾选项开始，优先工作台09/10/11、多助手04、上下文06和计划学习05；保留真实模型、原生、系统缩放各自的范围。
 3. 修复已复现失败时按所属模块处理，优先关注委派恢复问题；时序失败先复现定位，保留原断言与失败记录。
 4. 提交并推送CI接线后，确认远端预算快检、后续回归和失败日志保存实际执行；本地通过不代表远端已执行或已设置分支保护。
@@ -56,7 +56,7 @@ KnowRealm-AI 是本地优先的个人学习与工作 Agent 工作台，桌面端
 - **需求与领域**：[需求基线](docs/KnowRealm-AI-功能需求基线-v2.8.md)、[扩展设计](docs/knowRealm-AI-功能升级与创新扩展设计.md)、[术语表](GLOSSARY.md)、[ADR目录](docs/adr/)。
 - **数据与界面基线**：[数据模型设计](docs/KnowRealm-AI-数据模型-v3.1.md)、[技术栈](docs/技术栈设计与审查-v4.6.md)、[设计规范](DESIGN.md)、[生成契约](packages/api-types/openapi.json)。实际迁移与当前源码优先用于核对实施差异。
 - **测试与验收**：[统一验证入口](docs/agents/validation.md)、[工作流](.github/workflows/check.yml)、[聊天/工作台CI接线记录](.scratch/chat-workbench/ci-regressions.md)。测试日志在各实施记录指向的忽略目录中，临时脚本、密钥和业务数据库不纳入提交。
-- **工作台细节**：[03字段与约束](.scratch/chat-workbench/implementation-03.md)、[04绑定追问](.scratch/chat-workbench/implementation-04.md)、[05受控改稿](.scratch/chat-workbench/implementation-05.md)、[06生成恢复](.scratch/chat-workbench/implementation-06.md)、[08固定版本延展](.scratch/chat-workbench/implementation-08.md)，最新验收见09～14的实施记录和工单。
+- **工作台细节**：[03字段与约束](.scratch/chat-workbench/implementation-03.md)、[04绑定追问](.scratch/chat-workbench/implementation-04.md)、[05受控改稿](.scratch/chat-workbench/implementation-05.md)、[06生成恢复](.scratch/chat-workbench/implementation-06.md)、[08固定版本延展](.scratch/chat-workbench/implementation-08.md)，验收结果见[各工单](.scratch/chat-workbench/issues/)。
 - **学习与资料库**：[计划资料学习](.scratch/plan-item-learning-loop/01-implementation.md)、[题集准备](.scratch/plan-item-learning-loop/02-implementation.md)、[评分恢复](.scratch/plan-item-learning-loop/04-implementation.md)、[资料库与记忆验收票](.scratch/library-rag-v1/issues/07-release-closeout.md)。
 - **受控执行与多助手实现**：[Operation整理](.scratch/operation-module-refactor/implementation.md)、[独立身份](.scratch/multi-agent-refactor/01-implementation.md)、[持久委派](.scratch/multi-agent-refactor/02-implementation.md)、[有界并行](.scratch/multi-agent-refactor/03-implementation.md)。
 
