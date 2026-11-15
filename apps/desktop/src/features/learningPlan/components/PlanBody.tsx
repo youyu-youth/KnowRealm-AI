@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { Lock } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { cn } from "@/lib/utils";
 
 import { StatusTag } from "@/components/common/StatusTag";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -34,6 +35,7 @@ export function PlanBody({
   editable,
   focusItemId,
   dailyBudget = 120,
+  workbench = false,
 }: {
   courseId: string;
   isPending: boolean;
@@ -43,6 +45,7 @@ export function PlanBody({
   editable: boolean;
   focusItemId?: string;
   dailyBudget?: number;
+  workbench?: boolean;
 }) {
   const { t } = useTranslation();
 
@@ -81,7 +84,7 @@ export function PlanBody({
     ([, minutes]) => minutes > (plan.daily_limit_minutes ?? dailyBudget),
   );
   return (
-    <div className="px-5 py-5">
+    <div className={workbench ? "pt-3" : "px-5 py-5"}>
       {overBudget.length ? (
         <p role="status" className="text-label text-warning-foreground">
           {t(
@@ -103,8 +106,18 @@ export function PlanBody({
         </p>
       ) : null}
       {groupByPhase(plan.items).map(([title, items]) => (
-        <section key={title} className="mt-6 first:mt-0" aria-label={title}>
-          <h3 className="text-body-dense text-ink-strong font-medium">
+        <section
+          key={title}
+          className={cn("mt-6 first:mt-0", workbench && "mt-3")}
+          aria-label={title}
+        >
+          <h3
+            className={cn(
+              "text-body-dense text-ink-strong font-medium",
+              workbench &&
+                "bg-workbench-accent-soft text-workbench-accent rounded-md px-2.5 py-1.5 font-semibold wrap-break-word",
+            )}
+          >
             {title}
           </h3>
           <ul className="divide-border-subtle mt-2 divide-y">

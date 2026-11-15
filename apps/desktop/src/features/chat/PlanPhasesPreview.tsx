@@ -77,15 +77,12 @@ export function PlanPhasesPreview({
       {phases.map((phase, phaseIndex) => (
         <div
           key={phaseIndex}
-          className={cn(
-            "flex flex-col gap-1",
-            workbench && "border-border-subtle min-w-0 gap-2 border-t pt-3",
-          )}
+          className={cn("flex flex-col gap-1", workbench && "min-w-0 gap-2")}
         >
           <p
             className={
               workbench
-                ? "text-body text-ink-strong font-medium"
+                ? "bg-workbench-accent-soft text-workbench-accent text-body rounded-md px-2.5 py-1.5 font-semibold wrap-break-word"
                 : "text-label text-ink-muted font-medium"
             }
           >

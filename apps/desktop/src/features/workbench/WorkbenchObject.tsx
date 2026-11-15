@@ -5,7 +5,7 @@ import {
   dropTargetForElements,
 } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
-import { ChevronDown, GripVertical, X, ArrowUp, ArrowDown } from "lucide-react";
+import { ChevronUp, GripVertical, X, ArrowUp, ArrowDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatusTag } from "@/components/common/StatusTag";
 import { cn } from "@/lib/utils";
@@ -76,22 +76,24 @@ export function WorkbenchObject({
       role="region"
       data-workbench-key={key}
       className={cn(
-        "workbench-sheet border-border-subtle focus-visible:outline-chat-accent @container min-w-0 scroll-mt-3 border-t focus-visible:outline-2",
-        focused && "border-chat-accent/50",
-        over && "outline-chat-accent outline-2",
+        "border-border-subtle bg-surface-raised focus-visible:outline-workbench-accent @container min-w-0 scroll-mt-3 rounded-xl border shadow-xs focus-visible:outline-2",
+        focused && "border-workbench-accent/60",
+        over && "outline-workbench-accent outline-2",
       )}
     >
       <header
         className={cn(
-          "border-border-subtle bg-surface-subtle flex min-w-0 flex-wrap items-center gap-1 border-b px-2 py-1.5 select-none",
-          focused && "bg-chat-accent-soft",
+          "border-border-subtle bg-paper flex min-w-0 flex-wrap items-center gap-1 rounded-t-xl border-b px-2 py-1.5 select-none",
+          collapsed && "rounded-b-xl border-b-0",
+          focused &&
+            "bg-workbench-active text-workbench-active-foreground border-transparent [--foreground:var(--workbench-active-foreground)] [--muted:color-mix(in_oklab,var(--foreground)_10%,transparent)] [&_button:focus-visible]:ring-current",
         )}
       >
         <Button
           ref={handle}
           size="icon-sm"
           variant="ghost"
-          className="text-muted-foreground cursor-grab active:cursor-grabbing"
+          className="cursor-grab active:cursor-grabbing"
           aria-label={t("chat.workbench.reorder", { title })}
         >
           <GripVertical aria-hidden="true" />
@@ -101,24 +103,25 @@ export function WorkbenchObject({
           size="sm"
           onClick={onCollapse}
           aria-expanded={!collapsed}
-          className="aria-expanded:hover:bg-muted/60 h-auto min-h-8 min-w-0 flex-1 cursor-pointer justify-start gap-2 px-1.5 py-1.5 text-left transition-colors aria-expanded:bg-transparent motion-reduce:transition-none"
+          className="aria-expanded:hover:bg-muted h-auto min-h-8 min-w-0 flex-1 cursor-pointer justify-between gap-2 px-1.5 py-1.5 text-left aria-expanded:bg-transparent motion-reduce:transition-none"
         >
-          <ChevronDown
-            aria-hidden="true"
-            className={cn(
-              "text-ink-muted transition-transform duration-150 motion-reduce:transition-none",
-              focused && "text-chat-accent",
-              collapsed && "-rotate-90",
-            )}
-          />
           <span
-            className="text-section font-section text-ink-strong line-clamp-2 break-words whitespace-normal"
+            className="text-section font-section line-clamp-2 break-words whitespace-normal"
             title={title}
           >
             {title}
           </span>
+          <ChevronUp
+            aria-hidden="true"
+            className={cn(collapsed && "rotate-180")}
+          />
         </Button>
-        <StatusTag className="bg-paper ml-auto h-5 px-1.5 text-xs">
+        <StatusTag
+          className={cn(
+            "ml-auto h-5 px-1.5 text-xs",
+            focused && "bg-white/15 text-inherit",
+          )}
+        >
           {itemStatus(item, t)}
         </StatusTag>
         <div className="flex shrink-0 items-center">

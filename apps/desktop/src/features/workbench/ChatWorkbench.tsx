@@ -1,4 +1,5 @@
 import { useWorkbenchScroll } from "@/features/workbench/useWorkbenchScroll";
+import "@/features/workbench/workbench.css";
 import { WorkbenchToolbar } from "@/features/workbench/WorkbenchToolbar";
 import { WorkbenchViews } from "@/features/workbench/WorkbenchViews";
 import {
@@ -19,6 +20,7 @@ import {
   FileText,
   ListChecks,
   ListTree,
+  PanelsTopLeft,
   Sparkles,
   Target,
 } from "lucide-react";
@@ -104,6 +106,9 @@ export function ChatWorkbench({
   const [preview, setPreview] = useState<Partial<WorkbenchLayout>>({});
   const [announcement, setAnnouncement] = useState("");
   const items = useMemo(() => query.data?.items ?? [], [query.data?.items]);
+  const focusedItem = layout.open
+    ? items.find((item) => itemKey(item) === layout.focused)
+    : undefined;
   const available = !query.data?.unavailable;
   const single = width !== null && width < 46;
   const directoryVisible =
@@ -111,7 +116,16 @@ export function ChatWorkbench({
     layout.directory &&
     (width === null || width >= (maximized ? 38 : 62));
   const toolsVisible =
-    layout.tools && (width === null || width >= (layout.open ? 90 : 52));
+    layout.tools &&
+    (width === null ||
+      width >=
+        (maximized
+          ? 28 +
+            layout.toolsWidth +
+            (directoryVisible ? layout.directoryWidth : 0)
+          : layout.open
+            ? 90
+            : 52));
   const toolsOnly = layout.tools && pane === "tools" && !toolsVisible;
   const showWorkbench =
     !toolsOnly && layout.open && (maximized || !single || pane === "workbench");
@@ -275,6 +289,7 @@ export function ChatWorkbench({
       sessionId,
       agentId,
       items,
+      focusedItem,
       openItem,
       rememberPosition,
       sendMessage: dispatchMessage,
@@ -285,6 +300,7 @@ export function ChatWorkbench({
       agentId,
       sessionId,
       items,
+      focusedItem,
       openItem,
       rememberPosition,
       dispatchMessage,
@@ -382,7 +398,7 @@ export function ChatWorkbench({
                 <nav
                   aria-label={t("chat.workbench.directory")}
                   className={cn(
-                    "bg-surface-subtle min-h-0 shrink-0 overflow-y-auto overscroll-contain px-2.5 py-3",
+                    "bg-surface-subtle min-h-0 shrink-0 overflow-y-auto overscroll-contain px-2.5 py-2",
                     !directoryVisible && "hidden",
                   )}
                   style={{
@@ -406,7 +422,7 @@ export function ChatWorkbench({
                         key={itemKey(item)}
                         variant="ghost"
                         size="sm"
-                        className="text-ink aria-current:bg-chat-accent-soft aria-current:text-ink-strong focus-visible:ring-chat-accent mb-0.5 h-auto w-full cursor-pointer items-start justify-start gap-2 rounded-sm px-2 py-2 text-left transition-colors motion-reduce:transition-none"
+                        className="text-ink aria-current:bg-workbench-accent-soft aria-current:text-ink-strong focus-visible:ring-workbench-accent mb-1 h-auto w-full cursor-pointer items-start justify-start gap-2 rounded-md px-2.5 py-2.5 text-left transition-colors motion-reduce:transition-none"
                         aria-current={
                           layout.focused === itemKey(item) ? "true" : undefined
                         }
@@ -445,78 +461,88 @@ export function ChatWorkbench({
                 ) : null}
               </>
             ) : null}
-            <div
-              ref={surface}
-              className="bg-surface-raised dark:bg-paper min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain"
-            >
-              <div ref={content}>
-                {query.isPending ? (
-                  <div className="text-muted-foreground flex min-h-40 items-center justify-center">
-                    <Spinner aria-label={t("chat.loading")} />
-                  </div>
-                ) : query.isError ? (
-                  <div
-                    role="alert"
-                    className="bg-danger-soft text-body text-destructive m-4 flex flex-wrap items-center gap-3 rounded-md p-4"
-                  >
-                    {query.error.message}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void query.refetch()}
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+              <header className="border-border-subtle bg-paper flex shrink-0 items-center gap-2.5 border-b px-4 py-2.5 select-none">
+                <span className="bg-workbench-accent-soft text-workbench-accent grid size-7 shrink-0 place-items-center rounded-md">
+                  <PanelsTopLeft aria-hidden="true" className="size-4" />
+                </span>
+                <h2 className="text-ink-strong text-base font-semibold">
+                  {t("chat.workbench.title")}
+                </h2>
+              </header>
+              <div
+                ref={surface}
+                className="workbench-canvas @container min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain"
+              >
+                <div ref={content}>
+                  {query.isPending ? (
+                    <div className="text-muted-foreground flex min-h-40 items-center justify-center">
+                      <Spinner aria-label={t("chat.loading")} />
+                    </div>
+                  ) : query.isError ? (
+                    <div
+                      role="alert"
+                      className="bg-danger-soft text-body text-destructive m-4 flex flex-wrap items-center gap-3 rounded-md p-4"
                     >
-                      {t("chat.retry")}
-                    </Button>
-                  </div>
-                ) : !available ? (
-                  <p
-                    role="status"
-                    className="text-body text-muted-foreground py-8 text-center"
-                  >
-                    {t("chat.workbench.unavailable")}
-                  </p>
-                ) : (
-                  <>
-                    {!directoryVisible && items.length > 0 ? (
-                      <div className="border-border-subtle bg-surface-subtle flex gap-1 overflow-x-auto border-b px-3 py-2">
-                        {items.map((item) => (
-                          <Button
-                            key={itemKey(item)}
-                            size="sm"
-                            variant="ghost"
-                            className="text-ink aria-current:bg-chat-accent-soft aria-current:text-ink-strong focus-visible:ring-chat-accent max-w-full cursor-pointer rounded-sm transition-colors motion-reduce:transition-none"
-                            aria-current={
-                              layout.focused === itemKey(item)
-                                ? "true"
-                                : undefined
-                            }
-                            title={itemTitle(item, t)}
-                            onClick={() => openItem(itemKey(item))}
-                          >
-                            <FileText aria-hidden="true" />
-                            <span className="truncate">
-                              {itemTitle(item, t)}
-                            </span>
-                          </Button>
-                        ))}
-                      </div>
-                    ) : null}
-                    <WorkbenchViews
-                      items={items}
-                      layout={layout}
-                      sessionId={sessionId}
-                      patch={patch}
-                      move={move}
-                      locate={locate}
-                      rememberPosition={rememberPosition}
-                      onEmptyFocus={() =>
-                        root.current
-                          ?.querySelector<HTMLButtonElement>("button")
-                          ?.focus()
-                      }
-                    />
-                  </>
-                )}
+                      {query.error.message}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void query.refetch()}
+                      >
+                        {t("chat.retry")}
+                      </Button>
+                    </div>
+                  ) : !available ? (
+                    <p
+                      role="status"
+                      className="text-body text-muted-foreground py-8 text-center"
+                    >
+                      {t("chat.workbench.unavailable")}
+                    </p>
+                  ) : (
+                    <>
+                      {!directoryVisible && items.length > 0 ? (
+                        <div className="border-border-subtle bg-paper flex gap-1 overflow-x-auto border-b px-3 py-2">
+                          {items.map((item) => (
+                            <Button
+                              key={itemKey(item)}
+                              size="sm"
+                              variant="ghost"
+                              className="text-ink aria-current:bg-workbench-accent-soft aria-current:text-ink-strong focus-visible:ring-workbench-accent max-w-full cursor-pointer rounded-md transition-colors motion-reduce:transition-none"
+                              aria-current={
+                                layout.focused === itemKey(item)
+                                  ? "true"
+                                  : undefined
+                              }
+                              title={itemTitle(item, t)}
+                              onClick={() => openItem(itemKey(item))}
+                            >
+                              <FileText aria-hidden="true" />
+                              <span className="truncate">
+                                {itemTitle(item, t)}
+                              </span>
+                            </Button>
+                          ))}
+                        </div>
+                      ) : null}
+                      <WorkbenchViews
+                        items={items}
+                        layout={layout}
+                        sessionId={sessionId}
+                        patch={patch}
+                        move={move}
+                        locate={locate}
+                        rememberPosition={rememberPosition}
+                        onEmptyFocus={() =>
+                          root.current
+                            ?.querySelector<HTMLButtonElement>("button")
+                            ?.focus()
+                        }
+                      />
+                    </>
+                  )}
+                </div>
               </div>
             </div>
           </section>

@@ -9,6 +9,7 @@ import {
   FileText,
   Globe,
   GraduationCap,
+  Layers,
   Lightbulb,
   Library,
   List,
@@ -33,6 +34,8 @@ import {
 } from "@/features/chat/chatUiStore";
 import { useCourseNames } from "@/features/chat/useCourseNames";
 import { useWebSearchAvailability } from "@/features/chat/useWebSearchAvailability";
+import { useWorkbench } from "@/features/workbench/WorkbenchContext";
+import { itemTitle } from "@/features/workbench/itemLabels";
 
 const TOOL_ICONS: Record<ChatToolId, typeof Globe> = {
   webSearch: Globe,
@@ -80,6 +83,7 @@ export function ChatContextPanel({
   turnMemory,
 }: ChatContextPanelProps) {
   const { t } = useTranslation();
+  const focusedItem = useWorkbench()?.focusedItem;
   const knowledge = agentId === "knowledge";
   const tools = useChatUiStore((state) => state.tools);
   const toggleTool = useChatUiStore((state) => state.toggleTool);
@@ -115,11 +119,30 @@ export function ChatContextPanel({
     <aside
       className={
         embedded
-          ? "bg-surface-subtle [&>section+section]:border-border-subtle flex h-full min-w-0 flex-col overflow-y-auto overscroll-contain [&>section]:px-4 [&>section]:py-4 [&>section+section]:border-t"
+          ? "bg-paper [&>section]:border-border-subtle [&>section]:bg-surface-raised flex h-full min-w-0 flex-col gap-2.5 overflow-y-auto overscroll-contain px-2.5 pb-3 [&>section]:rounded-lg [&>section]:border [&>section]:px-3 [&>section]:py-3"
           : "border-border-subtle max-data:hidden flex w-80 shrink-0 flex-col overflow-y-auto border-l"
       }
       aria-label={t("chat.context.label")}
     >
+      {embedded ? (
+        <header className="border-border-subtle bg-paper sticky top-0 z-10 -mx-2.5 shrink-0 border-b px-3 pt-2.5 select-none">
+          <div className="border-workbench-accent text-ink-strong flex w-fit items-center gap-2 border-b-2 px-1 pb-2 text-sm font-semibold">
+            <Layers
+              aria-hidden="true"
+              className="text-workbench-accent size-4"
+            />
+            {t("chat.context.label")}
+          </div>
+        </header>
+      ) : null}
+      {embedded && focusedItem ? (
+        <div className="text-label text-ink-muted flex flex-wrap items-baseline gap-x-2 gap-y-1 px-1">
+          <span>{t("chat.workbench.selectedItem")}</span>
+          <span className="bg-workbench-accent-soft text-workbench-accent max-w-full rounded-md px-2 py-1 font-medium wrap-break-word">
+            {itemTitle(focusedItem, t)}
+          </span>
+        </div>
+      ) : null}
       <section className="px-5 pt-6">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-section font-section text-ink-strong">
@@ -222,7 +245,7 @@ export function ChatContextPanel({
       {/* 会话授权档位（通用 Agent 工单 02）：临时切换仅本会话生效，重启回落
           全局默认；切换先写审计。 */}
       {knowledge ? (
-        <p className="text-label text-muted-foreground px-5 pt-6">
+        <p className="text-label text-muted-foreground px-3 py-1">
           {t("chat.agents.readOnly")}
         </p>
       ) : (

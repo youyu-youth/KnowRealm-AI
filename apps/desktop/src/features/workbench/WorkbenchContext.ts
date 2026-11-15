@@ -5,6 +5,7 @@ export const WorkbenchContext = createContext<{
   sessionId?: string;
   agentId?: "general" | "knowledge";
   items: WorkbenchItem[];
+  focusedItem?: WorkbenchItem;
   openItem: (key: string) => void;
   rememberPosition?: (key: string) => void;
   sendMessage: (text: string) => void;

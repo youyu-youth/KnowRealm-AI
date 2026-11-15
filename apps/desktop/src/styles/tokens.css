@@ -147,6 +147,12 @@
   --color-learning-soft: var(--learning-soft);
   --color-chat-accent: var(--chat-accent);
   --color-chat-accent-soft: var(--chat-accent-soft);
+  --color-workbench-canvas: var(--workbench-canvas);
+  --color-workbench-grid: var(--workbench-grid);
+  --color-workbench-accent: var(--workbench-accent);
+  --color-workbench-accent-soft: var(--workbench-accent-soft);
+  --color-workbench-active: var(--workbench-active);
+  --color-workbench-active-foreground: var(--workbench-active-foreground);
   --color-warning-foreground: var(--warning-foreground);
   --color-warning-soft: var(--warning-soft);
   --color-success-foreground: var(--success-foreground);

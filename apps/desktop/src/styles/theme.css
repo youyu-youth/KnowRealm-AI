@@ -1,4 +1,10 @@
 :root {
+  --workbench-canvas: light-dark(#f8f6f1, #1b201d);
+  --workbench-grid: light-dark(#e5e0d5, #353d35);
+  --workbench-accent: light-dark(#3a613d, #a8cf9c);
+  --workbench-accent-soft: light-dark(#e8efdf, #29392a);
+  --workbench-active: light-dark(#355939, #2b4731);
+  --workbench-active-foreground: #f7faf4;
   --course-accent: light-dark(#68734e, #bccb99);
   --course-soft: color-mix(in oklch, var(--course-accent) 8%, var(--paper));
   --library-ink: light-dark(#111b49, #e3e8ff);

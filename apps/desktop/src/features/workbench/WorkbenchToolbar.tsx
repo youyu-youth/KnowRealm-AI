@@ -47,7 +47,7 @@ export function WorkbenchToolbar({
       <Button
         size="sm"
         variant="ghost"
-        className="aria-pressed:bg-chat-accent-soft aria-pressed:text-ink-strong focus-visible:ring-chat-accent"
+        className="aria-pressed:bg-workbench-accent-soft aria-pressed:text-workbench-accent focus-visible:ring-workbench-accent"
         aria-pressed={layout.open}
         onClick={() => {
           patch({ open: !layout.open });
@@ -95,7 +95,7 @@ export function WorkbenchToolbar({
             <Button
               size="icon-sm"
               variant="ghost"
-              className="aria-pressed:bg-chat-accent-soft aria-pressed:text-ink-strong focus-visible:ring-chat-accent"
+              className="aria-pressed:bg-workbench-accent-soft aria-pressed:text-workbench-accent focus-visible:ring-workbench-accent"
               aria-label={t(
                 layout.directory
                   ? "chat.workbench.hideDirectory"
@@ -111,7 +111,7 @@ export function WorkbenchToolbar({
             <Button
               size="icon-sm"
               variant="ghost"
-              className="aria-pressed:bg-chat-accent-soft aria-pressed:text-ink-strong focus-visible:ring-chat-accent"
+              className="aria-pressed:bg-workbench-accent-soft aria-pressed:text-workbench-accent focus-visible:ring-workbench-accent"
               aria-label={t("chat.workbench.compare")}
               aria-pressed={layout.compare}
               onClick={() => patch({ compare: !layout.compare })}
@@ -167,7 +167,7 @@ export function WorkbenchToolbar({
       <Button
         size="sm"
         variant="ghost"
-        className="aria-pressed:bg-chat-accent-soft aria-pressed:text-ink-strong focus-visible:ring-chat-accent ml-auto"
+        className="aria-pressed:bg-workbench-accent-soft aria-pressed:text-workbench-accent focus-visible:ring-workbench-accent ml-auto"
         aria-pressed={showTools}
         onClick={() => {
           patch({ tools: !showTools });
