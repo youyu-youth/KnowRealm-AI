@@ -1,5 +1,48 @@
 .workbench-canvas {
   background-color: var(--workbench-canvas);
-  background-image: radial-gradient(var(--workbench-grid) 1px, transparent 1px);
-  background-size: calc(var(--spacing) * 4) calc(var(--spacing) * 4);
+}
+
+.workbench-sheet {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.workbench-sheet-header {
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background-color: var(--surface-subtle);
+}
+
+.workbench-sheet-header-active {
+  background-color: color-mix(
+    in srgb,
+    var(--workbench-accent-soft) 40%,
+    var(--surface-raised)
+  );
+}
+
+.workbench-directory-item[aria-current="true"] {
+  box-shadow: inset 1px 0 var(--workbench-accent);
+}
+
+.workbench-directory-item[aria-current="true"] > svg {
+  color: var(--workbench-accent);
+}
+
+.workbench-tabs [aria-current="true"] {
+  text-decoration: underline;
+  text-decoration-color: var(--workbench-accent);
+  text-underline-offset: 0.4em;
+}
+
+@media (forced-colors: active) {
+  .workbench-directory-item[aria-current="true"] {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+}
+
+@container (max-width: 30rem) {
+  .workbench-sheets {
+    padding: 0.5rem;
+  }
 }

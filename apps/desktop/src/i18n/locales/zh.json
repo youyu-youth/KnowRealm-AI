@@ -3312,7 +3312,11 @@
     "workbench": {
       "open": "打开工作台",
       "close": "收起工作台",
-      "title": "计划工作台",
+      "title": "工作台",
+      "catalog": {
+        "content": "内容",
+        "activity": "处理记录"
+      },
       "selectedItem": "当前选中",
       "planProgress": "计划进度",
       "planCompleted": "已完成 {{done}}/{{total}} 项",
@@ -3323,7 +3327,7 @@
       "maximize": "放大工作台",
       "restore": "还原工作台",
       "reset": "恢复默认布局",
-      "tools": "工具架",
+      "tools": "上下文面板",
       "showChat": "显示对话",
       "showWorkbench": "显示工作台",
       "resizeChat": "调整对话宽度",

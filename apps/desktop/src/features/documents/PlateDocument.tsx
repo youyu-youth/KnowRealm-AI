@@ -278,7 +278,7 @@ export function PlateDocument({
                 onDrop={captureDrop}
                 onDragOver={captureDrop}
                 aria-label={t("documents.body")}
-                className="text-body text-ink caret-primary selection:bg-learning-soft in-[.workbench-sheet]:caret-chat-accent in-[.workbench-sheet]:selection:bg-chat-accent-soft in-[.workbench-sheet]:focus-visible:outline-chat-accent in-[.workbench-sheet]:max-w-reading min-h-64 min-w-0 overflow-x-auto px-5 py-6 leading-relaxed outline-offset-[-2px] focus-visible:outline-2"
+                className="text-body text-ink caret-primary selection:bg-learning-soft in-[.workbench-sheet]:caret-workbench-accent in-[.workbench-sheet]:selection:bg-workbench-accent-soft in-[.workbench-sheet]:focus-visible:outline-workbench-accent in-[.workbench-sheet]:max-w-reading min-h-64 min-w-0 overflow-x-auto px-5 py-6 leading-relaxed outline-offset-[-2px] focus-visible:outline-2 in-[.workbench-sheet]:mx-auto in-[.workbench-sheet]:text-base"
               />
             )}
           </Plate>

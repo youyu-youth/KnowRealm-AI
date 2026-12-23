@@ -58,12 +58,12 @@ export function WorkbenchToolbar({
         <PanelsTopLeft aria-hidden="true" />
         {t(layout.open ? "chat.workbench.close" : "chat.workbench.open")}
       </Button>
-      <div className="flex min-w-0 flex-wrap items-center gap-0.5">
+      <div className="flex min-w-0 flex-wrap items-center gap-1">
         <CreateDocumentButton sessionId={sessionId} onOpen={onOpenDocument} />
         <DocumentLibrary sessionId={sessionId} onOpen={onOpenDocument} />
       </div>
       {layout.open ? (
-        <div className="flex max-w-full flex-wrap items-center gap-0.5">
+        <div className="bg-surface-subtle ml-auto flex max-w-full flex-wrap items-center gap-0.5 rounded-md p-0.5">
           <Separator
             orientation="vertical"
             className="mr-1.5 h-4 self-center"
@@ -164,20 +164,24 @@ export function WorkbenchToolbar({
           </AppTooltip>
         </div>
       ) : null}
-      <Button
-        size="sm"
-        variant="ghost"
-        className="aria-pressed:bg-workbench-accent-soft aria-pressed:text-workbench-accent focus-visible:ring-workbench-accent ml-auto"
-        aria-pressed={showTools}
-        onClick={() => {
-          patch({ tools: !showTools });
-          if (!toolsVisible)
-            setPane(showTools ? (layout.open ? "workbench" : "chat") : "tools");
-        }}
-      >
-        <PanelRight aria-hidden="true" />
-        {t("chat.workbench.tools")}
-      </Button>
+      <AppTooltip side="bottom" label={t("chat.workbench.tools")}>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          className="size-workbench-control aria-pressed:bg-workbench-accent-soft aria-pressed:text-workbench-accent focus-visible:ring-workbench-accent"
+          aria-pressed={showTools}
+          aria-label={t("chat.workbench.tools")}
+          onClick={() => {
+            patch({ tools: !showTools });
+            if (!toolsVisible)
+              setPane(
+                showTools ? (layout.open ? "workbench" : "chat") : "tools",
+              );
+          }}
+        >
+          <PanelRight aria-hidden="true" />
+        </Button>
+      </AppTooltip>
     </header>
   );
 }

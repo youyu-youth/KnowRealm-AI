@@ -51,7 +51,7 @@ export function WorkbenchViews({
           <EmptyHeader className="gap-2.5">
             <EmptyMedia
               variant="icon"
-              className="bg-workbench-accent-soft text-workbench-accent mb-1 rounded-xl"
+              className="text-workbench-accent mb-1 bg-transparent"
             >
               <PanelsTopLeft aria-hidden="true" />
             </EmptyMedia>
@@ -69,7 +69,11 @@ export function WorkbenchViews({
         </Empty>
       ) : null}
       <div
-        className="grid items-start gap-4 p-3 @lg:p-4"
+        className={
+          layout.keys.length > 1
+            ? "workbench-sheets grid items-start gap-5 p-4 @3xl:p-6"
+            : "workbench-sheets grid items-start p-3 @3xl:p-5"
+        }
         style={{
           gridTemplateColumns: layout.compare
             ? "repeat(auto-fit, minmax(min(100%, 26rem), 1fr))"

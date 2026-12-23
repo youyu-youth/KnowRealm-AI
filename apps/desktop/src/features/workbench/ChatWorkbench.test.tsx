@@ -203,7 +203,7 @@ it("重复打开定位同一对象，关闭只关闭视图，切回会话和重�
   fireEvent.click(within(directory).getByRole("button", { name: /方案 2/ }));
   fireEvent.click(screen.getByRole("button", { name: "收起对象目录" }));
   fireEvent.click(screen.getByRole("button", { name: "放大工作台" }));
-  fireEvent.keyDown(screen.getByRole("region", { name: "计划工作台" }), {
+  fireEvent.keyDown(screen.getByRole("region", { name: "工作台" }), {
     key: "Escape",
   });
   view.unmount();

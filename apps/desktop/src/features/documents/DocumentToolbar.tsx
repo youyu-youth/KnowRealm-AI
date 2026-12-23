@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { ElementApi, NodeApi, RangeApi, TextApi } from "platejs";
 import { useEditorRef, useEditorSelector } from "platejs/react";
@@ -7,11 +7,14 @@ import { ListPlugin } from "@platejs/list-classic/react";
 import { CodeBlockPlugin } from "@platejs/code-block/react";
 import {
   Bold,
+  BookOpen,
   Code2,
   Heading2,
   Italic,
   List,
   ListOrdered,
+  Link2,
+  MessageSquarePlus,
   Pilcrow,
   Redo2,
   Sigma,
@@ -60,6 +63,14 @@ export function DocumentToolbar({
   const { t } = useTranslation();
   const editor = useEditorRef();
   const workbench = useWorkbench();
+  const withWorkbenchTooltip = (label: string, button: ReactElement) =>
+    workbench ? (
+      <AppTooltip label={label} side="bottom">
+        {button}
+      </AppTooltip>
+    ) : (
+      button
+    );
   const hasSelection = useEditorSelector((editor) => !!editor.selection, []);
   const hasExpandedSelection = useEditorSelector(
     (editor) => RangeApi.isExpanded(editor.selection),
@@ -252,35 +263,49 @@ export function DocumentToolbar({
           button
         );
       })}
-      <Button
-        variant="ghost"
-        size="sm"
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => setLink(link === null ? "https://" : null)}
-      >
-        {t("documents.link")}
-      </Button>
-      {onUseNodes ? (
+      {withWorkbenchTooltip(
+        t("documents.link"),
         <Button
-          size="sm"
           variant="ghost"
-          disabled={!hasSelection}
+          size={workbench ? "icon-sm" : "sm"}
+          className={workbench ? "size-workbench-control" : undefined}
+          aria-label={t("documents.link")}
           onMouseDown={(event) => event.preventDefault()}
-          onClick={() => {
-            const ids = Array.from(
-              editor.api.nodes({
-                match: (node) => editor.api.isBlock(node),
-                mode: "highest",
-              }),
-            )
-              .map(([node]) => node.id)
-              .filter((id): id is string => typeof id === "string");
-            if (ids.length) onUseNodes(ids);
-          }}
+          onClick={() => setLink(link === null ? "https://" : null)}
         >
-          {t("documents.useSelection")}
-        </Button>
-      ) : null}
+          {workbench ? <Link2 aria-hidden="true" /> : t("documents.link")}
+        </Button>,
+      )}
+      {onUseNodes
+        ? withWorkbenchTooltip(
+            t("documents.useSelection"),
+            <Button
+              size={workbench ? "icon-sm" : "sm"}
+              className={workbench ? "size-workbench-control" : undefined}
+              aria-label={t("documents.useSelection")}
+              variant="ghost"
+              disabled={!hasSelection}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                const ids = Array.from(
+                  editor.api.nodes({
+                    match: (node) => editor.api.isBlock(node),
+                    mode: "highest",
+                  }),
+                )
+                  .map(([node]) => node.id)
+                  .filter((id): id is string => typeof id === "string");
+                if (ids.length) onUseNodes(ids);
+              }}
+            >
+              {workbench ? (
+                <MessageSquarePlus aria-hidden="true" />
+              ) : (
+                t("documents.useSelection")
+              )}
+            </Button>,
+          )
+        : null}
       {onEditRanges ? (
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -341,15 +366,24 @@ export function DocumentToolbar({
           </Button>
         </form>
       ) : null}
-      <Button
-        variant="ghost"
-        size="sm"
-        aria-expanded={referencesOpen}
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => setReferencesOpen(!referencesOpen)}
-      >
-        {t("documents.references.insert")}
-      </Button>
+      {withWorkbenchTooltip(
+        t("documents.references.insert"),
+        <Button
+          variant="ghost"
+          size={workbench ? "icon-sm" : "sm"}
+          className={workbench ? "size-workbench-control" : undefined}
+          aria-label={t("documents.references.insert")}
+          aria-expanded={referencesOpen}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setReferencesOpen(!referencesOpen)}
+        >
+          {workbench ? (
+            <BookOpen aria-hidden="true" />
+          ) : (
+            t("documents.references.insert")
+          )}
+        </Button>,
+      )}
       {referencesOpen ? (
         <ObjectReferencePicker
           onInsert={(reference) => void onInsertReference(reference)}

@@ -119,14 +119,14 @@ export function ChatContextPanel({
     <aside
       className={
         embedded
-          ? "bg-paper [&>section]:border-border-subtle [&>section]:bg-surface-raised flex h-full min-w-0 flex-col gap-2.5 overflow-y-auto overscroll-contain px-2.5 pb-3 [&>section]:rounded-lg [&>section]:border [&>section]:px-3 [&>section]:py-3"
+          ? "bg-paper [&>section]:border-border-subtle flex h-full min-w-0 flex-col gap-1 overflow-y-auto overscroll-contain px-4 pb-4 [&>section]:border-b [&>section]:px-0 [&>section]:py-4"
           : "border-border-subtle max-data:hidden flex w-80 shrink-0 flex-col overflow-y-auto border-l"
       }
       aria-label={t("chat.context.label")}
     >
       {embedded ? (
-        <header className="border-border-subtle bg-paper sticky top-0 z-10 -mx-2.5 shrink-0 border-b px-3 pt-2.5 select-none">
-          <div className="border-workbench-accent text-ink-strong flex w-fit items-center gap-2 border-b-2 px-1 pb-2 text-sm font-semibold">
+        <header className="border-border-subtle bg-paper sticky top-0 z-10 -mx-4 shrink-0 border-b px-4 py-3 select-none">
+          <div className="text-ink-strong flex items-center gap-2 text-sm font-semibold">
             <Layers
               aria-hidden="true"
               className="text-workbench-accent size-4"
@@ -136,9 +136,9 @@ export function ChatContextPanel({
         </header>
       ) : null}
       {embedded && focusedItem ? (
-        <div className="text-label text-ink-muted flex flex-wrap items-baseline gap-x-2 gap-y-1 px-1">
+        <div className="text-label text-ink-muted flex flex-col gap-1 pt-3">
           <span>{t("chat.workbench.selectedItem")}</span>
-          <span className="bg-workbench-accent-soft text-workbench-accent max-w-full rounded-md px-2 py-1 font-medium wrap-break-word">
+          <span className="text-ink max-w-full font-medium wrap-break-word">
             {itemTitle(focusedItem, t)}
           </span>
         </div>
@@ -228,15 +228,17 @@ export function ChatContextPanel({
             </div>
           </div>
         )}
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled
-          className="text-muted-foreground mt-2 w-full justify-start"
-        >
-          <Plus data-icon="inline-start" aria-hidden="true" />
-          {t("chat.context.addMore")}
-        </Button>
+        {!embedded ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled
+            className="text-muted-foreground mt-2 w-full justify-start"
+          >
+            <Plus data-icon="inline-start" aria-hidden="true" />
+            {t("chat.context.addMore")}
+          </Button>
+        ) : null}
       </section>
 
       {/* 本轮 AI 记忆（工单 06）：输入侧信息与挂载上下文相邻，先于引用产出。 */}
@@ -354,17 +356,22 @@ export function ChatContextPanel({
         </ul>
       </section>
 
-      <section className="px-5 py-6">
-        <div className="bg-chat-accent-soft px-3 py-2.5">
-          <p className="text-body-dense text-ink flex items-center gap-1.5 font-medium">
-            <Lightbulb className="text-chat-accent size-4" aria-hidden="true" />
-            {t("chat.tips.title")}
-          </p>
-          <p className="text-label text-ink-neutral mt-2 leading-relaxed">
-            {t("chat.tips.body")}
-          </p>
-        </div>
-      </section>
+      {!embedded ? (
+        <section className="px-5 py-6">
+          <div className="bg-chat-accent-soft px-3 py-2.5">
+            <p className="text-body-dense text-ink flex items-center gap-1.5 font-medium">
+              <Lightbulb
+                className="text-chat-accent size-4"
+                aria-hidden="true"
+              />
+              {t("chat.tips.title")}
+            </p>
+            <p className="text-label text-ink-neutral mt-2 leading-relaxed">
+              {t("chat.tips.body")}
+            </p>
+          </div>
+        </section>
+      ) : null}
 
       <ChatCitationsDialog
         open={citationsOpen}

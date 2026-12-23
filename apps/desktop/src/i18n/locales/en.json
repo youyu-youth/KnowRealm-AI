@@ -3335,7 +3335,11 @@
     "workbench": {
       "open": "Open workspace",
       "close": "Collapse workspace",
-      "title": "Plan workspace",
+      "title": "Workspace",
+      "catalog": {
+        "content": "Content",
+        "activity": "Activity"
+      },
       "selectedItem": "Selected",
       "planProgress": "Plan progress",
       "planCompleted": "{{done}} of {{total}} complete",
@@ -3346,7 +3350,7 @@
       "maximize": "Expand workspace",
       "restore": "Restore workspace",
       "reset": "Reset layout",
-      "tools": "Tools",
+      "tools": "Context panel",
       "showChat": "Show conversation",
       "showWorkbench": "Show workspace",
       "resizeChat": "Resize conversation",
