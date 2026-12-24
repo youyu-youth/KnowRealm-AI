@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { expect, it, vi } from "vitest";
 import { DocumentEditor } from "@/features/documents/DocumentEditor";
@@ -16,6 +22,38 @@ vi.mock("@/services/tauri/sidecar", () => ({
     token: "test-launch-token",
   }),
 }));
+
+it("打开末尾只有代码块的旧文稿，预留正文段落且不标记未保存", async () => {
+  const document = {
+    id: "code-tail",
+    title: "代码工作稿",
+    body: [
+      {
+        id: "code",
+        type: "code_block",
+        children: [
+          {
+            id: "line",
+            type: "code_line",
+            children: [{ text: "const x = 1" }],
+          },
+        ],
+      },
+    ],
+    format_version: 1,
+    revision: 1,
+  };
+  server.use(
+    http.get(`${TEST_SIDECAR_URL}/api/workspace-documents/${document.id}`, () =>
+      HttpResponse.json(document),
+    ),
+  );
+  renderWithQuery(<DocumentEditor documentId={document.id} />);
+  const body = await screen.findByRole("textbox", { name: "文稿正文" });
+  const paragraph = within(body).getByRole("paragraph");
+  expect(paragraph.previousElementSibling).toHaveTextContent("const x = 1");
+  expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
+});
 
 it("已应用的 AI 修改可以在文稿中撤销", async () => {
   const document = {

@@ -137,6 +137,37 @@ it("Agent 独立文稿从回执打开到工作台，目录保留且重新进入�
   expect(screen.getByText("原聊天内容")).toBeVisible();
 });
 
+it("筛选目录、折叠分组与切换顶部已打开的内容不会关闭视图", async () => {
+  renderWithQuery(
+    <ChatWorkbench sessionId="catalog" tools={null}>
+      <p>对话正文</p>
+    </ChatWorkbench>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "打开工作台" }));
+  const directory = within(
+    await screen.findByRole("navigation", { name: "对象目录" }),
+  );
+  fireEvent.click(await directory.findByRole("button", { name: /方案 1/ }));
+  fireEvent.click(directory.getByRole("button", { name: /方案 2/ }));
+  const search = directory.getByRole("searchbox", { name: "搜索目录" });
+  fireEvent.change(search, { target: { value: "方案 1" } });
+  expect(directory.queryByRole("button", { name: /方案 2/ })).toBeNull();
+  fireEvent.keyDown(search, { key: "Escape" });
+  expect(directory.getByRole("button", { name: /方案 2/ })).toBeVisible();
+  const group = directory.getByRole("button", { name: /处理记录/ });
+  fireEvent.click(group);
+  expect(group).toHaveAttribute("aria-expanded", "false");
+  const shortcuts = within(
+    screen.getByRole("navigation", { name: "已打开的内容" }),
+  );
+  fireEvent.click(shortcuts.getByRole("button", { name: "方案 1" }));
+  expect(shortcuts.getByRole("button", { name: "方案 1" })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  expect(screen.getByRole("region", { name: "方案 2" })).toBeVisible();
+});
+
 it("旧生成记录不猜测同目标新稿，失败重试沿原对话入口", () => {
   const sendMessage = vi.fn();
   const generation: WorkbenchItem = {

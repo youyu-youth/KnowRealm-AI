@@ -145,7 +145,7 @@ class AnswerExcerptService:
             if node.get("type") == "answer_reference":
                 reference = AnswerReferenceNode.model_validate(node)
                 stored = await AnswerExcerptService.get(session, reference.excerpt.id)
-                if reference.excerpt != stored or reference.children != [{"text": ""}]:
+                if reference.excerpt != stored:
                     raise CodedHTTPException(
                         code="WORKSPACE_DOCUMENT_SELECTION_INVALID",
                         status_code=422,

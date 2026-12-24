@@ -69,11 +69,7 @@ export function WorkbenchViews({
         </Empty>
       ) : null}
       <div
-        className={
-          layout.keys.length > 1
-            ? "workbench-sheets grid items-start gap-5 p-4 @3xl:p-6"
-            : "workbench-sheets grid items-start p-3 @3xl:p-5"
-        }
+        className="workbench-sheets grid min-w-0 grid-cols-1 gap-px"
         style={{
           gridTemplateColumns: layout.compare
             ? "repeat(auto-fit, minmax(min(100%, 26rem), 1fr))"

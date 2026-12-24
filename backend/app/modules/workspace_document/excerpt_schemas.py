@@ -1,7 +1,7 @@
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
 from app.modules.agent.schemas import ChatCitationOut
 
@@ -35,7 +35,14 @@ class AnswerReferenceNode(BaseModel):
     id: str
     type: Literal["answer_reference"]
     excerpt: AnswerExcerptOut
-    children: list[dict[str, str]]
+    children: list[dict[str, JsonValue]]
+
+    @field_validator("children")
+    @classmethod
+    def validate_children(cls, children: list[dict[str, JsonValue]]) -> list[dict[str, JsonValue]]:
+        if children != [{"text": ""}] and any("text" in child for child in children):
+            raise ValueError("回答摘录正文需要使用段落等块")
+        return children
 
 
 class AnswerCitationStatus(BaseModel):

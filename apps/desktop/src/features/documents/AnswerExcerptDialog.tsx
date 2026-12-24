@@ -16,6 +16,10 @@ import {
   queueAnswerExcerpt,
 } from "@/features/documents/answerExcerpts";
 import { documentApi, documentListKey } from "@/features/documents/api";
+import {
+  defaultDocumentTitle,
+  loadDefaultDocumentTitle,
+} from "@/features/documents/defaultDocumentTitle";
 import { saveDocumentDraft } from "@/features/documents/documentDraft";
 import { useWorkbench } from "@/features/workbench/WorkbenchContext";
 import { workbenchKey, type WorkbenchItem } from "@/features/workbench/api";
@@ -42,7 +46,8 @@ export function AnswerExcerptDialog({
   const [target, setTarget] = useState("new");
   const [targetTitle, setTargetTitle] = useState("");
   const [useSelection, setUseSelection] = useState(selection !== null);
-  const [title, setTitle] = useState(t("documents.untitled"));
+  const [customTitle, setCustomTitle] = useState<string>();
+  const title = customTitle ?? defaultDocumentTitle(workspace?.items ?? [], t);
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
   const request = useRef({
@@ -56,6 +61,11 @@ export function AnswerExcerptDialog({
   });
   const add = useMutation({
     mutationFn: async () => {
+      const documentTitle =
+        target === "new" && customTitle === undefined
+          ? await loadDefaultDocumentTitle(client, sessionId, t)
+          : title;
+      if (target === "new") setCustomTitle(documentTitle);
       const excerpt = await answerExcerptApi.create({
         request_id: request.current.excerpt,
         session_id: sessionId,
@@ -67,7 +77,7 @@ export function AnswerExcerptDialog({
       if (target === "new") {
         document = await documentApi.create({
           request_id: request.current.document,
-          title,
+          title: documentTitle,
           session_id: sessionId,
         });
       } else {
@@ -246,7 +256,7 @@ export function AnswerExcerptDialog({
             maxLength={200}
             disabled={add.isPending}
             onChange={(event) => {
-              setTitle(event.target.value);
+              setCustomTitle(event.target.value);
               request.current.document = crypto.randomUUID();
             }}
           />

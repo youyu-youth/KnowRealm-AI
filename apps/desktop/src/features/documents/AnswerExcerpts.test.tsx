@@ -181,6 +181,9 @@ it.each(["menu", "drag"])(
     } else {
       fireEvent.click(screen.getByRole("button", { name: "加入工作稿" }));
       const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).getByRole("textbox", { name: "标题" })).toHaveValue(
+        "未命名工作稿2",
+      );
       fireEvent.click(
         await within(dialog).findByRole("button", { name: "已有工作稿" }),
       );
@@ -189,6 +192,9 @@ it.each(["menu", "drag"])(
     const reference = await screen.findByRole("group", { name: "回答摘录" });
     expect(requests).toBe(1);
     expect(reference).toHaveTextContent(message.content);
+    expect(
+      within(reference).getByText(message.content).closest("[contenteditable]"),
+    ).toHaveAttribute("contenteditable", "true");
     expect(screen.getByText("未保存")).toBeVisible();
     fireEvent.click(
       within(reference).getByRole("button", { name: "删除摘录" }),
@@ -202,12 +208,23 @@ it.each(["menu", "drag"])(
     expect(
       await screen.findByRole("group", { name: "回答摘录" }),
     ).toHaveTextContent(message.content);
-    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    const save = screen.getByRole("button", { name: "保存" });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
     await screen.findByText("已保存 r2");
     expect(saved).toMatchObject({
       base_revision: 1,
       body: expect.arrayContaining([
-        expect.objectContaining({ type: "answer_reference", excerpt }),
+        expect.objectContaining({
+          type: "answer_reference",
+          excerpt,
+          children: [
+            expect.objectContaining({
+              type: "p",
+              children: [{ text: message.content }],
+            }),
+          ],
+        }),
       ]),
     });
     expect((saved as { body: unknown[] }).body).toHaveLength(2);
@@ -275,6 +292,10 @@ it.each([false, true])(
       </RouterContextProvider>,
     );
     await screen.findAllByRole("group", { name: "回答摘录" });
+    expect(screen.getByText("已保存 r1")).toBeVisible();
+    expect(
+      screen.getByText("第一段摘录").closest("[contenteditable]"),
+    ).toHaveAttribute("contenteditable", "true");
     const expectOrder = async (contents: string[], action: string) => {
       await waitFor(() => {
         const blocks = screen.getAllByRole("group", { name: "回答摘录" });
@@ -304,8 +325,15 @@ it.each([false, true])(
     await expectOrder(["第二段摘录", "第一段摘录"], "再次下移");
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     await screen.findByText("已保存 r2");
-    expect(doc.body.filter((node) => node.type === "answer_reference")).toEqual(
-      [references[1], references[0]],
+    expect(
+      doc.body.filter((node) => node.type === "answer_reference"),
+    ).toMatchObject(
+      [references[1], references[0]].map(({ excerpt, id, type }) => ({
+        excerpt,
+        id,
+        type,
+        children: [{ type: "p", children: [{ text: excerpt.content }] }],
+      })),
     );
     expect(doc.body.filter((node) => node.type === "p")).toEqual(paragraphs);
     view.unmount();

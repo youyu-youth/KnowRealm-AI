@@ -82,7 +82,7 @@ export function PlanPhasesPreview({
           <p
             className={
               workbench
-                ? "bg-workbench-accent-soft text-workbench-accent text-body rounded-md px-2.5 py-1.5 font-semibold wrap-break-word"
+                ? "text-ink-strong font-course-display border-border-subtle mt-3 border-b pb-2 text-lg font-semibold wrap-break-word"
                 : "text-label text-ink-muted font-medium"
             }
           >
@@ -107,7 +107,7 @@ export function PlanPhasesPreview({
                   key={itemIndex}
                   className={
                     workbench
-                      ? "text-label text-ink-muted flex min-w-0 flex-col gap-1.5 py-2 first:pt-1 last:pb-0"
+                      ? "text-label text-ink-muted flex min-w-0 flex-col gap-1.5 py-3 first:pt-1 last:pb-0"
                       : "text-label text-ink-muted flex flex-col gap-0.5"
                   }
                 >
@@ -136,7 +136,8 @@ export function PlanPhasesPreview({
                         <span
                           className={cn(
                             "mr-1 font-medium",
-                            workbench && "text-ink-strong mb-1 block",
+                            workbench &&
+                              "text-ink-strong mb-1 block font-semibold",
                           )}
                         >
                           {fieldString(item, "title")}

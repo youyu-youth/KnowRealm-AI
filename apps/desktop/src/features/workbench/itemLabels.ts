@@ -1,6 +1,23 @@
+import {
+  CalendarDays,
+  FileText,
+  ListChecks,
+  ListTree,
+  Sparkles,
+  Target,
+} from "lucide-react";
 import type { TFunction } from "i18next";
 import type { WorkbenchItem } from "@/features/workbench/api";
 import { documentChangeTypes } from "@/features/documents/api";
+
+export const itemIcons = {
+  goal: Target,
+  plan: CalendarDays,
+  proposal: ListChecks,
+  run: ListTree,
+  generation: Sparkles,
+  document: FileText,
+} satisfies Record<WorkbenchItem["kind"], typeof FileText>;
 
 export function itemTitle(item: WorkbenchItem, t: TFunction): string {
   if (documentChangeTypes.has(item.proposal_type ?? ""))

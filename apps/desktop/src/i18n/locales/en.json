@@ -2372,7 +2372,8 @@
     "memory": {
       "panelTitle": "AI memory for this turn",
       "usedEmpty": "No memory was used in this turn.",
-      "proposalPrefix": "AI memory proposal: ",
+      "proposalTitle": "Suggested memories",
+      "remember": "Remember",
       "proposalAccepted": "Remembered. Thanks for confirming.",
       "proposalRejected": "Proposal rejected; nothing was recorded.",
       "accept": "Accept memory \"{{items}}\"",
@@ -2547,6 +2548,7 @@
       }
     },
     "researchProposal": {
+      "save": "Save to library",
       "panelTitle": "Sources the AI suggests saving",
       "accepted": "Confirmed; waiting for the fetch to finish.",
       "rejected": "Rejected; nothing was saved.",
@@ -2554,7 +2556,10 @@
       "reject": "Don't save \"{{title}}\""
     },
     "operationProposal": {
+      "decline": "Decline",
       "panelTitle": "Operation proposals",
+      "minimize": "Minimize {{title}}",
+      "expand": "Expand {{title}}",
       "accepted": "Course created.",
       "rejected": "Rejected; no course was created.",
       "failed": "The course was not created.",
@@ -3337,13 +3342,17 @@
       "close": "Collapse workspace",
       "title": "Workspace",
       "catalog": {
-        "content": "Content",
+        "search": "Search directory",
+        "open": "Open items",
+        "noResults": "No matching items",
         "activity": "Activity"
       },
       "selectedItem": "Selected",
       "planProgress": "Plan progress",
       "planCompleted": "{{done}} of {{total}} complete",
       "directory": "Object directory",
+      "outline": "Outline",
+      "noHeadings": "No headings in this draft",
       "hideDirectory": "Hide object directory",
       "showDirectory": "Show object directory",
       "compare": "Compare side by side",
@@ -4584,6 +4593,7 @@
     },
     "create": "New draft",
     "untitled": "Untitled draft",
+    "untitledNumbered": "Untitled draft {{number}}",
     "open": "Open draft",
     "editor": "Document editor",
     "title": "Title",

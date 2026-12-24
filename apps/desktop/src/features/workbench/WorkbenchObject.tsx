@@ -67,8 +67,12 @@ export function WorkbenchObject({
   }, [key, sessionId, onMove, hidden]);
   const title = itemTitle(item, t);
   const heading =
-    item.kind === "document" && !collapsed
-      ? t("chat.workbench.kind.document")
+    !collapsed &&
+    (item.kind === "document" ||
+      item.kind === "goal" ||
+      item.proposal_type === "OP_PLAN_CONFIRM" ||
+      item.proposal_type === "OP_PLAN_REGENERATE")
+      ? t(`chat.workbench.kind.${item.kind}`)
       : title;
   return (
     <section
@@ -86,7 +90,7 @@ export function WorkbenchObject({
     >
       <header
         className={cn(
-          "workbench-sheet-header border-border-subtle text-ink flex min-w-0 flex-wrap items-center gap-1 border-b px-3 py-1.5 select-none",
+          "workbench-sheet-header border-border-subtle text-ink flex min-w-0 flex-wrap items-center gap-1 border-b px-2 py-1 select-none @lg:px-4",
           collapsed && "border-b-0",
           focused && "workbench-sheet-header-active",
         )}
@@ -109,10 +113,14 @@ export function WorkbenchObject({
           onClick={onCollapse}
           aria-label={heading === title ? title : `${heading}: ${title}`}
           aria-expanded={!collapsed}
-          className="aria-expanded:hover:bg-muted h-auto min-h-8 min-w-0 flex-1 cursor-pointer justify-between gap-2 px-1.5 py-1.5 text-left aria-expanded:bg-transparent motion-reduce:transition-none"
+          className="aria-expanded:hover:bg-muted h-auto min-h-8 min-w-0 flex-1 cursor-pointer justify-between gap-2 px-1.5 py-1 text-left aria-expanded:bg-transparent motion-reduce:transition-none"
         >
           <span
-            className="text-section font-section line-clamp-2 break-words whitespace-normal"
+            className={cn(
+              "font-section line-clamp-2 wrap-anywhere whitespace-normal",
+              item.kind !== "document" &&
+                "font-course-display text-base @lg:text-lg",
+            )}
             title={title}
           >
             {heading}
@@ -165,7 +173,7 @@ export function WorkbenchObject({
         hidden={collapsed}
         className={cn(
           "min-w-0",
-          item.kind !== "document" && "px-3 py-4 @sm:px-4",
+          item.kind !== "document" && "px-4 py-5 @lg:px-7 @3xl:px-10",
         )}
       >
         <WorkbenchItemView item={item} sessionId={sessionId} />

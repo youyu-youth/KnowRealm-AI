@@ -8,13 +8,17 @@ export const workbenchKey = (sessionId: string) =>
 export const itemKey = (item: Pick<WorkbenchItem, "kind" | "id">) =>
   `${item.kind}:${item.id}`;
 
+export const workbenchQuery = (sessionId: string) => ({
+  queryKey: workbenchKey(sessionId),
+  queryFn: () =>
+    apiFetch<components["schemas"]["WorkbenchOut"]>(
+      `/api/chat-sessions/${sessionId}/workbench`,
+    ),
+});
+
 export function useWorkbenchItems(sessionId: string) {
   return useQuery({
-    queryKey: workbenchKey(sessionId),
-    queryFn: () =>
-      apiFetch<components["schemas"]["WorkbenchOut"]>(
-        `/api/chat-sessions/${sessionId}/workbench`,
-      ),
+    ...workbenchQuery(sessionId),
     staleTime: 0,
     refetchInterval: 3000,
   });

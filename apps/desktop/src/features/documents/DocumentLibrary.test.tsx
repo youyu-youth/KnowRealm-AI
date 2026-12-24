@@ -7,6 +7,7 @@ import { DocumentLibrary } from "@/features/documents/DocumentLibrary";
 import { DocumentHistory } from "@/features/documents/DocumentHistory";
 import { CreateDocumentButton } from "@/features/documents/CreateDocumentButton";
 import { documentListKey } from "@/features/documents/api";
+import { workbenchKey } from "@/features/workbench/api";
 import { server } from "@/mocks/server";
 import { TEST_SIDECAR_URL } from "@/mocks/handlers";
 import { renderWithQuery } from "@/test/test-utils";
@@ -29,6 +30,7 @@ const document = {
 
 it("新建成功后重新打开列表能立即看到文稿", async () => {
   let created = false;
+  let createRequest: unknown;
   server.use(
     http.get(`${TEST_SIDECAR_URL}/api/workspace-documents`, () =>
       HttpResponse.json({
@@ -36,10 +38,14 @@ it("新建成功后重新打开列表能立即看到文稿", async () => {
         total: created ? 1 : 0,
       }),
     ),
-    http.post(`${TEST_SIDECAR_URL}/api/workspace-documents`, () => {
-      created = true;
-      return HttpResponse.json(document);
-    }),
+    http.post(
+      `${TEST_SIDECAR_URL}/api/workspace-documents`,
+      async ({ request }) => {
+        createRequest = await request.json();
+        created = true;
+        return HttpResponse.json(document);
+      },
+    ),
   );
   const open = vi.fn();
   const view = renderWithQuery(
@@ -49,6 +55,14 @@ it("新建成功后重新打开列表能立即看到文稿", async () => {
     </>,
   );
   view.queryClient.setQueryDefaults(documentListKey, { staleTime: 60_000 });
+  view.queryClient.setQueryData(workbenchKey("chat-B"), {
+    unavailable: false,
+    items: [
+      { kind: "document", id: "old", title: "未命名工作稿" },
+      { kind: "document", id: "numbered", title: "未命名工作稿3" },
+      { kind: "goal", id: "goal", title: "学习目标" },
+    ],
+  });
   view.queryClient.setQueryData(
     [...documentListKey, "CURRENT", "", "chat-B", 0],
     {
@@ -58,6 +72,7 @@ it("新建成功后重新打开列表能立即看到文稿", async () => {
   );
   fireEvent.click(screen.getByRole("button", { name: "新建工作稿" }));
   await waitFor(() => expect(open).toHaveBeenCalledWith("document:shared"));
+  expect(createRequest).toMatchObject({ title: "未命名工作稿4" });
   fireEvent.click(screen.getByRole("button", { name: "工作稿" }));
   expect(await screen.findByText(document.title)).toBeVisible();
 });

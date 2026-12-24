@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from "react";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Columns2,
@@ -28,6 +28,8 @@ export function WorkbenchToolbar({
   single,
   toolsVisible,
   showTools,
+  showDirectory,
+  navigation,
 }: {
   sessionId: string;
   onOpenDocument: (key: string) => void;
@@ -40,14 +42,20 @@ export function WorkbenchToolbar({
   single: boolean;
   toolsVisible: boolean;
   showTools: boolean;
+  showDirectory: boolean;
+  navigation: ReactNode;
 }) {
   const { t } = useTranslation();
   return (
-    <header className="border-border-subtle bg-paper flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-b px-3 py-2 select-none [&_button]:cursor-pointer motion-reduce:[&_button]:transition-none">
+    <header className="border-border-subtle bg-paper flex min-h-11 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b px-2 py-1 select-none [&_button]:cursor-pointer motion-reduce:[&_button]:transition-none">
       <Button
         size="sm"
         variant="ghost"
-        className="aria-pressed:bg-workbench-accent-soft aria-pressed:text-workbench-accent focus-visible:ring-workbench-accent"
+        className="text-ink-strong focus-visible:ring-workbench-accent gap-2 text-sm aria-pressed:font-semibold"
+        aria-label={t(
+          layout.open ? "chat.workbench.close" : "chat.workbench.open",
+        )}
+        title={t(layout.open ? "chat.workbench.close" : "chat.workbench.open")}
         aria-pressed={layout.open}
         onClick={() => {
           patch({ open: !layout.open });
@@ -56,14 +64,21 @@ export function WorkbenchToolbar({
         }}
       >
         <PanelsTopLeft aria-hidden="true" />
-        {t(layout.open ? "chat.workbench.close" : "chat.workbench.open")}
+        {t(layout.open ? "chat.workbench.title" : "chat.workbench.open")}
       </Button>
       <div className="flex min-w-0 flex-wrap items-center gap-1">
-        <CreateDocumentButton sessionId={sessionId} onOpen={onOpenDocument} />
+        {!showDirectory && (
+          <CreateDocumentButton sessionId={sessionId} onOpen={onOpenDocument} />
+        )}
         <DocumentLibrary sessionId={sessionId} onOpen={onOpenDocument} />
       </div>
+      {navigation && (
+        <div className="border-border-subtle min-w-24 flex-1 border-l">
+          {navigation}
+        </div>
+      )}
       {layout.open ? (
-        <div className="bg-surface-subtle ml-auto flex max-w-full flex-wrap items-center gap-0.5 rounded-md p-0.5">
+        <div className="ml-auto flex max-w-full flex-wrap items-center gap-0.5 rounded-md p-0.5">
           <Separator
             orientation="vertical"
             className="mr-1.5 h-4 self-center"
@@ -95,7 +110,7 @@ export function WorkbenchToolbar({
             <Button
               size="icon-sm"
               variant="ghost"
-              className="aria-pressed:bg-workbench-accent-soft aria-pressed:text-workbench-accent focus-visible:ring-workbench-accent"
+              className="aria-pressed:bg-workbench-accent-soft aria-pressed:text-ink-strong focus-visible:ring-workbench-accent"
               aria-label={t(
                 layout.directory
                   ? "chat.workbench.hideDirectory"
@@ -111,7 +126,7 @@ export function WorkbenchToolbar({
             <Button
               size="icon-sm"
               variant="ghost"
-              className="aria-pressed:bg-workbench-accent-soft aria-pressed:text-workbench-accent focus-visible:ring-workbench-accent"
+              className="aria-pressed:bg-workbench-accent-soft aria-pressed:text-ink-strong focus-visible:ring-workbench-accent"
               aria-label={t("chat.workbench.compare")}
               aria-pressed={layout.compare}
               onClick={() => patch({ compare: !layout.compare })}
@@ -168,7 +183,7 @@ export function WorkbenchToolbar({
         <Button
           size="icon-sm"
           variant="ghost"
-          className="size-workbench-control aria-pressed:bg-workbench-accent-soft aria-pressed:text-workbench-accent focus-visible:ring-workbench-accent"
+          className="size-workbench-control aria-pressed:bg-workbench-accent-soft aria-pressed:text-ink-strong focus-visible:ring-workbench-accent"
           aria-pressed={showTools}
           aria-label={t("chat.workbench.tools")}
           onClick={() => {

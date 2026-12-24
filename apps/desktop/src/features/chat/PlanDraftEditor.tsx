@@ -123,8 +123,8 @@ export function PlanDraftEditor({
   };
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <div className="text-label flex flex-wrap gap-2">
-        <span className="font-medium">
+      <div className="text-label flex flex-wrap gap-2 in-[.workbench-sheet]:items-baseline">
+        <span className="in-[.workbench-sheet]:font-course-display in-[.workbench-sheet]:text-ink-strong font-medium in-[.workbench-sheet]:text-xl in-[.workbench-sheet]:font-semibold in-[.workbench-sheet]:wrap-anywhere">
           {typeof snapshot?.title === "string"
             ? snapshot.title
             : payload.goal_id}

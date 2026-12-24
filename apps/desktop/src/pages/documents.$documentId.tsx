@@ -1,3 +1,4 @@
+import "@/features/workbench/workbench.css";
 import { createFileRoute } from "@tanstack/react-router";
 import { DocumentEditor } from "@/features/documents/DocumentEditor";
 import { DocumentLibrary } from "@/features/documents/DocumentLibrary";
@@ -24,12 +25,12 @@ export function DocumentPage() {
   return (
     <main
       ref={surface}
-      className="bg-paper h-full min-w-0 overflow-y-auto"
+      className="workbench-sheet bg-surface-raised @container h-full min-w-0 overflow-y-auto"
       onScroll={(event) =>
         documentScrollPositions.set(documentId, event.currentTarget.scrollTop)
       }
     >
-      <div className="p-3">
+      <div className="bg-paper border-border-subtle border-b px-3 py-2">
         <DocumentLibrary />
       </div>
       <DocumentEditor documentId={documentId} />

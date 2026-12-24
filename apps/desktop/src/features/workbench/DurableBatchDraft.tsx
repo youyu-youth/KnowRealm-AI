@@ -134,6 +134,7 @@ export function DurableBatchDraft({
       {!settled ? (
         <div className="flex flex-wrap gap-2 pt-2">
           <Button
+            className="workbench-confirm"
             size="sm"
             disabled={busy || Boolean(pending) || stale}
             onClick={() =>

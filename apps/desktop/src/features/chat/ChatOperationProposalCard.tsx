@@ -1,3 +1,6 @@
+import { ProposalPanel } from "./ProposalPanel";
+import { ProposalActions } from "./ProposalActions";
+import { ProposalReceipt } from "./ProposalReceipt";
 import { OpenDocumentButton } from "@/features/documents/OpenDocumentButton";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { agentKeys } from "@/features/agent/api/authMode";
@@ -26,7 +29,13 @@ import { sharedRefsKeys } from "@/features/sharedRefs/api/keys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { ArrowRight, Check, RefreshCw, Undo2, X } from "lucide-react";
+import {
+  ArrowRight,
+  ClipboardCheck,
+  RefreshCw,
+  TriangleAlert,
+  Undo2,
+} from "lucide-react";
 import { useMemo, useState, type ComponentType } from "react";
 import { useTranslation } from "react-i18next";
 import { PlanPhasesPreview } from "./PlanPhasesPreview";
@@ -418,17 +427,21 @@ function LibraryItemRestorePreviewFields({ snapshot }: PreviewFieldsProps) {
 function PlanDeletePreviewFields({ snapshot, t }: PreviewFieldsProps) {
   return (
     <>
-      <dd className="text-label text-ink break-words">
+      <dd className="text-ink font-medium break-words">
         {fieldString(snapshot, "course_name")} /{" "}
         {fieldString(snapshot, "title")}
       </dd>
-      <dd className="text-label text-ink">
+      <dd className="text-ink-muted">
         {t("chat.operationProposal.planDelete.version", {
           version: fieldNumber(snapshot, "plan_version"),
           count: Object.keys(snapshot?.item_versions ?? {}).length,
         })}
       </dd>
-      <p className="text-label text-danger">
+      <p className="text-label text-ink-muted flex items-start gap-1.5">
+        <TriangleAlert
+          className="text-destructive mt-0.5 size-3.5 shrink-0"
+          aria-hidden
+        />
         {t("chat.operationProposal.planDelete.warning")}
       </p>
     </>
@@ -684,8 +697,8 @@ function SettledCourseCreateRow({ status, result, t }: SettledRowProps) {
   const applied = status === "APPLIED";
   const courseId = fieldString(result, "course_id");
   return (
-    <div className="bg-surface-subtle flex flex-col gap-1.5 rounded-md px-2.5 py-1.5">
-      <p className="text-label text-muted-foreground">
+    <div className="flex flex-col items-start gap-1">
+      <p className="text-body-dense text-ink font-medium">
         {t(
           applied
             ? "chat.operationProposal.accepted"
@@ -712,8 +725,8 @@ function SettledTextRecordRow({ status, result, t }: SettledRowProps) {
   const applied = status === "APPLIED";
   const recordId = fieldString(result, "record_id");
   return (
-    <div className="bg-surface-subtle flex flex-col gap-1.5 rounded-md px-2.5 py-1.5">
-      <p className="text-label text-muted-foreground">
+    <div className="flex flex-col items-start gap-1">
+      <p className="text-body-dense text-ink font-medium">
         {t(
           applied
             ? "chat.operationProposal.textRecord.accepted"
@@ -761,8 +774,8 @@ function SettledActionRow({
 }) {
   const applied = status === "APPLIED";
   return (
-    <div className="bg-surface-subtle flex flex-col gap-1.5 rounded-md px-2.5 py-1.5">
-      <p className="text-label text-muted-foreground">
+    <div className="flex flex-col items-start gap-1">
+      <p className="text-body-dense text-ink font-medium">
         {t(applied ? appliedTextKey : rejectedTextKey)}
       </p>
       {applied ? (
@@ -858,8 +871,8 @@ function SettledDeletedRow({
 }) {
   const applied = status === "APPLIED";
   return (
-    <div className="bg-surface-subtle flex flex-col gap-1.5 rounded-md px-2.5 py-1.5">
-      <p className="text-label text-muted-foreground">
+    <div className="flex flex-col items-start gap-1">
+      <p className="text-body-dense text-ink font-medium">
         {t(applied ? appliedTextKey : rejectedTextKey, appliedValues ?? {})}
       </p>
     </div>
@@ -1030,8 +1043,8 @@ function SettledTextRow({
   t,
 }: SettledRowProps & { appliedTextKey: string; rejectedTextKey: string }) {
   return (
-    <div className="bg-surface-subtle flex flex-col gap-1.5 rounded-md px-2.5 py-1.5">
-      <p className="text-label text-muted-foreground">
+    <div className="flex flex-col items-start gap-1">
+      <p className="text-body-dense text-ink font-medium">
         {t(status === "APPLIED" ? appliedTextKey : rejectedTextKey)}
       </p>
     </div>
@@ -1250,7 +1263,7 @@ function SharedRefRemovePreviewFields({
 function SettledPlanConfirmRow({ status, result, t }: SettledRowProps) {
   if (status !== "APPLIED") {
     return (
-      <div className="bg-surface-subtle rounded-md px-2.5 py-1.5">
+      <div>
         <p className="text-label text-muted-foreground">
           {t("chat.operationProposal.planConfirm.rejected")}
         </p>
@@ -1261,8 +1274,8 @@ function SettledPlanConfirmRow({ status, result, t }: SettledRowProps) {
   const version = fieldNumber(result, "plan_version");
   const count = fieldNumber(result, "item_count");
   return (
-    <div className="bg-surface-subtle flex flex-col gap-1.5 rounded-md px-2.5 py-1.5">
-      <p className="text-label text-muted-foreground">
+    <div className="flex flex-col items-start gap-1">
+      <p className="text-body-dense text-ink font-medium">
         {version !== null && count !== null
           ? t("chat.operationProposal.planConfirm.accepted", {
               version,
@@ -1940,7 +1953,7 @@ function ActionableProposalRow({
       />
     );
   return (
-    <li className="bg-surface-subtle flex flex-wrap items-center gap-2 rounded-md px-2.5 py-1.5">
+    <li className="flex min-w-0 flex-col gap-3 py-3 first:pt-0 last:pb-0">
       {status === "FAILED" ? (
         <p role="alert" className="text-destructive text-label w-full">
           {snapshotStale
@@ -1950,44 +1963,32 @@ function ActionableProposalRow({
               : t(labelKey(proposal, "failed"))}
         </p>
       ) : null}
-      <dl className="min-w-0 flex-1">
+      <dl className="[&_dd]:text-body-dense grid min-w-0 gap-1.5 wrap-anywhere">
         <PreviewFields
           payload={proposal.payload ?? {}}
           snapshot={proposal.snapshot ?? null}
           t={t}
         />
       </dl>
-      {!snapshotStale ? (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label={t(labelKey(proposal, "accept"))}
-          disabled={busy}
-          onClick={() => onDecide(proposal.id, true)}
-        >
-          <Check className="size-3.5" aria-hidden="true" />
-        </Button>
-      ) : null}
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label={t(labelKey(proposal, "reject"))}
-        disabled={busy}
-        onClick={() => onDecide(proposal.id, false)}
+      <ProposalActions
+        accept={snapshotStale ? undefined : t(labelKey(proposal, "accept"))}
+        reject={t(labelKey(proposal, "reject"))}
+        destructive={proposal.proposal_type.endsWith("_DELETE")}
+        busy={busy}
+        onDecide={(accept) => onDecide(proposal.id, accept)}
       >
-        <X className="size-3.5" aria-hidden="true" />
-      </Button>
-      {regenerateMessage !== null ? (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label={t(labelKey(proposal, "regenerate"))}
-          disabled={busy}
-          onClick={() => onRegenerate?.(proposal.id, regenerateMessage)}
-        >
-          <RefreshCw className="size-3.5" aria-hidden="true" />
-        </Button>
-      ) : null}
+        {regenerateMessage !== null ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={() => onRegenerate?.(proposal.id, regenerateMessage)}
+          >
+            <RefreshCw aria-hidden />
+            {t(labelKey(proposal, "regenerate"))}
+          </Button>
+        ) : null}
+      </ProposalActions>
     </li>
   );
 }
@@ -2219,19 +2220,24 @@ export function ChatOperationProposalCard({
   };
 
   return (
-    <section
-      aria-label={t("chat.operationProposal.panelTitle")}
-      className={
-        proposalId
-          ? "flex min-w-0 flex-col gap-3"
-          : "border-border/60 mt-2 flex flex-col gap-2 rounded-md border px-3 py-2"
-      }
+    <ProposalPanel
+      title={t("chat.operationProposal.panelTitle")}
+      icon={actionable.length ? ClipboardCheck : undefined}
+      embedded={proposalId !== undefined}
     >
-      {!proposalId ? (
-        <p className="text-label text-muted-foreground">
-          {t("chat.operationProposal.panelTitle")}
-        </p>
-      ) : null}
+      <ul className="divide-border divide-y empty:hidden">
+        {actionable.map((proposal) => (
+          <ActionableProposalRow
+            key={proposal.id}
+            proposal={proposal}
+            status={statusOf(proposal)}
+            busy={busyId !== null}
+            onDecide={decide}
+            onRegenerate={onSendMessage !== undefined ? regenerate : undefined}
+            t={t}
+          />
+        ))}
+      </ul>
       {settled.map((proposal) => {
         const SettledRow = CARD_BY_TYPE[proposal.proposal_type].SettledRow;
         const PreviewFields = [
@@ -2242,7 +2248,10 @@ export function ChatOperationProposalCard({
           : CARD_BY_TYPE[proposal.proposal_type].PreviewFields;
         const operation = operationByProposal.get(proposal.id) ?? null;
         return (
-          <div key={proposal.id} className="flex flex-wrap items-center gap-2">
+          <ProposalReceipt
+            key={proposal.id}
+            applied={statusOf(proposal) === "APPLIED"}
+          >
             <div className="min-w-0 flex-1">
               {["OP_PLAN_CONFIRM", "OP_PLAN_REGENERATE"].includes(
                 proposal.proposal_type,
@@ -2284,27 +2293,14 @@ export function ChatOperationProposalCard({
                 onUndo={(operationId) => undo.mutate(operationId)}
               />
             ) : null}
-          </div>
+          </ProposalReceipt>
         );
       })}
-      <ul className="flex flex-col gap-1.5">
-        {actionable.map((proposal) => (
-          <ActionableProposalRow
-            key={proposal.id}
-            proposal={proposal}
-            status={statusOf(proposal)}
-            busy={busyId !== null}
-            onDecide={decide}
-            onRegenerate={onSendMessage !== undefined ? regenerate : undefined}
-            t={t}
-          />
-        ))}
-      </ul>
       {error ? (
         <p role="alert" className="text-destructive text-label">
           {error}
         </p>
       ) : null}
-    </section>
+    </ProposalPanel>
   );
 }

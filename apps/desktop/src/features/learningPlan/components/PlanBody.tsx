@@ -115,7 +115,7 @@ export function PlanBody({
             className={cn(
               "text-body-dense text-ink-strong font-medium",
               workbench &&
-                "bg-workbench-accent-soft text-workbench-accent rounded-md px-2.5 py-1.5 font-semibold wrap-break-word",
+                "font-course-display border-border-subtle border-b pb-2 text-lg font-semibold wrap-break-word",
             )}
           >
             {title}

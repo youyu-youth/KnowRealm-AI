@@ -1,3 +1,4 @@
+import { FileInput, FolderOpen, FileOutput, ChevronDown } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { PlateEditor } from "platejs/react";
@@ -15,6 +16,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { DocumentCaptureReceipt } from "@/features/documents/DocumentCaptureReceipt";
@@ -85,18 +87,30 @@ export function DocumentFileMenu({
           render={<Button ref={trigger} variant="ghost" size="sm" />}
         >
           {t("documents.files.menu")}
+          <ChevronDown
+            aria-hidden="true"
+            className="text-muted-foreground size-3.5"
+          />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start">
+        <DropdownMenuContent
+          className="document-menu"
+          sideOffset={6}
+          align="start"
+        >
           <DropdownMenuItem
             disabled={readOnly}
             onClick={() => picker.current?.click()}
           >
+            <FileInput aria-hidden="true" />
             {t("documents.files.importMarkdown")}
           </DropdownMenuItem>
           <DropdownMenuItem disabled={readOnly} onClick={files.openCapture}>
+            <FolderOpen aria-hidden="true" />
             {t("documents.files.importCapture")}
           </DropdownMenuItem>
+          <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => setConfirmExport(true)}>
+            <FileOutput aria-hidden="true" />
             {t("documents.files.exportMarkdown")}
           </DropdownMenuItem>
         </DropdownMenuContent>
@@ -123,6 +137,7 @@ export function DocumentFileMenu({
       ) : null}
       {files.captureFiles ? (
         <DocumentImportDialog
+          className="document-overlay"
           open
           initialCourseId={courseId}
           initialFiles={files.captureFiles}
@@ -140,7 +155,7 @@ export function DocumentFileMenu({
         }}
       >
         <DialogContent
-          className="bg-surface-overlay [&_button:disabled]:bg-surface-subtle [&_button:disabled]:text-muted-foreground [&_button]:border-0 [&_button]:disabled:opacity-100"
+          className="document-overlay sm:max-w-lg"
           finalFocus={trigger}
           showCloseButton={false}
         >
@@ -152,11 +167,15 @@ export function DocumentFileMenu({
           </DialogHeader>
           <DialogFooter>
             <DialogClose
-              render={<Button variant="secondary" disabled={exporting} />}
+              render={<Button variant="ghost" disabled={exporting} />}
             >
               {t("documents.cancel")}
             </DialogClose>
-            <Button disabled={exporting} onClick={() => void exportMarkdown()}>
+            <Button
+              className="document-primary"
+              disabled={exporting}
+              onClick={() => void exportMarkdown()}
+            >
               {t("documents.files.exportConfirm")}
             </Button>
           </DialogFooter>

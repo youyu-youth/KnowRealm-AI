@@ -3,7 +3,14 @@ import { useContext, useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { ArrowDown, ArrowUp, GripVertical, Trash2 } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpRight,
+  GripVertical,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
 import { draggable } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import {
   PlateElement,
@@ -72,110 +79,26 @@ export function ObjectReferenceNode(props: PlateElementProps) {
     });
   };
   return (
-    <PlateElement {...props} className="my-4">
+    <PlateElement {...props} className="document-reference">
       <div
         contentEditable={false}
         role="group"
         aria-label={t(`documents.references.${reference.kind}Block`)}
-        className="bg-surface-subtle min-w-0 p-4"
+        className="@container min-w-0"
       >
-        <div className="mb-2 flex flex-wrap items-center gap-1">
-          <span className="text-label text-muted-foreground mr-auto">
-            {t(`documents.references.${reference.kind}`)}
-          </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={!data}
-            onClick={() => void open()}
-          >
-            {t(
-              data?.generation_status === "DRAFT"
-                ? "documents.references.review"
-                : reference.kind === "quiz"
-                  ? "documents.references.practice"
-                  : "documents.references.open",
-            )}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={preview.isFetching}
-            onClick={() => void preview.refetch()}
-          >
-            {t("documents.references.refresh")}
-          </Button>
-          {!readOnly && path?.length === 1 ? (
-            <>
-              <AppTooltip label={t("documents.references.dragBlock")}>
-                <Button
-                  ref={handle}
-                  variant="ghost"
-                  size="icon"
-                  className="cursor-grab"
-                  aria-label={t("documents.references.dragBlock")}
-                >
-                  <GripVertical aria-hidden="true" />
-                </Button>
-              </AppTooltip>
-              {(
-                [
-                  ["up", up, ArrowUp],
-                  ["down", down, ArrowDown],
-                ] as const
-              ).map(([name, to, Icon]) => (
-                <AppTooltip
-                  key={name}
-                  label={t(`documents.references.${name}`)}
-                >
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={t(`documents.references.${name}`)}
-                    disabled={to < 0 || to >= editor.children.length}
-                    onClick={() => {
-                      editor.tf.moveNodes({ at: path, to: [to] });
-                      editor.tf.focus();
-                      announce(t("documents.references.moved"));
-                    }}
-                  >
-                    <Icon aria-hidden="true" />
-                  </Button>
-                </AppTooltip>
-              ))}
-              <AppTooltip label={t("documents.references.remove")}>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={t("documents.references.remove")}
-                  onClick={() => {
-                    editor.tf.removeNodes({ at: path });
-                    editor.tf.focus();
-                    announce(t("documents.references.removed"));
-                  }}
-                >
-                  <Trash2 aria-hidden="true" />
-                </Button>
-              </AppTooltip>
-            </>
-          ) : null}
-        </div>
-        <p className="text-body font-medium break-words">
+        <h2 className="font-course-display text-ink-strong text-xl font-semibold wrap-anywhere">
           {data?.reference.title ?? reference.title}
-        </p>
-        {preview.isError ? (
-          <p role="alert" className="text-label text-destructive mt-2">
-            {t("documents.references.unavailable")}
-          </p>
-        ) : preview.isFetching ? (
-          <p role="status" className="text-label text-muted-foreground">
-            {t("documents.loading")}
-          </p>
-        ) : null}
-        {data ? (
-          <>
-            <div className="text-label text-muted-foreground mt-2 flex flex-wrap gap-x-3 gap-y-1">
-              <span>{data.record_title}</span>
+        </h2>
+        <div className="text-label text-muted-foreground mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span>{t(`documents.references.${reference.kind}`)}</span>
+          {data && (
+            <>
+              <span
+                className="border-border max-w-full truncate border-l pl-3"
+                title={data.record_title}
+              >
+                {data.record_title}
+              </span>
               <span>
                 {t(
                   data.generation_status === "DRAFT"
@@ -197,16 +120,118 @@ export function ObjectReferenceNode(props: PlateElementProps) {
                   {t("documents.references.changed")}
                 </span>
               ) : null}
-            </div>
+            </>
+          )}
+          <Button
+            variant="ghost"
+            size="xs"
+            className="text-workbench-accent hover:text-workbench-accent -mx-1 cursor-pointer px-1"
+            disabled={!data}
+            onClick={() => void open()}
+          >
+            {t(
+              data?.generation_status === "DRAFT"
+                ? "documents.references.review"
+                : reference.kind === "quiz"
+                  ? "documents.references.practice"
+                  : "documents.references.open",
+            )}
+            <ArrowUpRight aria-hidden="true" />
+          </Button>
+          <div className="document-reference-tools">
+            <AppTooltip label={t("documents.references.refresh")}>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("documents.references.refresh")}
+                disabled={preview.isFetching}
+                onClick={() => void preview.refetch()}
+              >
+                <RefreshCw
+                  aria-hidden="true"
+                  className={
+                    preview.isFetching ? "motion-safe:animate-spin" : undefined
+                  }
+                />
+              </Button>
+            </AppTooltip>
+            {!readOnly && path?.length === 1 ? (
+              <>
+                <AppTooltip label={t("documents.references.dragBlock")}>
+                  <Button
+                    ref={handle}
+                    variant="ghost"
+                    size="icon-sm"
+                    className="cursor-grab active:cursor-grabbing"
+                    aria-label={t("documents.references.dragBlock")}
+                  >
+                    <GripVertical aria-hidden="true" />
+                  </Button>
+                </AppTooltip>
+                {(
+                  [
+                    ["up", up, ArrowUp],
+                    ["down", down, ArrowDown],
+                  ] as const
+                ).map(([name, to, Icon]) => (
+                  <AppTooltip
+                    key={name}
+                    label={t(`documents.references.${name}`)}
+                  >
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={t(`documents.references.${name}`)}
+                      disabled={to < 0 || to >= editor.children.length}
+                      onClick={() => {
+                        editor.tf.moveNodes({ at: path, to: [to] });
+                        editor.tf.focus();
+                        announce(t("documents.references.moved"));
+                      }}
+                    >
+                      <Icon aria-hidden="true" />
+                    </Button>
+                  </AppTooltip>
+                ))}
+                <AppTooltip label={t("documents.references.remove")}>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="hover:text-destructive"
+                    aria-label={t("documents.references.remove")}
+                    onClick={() => {
+                      editor.tf.removeNodes({ at: path });
+                      editor.tf.focus();
+                      announce(t("documents.references.removed"));
+                    }}
+                  >
+                    <Trash2 aria-hidden="true" />
+                  </Button>
+                </AppTooltip>
+              </>
+            ) : null}
+          </div>
+        </div>
+        {preview.isError ? (
+          <p role="alert" className="text-label text-destructive mt-2">
+            {t("documents.references.unavailable")}
+          </p>
+        ) : preview.isFetching ? (
+          <p role="status" className="text-label text-muted-foreground">
+            {t("documents.loading")}
+          </p>
+        ) : null}
+        {data ? (
+          <>
             {data.detail ? (
-              <p className="text-body mt-3 break-words whitespace-pre-wrap">
+              <p className="mt-2 wrap-anywhere whitespace-pre-wrap">
                 {data.detail}
               </p>
             ) : null}
             {data.options.length ? (
-              <ol className="text-body mt-3 list-inside list-[upper-alpha] space-y-1">
+              <ol className="marker:text-muted-foreground mt-2 list-[upper-alpha] space-y-1 pl-6">
                 {data.options.map((option, index) => (
-                  <li key={index} className="break-words">
+                  <li key={index} className="pl-1 wrap-anywhere">
                     {option}
                   </li>
                 ))}

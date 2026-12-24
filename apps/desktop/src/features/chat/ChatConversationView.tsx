@@ -437,39 +437,43 @@ export function ChatConversationView({
           </Link>
         ) : null}
         <ContextCompactionList batches={compaction.data?.compactions ?? []} />
-        {/* MEMORY 提案就地确认卡（工单 06）：done 后出现，确认/拒绝即定局；
+        <div className="max-h-[40%] shrink-0 overflow-y-auto overscroll-contain empty:hidden">
+          {/* MEMORY 提案就地确认卡（工单 06）：done 后出现，确认/拒绝即定局；
             本轮注入记忆的展示在右栏上下文面板。 */}
-        <ChatMemoryProposalCard sessionId={sessionId} memory={turnMemory} />
-        {/* 入库提案就地确认卡（研究会话 V1）：逐条确认/拒绝，确认后走现有
+          <ChatMemoryProposalCard sessionId={sessionId} memory={turnMemory} />
+          {/* 入库提案就地确认卡（研究会话 V1）：逐条确认/拒绝，确认后走现有
             网页入库链路；当轮展示为临时态，提案本体跨重启持久。 */}
-        <ChatResearchProposalCard sessionId={sessionId} memory={turnMemory} />
-        {/* 课程创建提案就地确认卡（通用 Agent 工单 02）：完整参数预览，确认后
+          <ChatResearchProposalCard sessionId={sessionId} memory={turnMemory} />
+          {/* 课程创建提案就地确认卡（通用 Agent 工单 02）：完整参数预览，确认后
             真实创建课程并转回执态；断线/重启经提案查询恢复。计划草案卡的
             「重新生成」经父级发送代发指令（放弃旧草案 + Agent 重排一份）。 */}
-        <ChatOperationProposalCard
-          sessionId={sessionId}
-          excludePlans={workbench !== null}
-          onSendMessage={(text) =>
-            void send(text, webSearchEnabled, sessionAuthMode)
-          }
-        />
-        {/* 直执行回执卡（通用 Agent 第二阶段工单 02）：自动档免确认执行的
+          <ChatOperationProposalCard
+            sessionId={sessionId}
+            excludePlans={workbench !== null}
+            onSendMessage={(text) =>
+              void send(text, webSearchEnabled, sessionAuthMode)
+            }
+          />
+          {/* 直执行回执卡（通用 Agent 第二阶段工单 02）：自动档免确认执行的
             操作呈现授权依据；锚点随 assistant 行持久（清理后降级占位跨重启
             成立），详情经 operation 查询恢复。 */}
-        <ChatExecutedOperationCard
-          sessionId={sessionId}
-          anchorIds={(messages.data ?? []).flatMap(
-            (message) => message.executed_operation_ids ?? [],
-          )}
-        />
-        {/* 批量整理计划卡（通用 Agent 第二阶段工单 05）：OP_BATCH 整卡确认即
+          <ChatExecutedOperationCard
+            sessionId={sessionId}
+            anchorIds={(messages.data ?? []).flatMap(
+              (message) => message.executed_operation_ids ?? [],
+            )}
+          />
+          {/* 批量整理计划卡（通用 Agent 第二阶段工单 05）：OP_BATCH 整卡确认即
             批次授权，确认后就地转任务进度（逐项结果 + 继续 / 重试 / 取消）。 */}
-        {workbench === null ? (
-          <ChatBatchPlanCard sessionId={sessionId} />
-        ) : null}
-        {/* 会话任务面板（工单 05）：档位直执行路径（无计划卡）的批量任务进度，
+          {workbench === null ? (
+            <ChatBatchPlanCard sessionId={sessionId} />
+          ) : null}
+          {/* 会话任务面板（工单 05）：档位直执行路径（无计划卡）的批量任务进度，
             未结束的自动执行任务在此呈现，完成后归入设置页操作历史。 */}
-        {workbench === null ? <ChatBatchRunCard sessionId={sessionId} /> : null}
+          {workbench === null ? (
+            <ChatBatchRunCard sessionId={sessionId} />
+          ) : null}
+        </div>
         {!aiAvailable ? (
           <div className="max-h-48 overflow-y-auto">
             <ProviderSetupGuide />

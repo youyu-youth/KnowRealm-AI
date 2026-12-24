@@ -69,7 +69,7 @@ export function WorkbenchResizeHandle({
       aria-valuemin={min}
       aria-valuemax={max}
       aria-valuenow={value}
-      className="bg-surface-subtle before:bg-border-subtle hover:bg-surface-subtle hover:before:bg-chat-accent focus-visible:before:bg-chat-accent active:before:bg-chat-accent dark:hover:bg-surface-subtle relative h-full w-2 shrink-0 cursor-col-resize touch-none rounded-none border-0 p-0 transition-colors before:pointer-events-none before:absolute before:inset-y-0 before:left-1/2 before:w-px before:transition-colors active:translate-y-0 motion-reduce:transition-none motion-reduce:before:transition-none"
+      className="before:bg-border-subtle hover:before:bg-workbench-accent focus-visible:before:bg-workbench-accent active:before:bg-workbench-accent relative z-10 -mx-1 h-full w-2 shrink-0 cursor-col-resize touch-none rounded-none border-0 bg-transparent p-0 transition-colors before:pointer-events-none before:absolute before:inset-y-0 before:left-1/2 before:w-px before:transition-colors hover:bg-transparent active:translate-y-0 motion-reduce:transition-none motion-reduce:before:transition-none dark:hover:bg-transparent"
       onDoubleClick={() => onCommit(clamp(defaultValue))}
       onPointerDown={(event) => {
         if (event.button !== 0 || event.isPrimary === false) return;

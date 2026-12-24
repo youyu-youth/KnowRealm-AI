@@ -64,6 +64,16 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
     }
     change(content);
   };
+  const title = (
+    <Input
+      aria-label={t("documents.title")}
+      value={payload.title}
+      maxLength={200}
+      readOnly={preview}
+      className="workbench-document-title"
+      onChange={(event) => edit({ ...payload, title: event.target.value })}
+    />
+  );
   return (
     <section
       className="min-w-0"
@@ -79,15 +89,7 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
         }
       }}
     >
-      <div className="border-border-subtle flex flex-wrap items-center gap-2 border-b p-3 in-[.workbench-sheet]:gap-x-1 in-[.workbench-sheet]:gap-y-2 in-[.workbench-sheet]:px-5 in-[.workbench-sheet]:pt-5 in-[.workbench-sheet]:pb-3">
-        <Input
-          aria-label={t("documents.title")}
-          value={payload.title}
-          maxLength={200}
-          readOnly={preview}
-          className="in-[.workbench-sheet]:text-ink-strong in-[.workbench-sheet]:hover:border-border-subtle in-[.workbench-sheet]:focus-visible:border-workbench-accent min-w-32 flex-1 in-[.workbench-sheet]:h-10 in-[.workbench-sheet]:min-w-0 in-[.workbench-sheet]:basis-full in-[.workbench-sheet]:rounded-sm in-[.workbench-sheet]:border-transparent in-[.workbench-sheet]:bg-transparent in-[.workbench-sheet]:text-xl in-[.workbench-sheet]:font-semibold md:in-[.workbench-sheet]:text-xl"
-          onChange={(event) => edit({ ...payload, title: event.target.value })}
-        />
+      <div className="border-border-subtle flex flex-wrap items-center gap-2 border-b p-3 in-[.workbench-sheet]:gap-1 in-[.workbench-sheet]:px-3 in-[.workbench-sheet]:py-1.5">
         <Button
           variant="ghost"
           size="sm"
@@ -99,10 +101,18 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
         </Button>
         <Button
           size="sm"
+          className="workbench-save"
+          aria-keyshortcuts="Control+s Meta+s"
           disabled={!pending || isSaving}
           onClick={() => void saveNow()}
         >
           {t("documents.save")}
+          <kbd
+            aria-hidden="true"
+            className="ml-2 hidden font-sans text-xs font-normal @lg:inline"
+          >
+            Ctrl S
+          </kbd>
         </Button>
         <DocumentActions document={saved.data} disabled={!!pending} />
         <span
@@ -148,6 +158,7 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
       <DocumentDigestSources documentId={documentId} />
       <PlateDocument
         key={documentId}
+        titleField={title}
         content={payload}
         preview={preview}
         onChange={edit}

@@ -11,6 +11,8 @@ from app.core.data_dir import ensure_data_dir
 from app.modules.agent.models import ChatMessage
 from app.modules.agent.schemas import ChatRole
 from app.modules.data.archive import export_archive, restore_archive
+from app.modules.workspace_document.schemas import DocumentReadSelection
+from app.modules.workspace_document.service import WorkspaceDocumentService
 from tests.test_archive import running_app
 from tests.test_chat_turns import create_session
 from tests.test_chat_turns_recovery import recovery_app
@@ -193,6 +195,19 @@ async def test_excerpt_selection_checks_revision_identity_and_exclusion(
             json={"content": "读取选区", "bound_input": bound},
         )
         assert preview.status_code == 200, preview.text
+        edited = {
+            **node,
+            "children": [{"id": "excerpt-paragraph", "type": "p", "children": [{"text": "改写"}]}],
+        }
+        response = await client.put(url, json={**save, "base_revision": 2, "body": [edited]})
+        assert response.status_code == 200, response.text
+        selection = DocumentReadSelection.model_validate(
+            {"document_id": document["id"], "revision": 3, "node_ids": ["excerpt-paragraph"]}
+        )
+        async with app.state.session_factory() as session:
+            selected = await WorkspaceDocumentService.read_selection(session, selection)
+        assert selected.content == "改写"
+        assert f"excerpt:{excerpt['id']}" in selected.source_ids
         rules = await client.post(
             f"/api/chat-sessions/{origin}/context/rules",
             json={
@@ -208,12 +223,16 @@ async def test_excerpt_selection_checks_revision_identity_and_exclusion(
         assert source["available"] is False and source["content"] is None
         denied = await client.post(
             f"/api/chat-sessions/{other}/turns",
-            json={"request_id": "excluded-excerpt", "content": "读取选区", "bound_input": bound},
+            json={
+                "request_id": "excluded-excerpt",
+                "content": "读取选区",
+                "bound_input": {"documents": [selection.model_dump(mode="json")]},
+            },
         )
         assert denied.status_code == 409 and denied.json()["code"] == "CONTEXT_SOURCE_EXCLUDED", (
             denied.text
         )
-        assert (await client.get(url)).json()["body"] == [node]
+        assert (await client.get(url)).json()["body"] == [edited]
 
 
 @pytest.mark.anyio

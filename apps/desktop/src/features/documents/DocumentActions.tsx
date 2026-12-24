@@ -1,3 +1,4 @@
+import { Bookmark, Copy, Unlink, Trash2, ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,7 @@ import {
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { DocumentHistory } from "@/features/documents/DocumentHistory";
 import { useDocumentManagement } from "@/features/documents/useDocumentManagement";
@@ -87,20 +89,36 @@ export function DocumentActions({
           render={<Button size="sm" variant="ghost" disabled={blocked} />}
         >
           {t("documents.manage")}
+          <ChevronDown
+            aria-hidden="true"
+            className="text-muted-foreground size-3.5"
+          />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent
+          className="document-menu"
+          sideOffset={6}
+          align="end"
+        >
           <DropdownMenuItem onClick={() => act("checkpoint")}>
+            <Bookmark aria-hidden="true" />
             {t("documents.checkpoint")}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => act("copy")}>
+            <Copy aria-hidden="true" />
             {t("documents.copy")}
           </DropdownMenuItem>
           {workspace?.sessionId ? (
             <DropdownMenuItem onClick={() => act("unlink")}>
+              <Unlink aria-hidden="true" />
               {t("documents.unlink")}
             </DropdownMenuItem>
           ) : null}
-          <DropdownMenuItem onClick={() => setConfirmDelete(true)}>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            variant="destructive"
+            onClick={() => setConfirmDelete(true)}
+          >
+            <Trash2 aria-hidden="true" />
             {t("documents.deleteDocument")}
           </DropdownMenuItem>
         </DropdownMenuContent>
@@ -119,18 +137,18 @@ export function DocumentActions({
         <OpenDocumentButton documentId={manage.data.document_id} />
       ) : null}
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-        <DialogContent>
+        <DialogContent className="document-overlay sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
               {t("documents.deleteConfirm", { title: document.title })}
             </DialogTitle>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="secondary" onClick={() => setConfirmDelete(false)}>
+            <Button variant="ghost" onClick={() => setConfirmDelete(false)}>
               {t("documents.cancel")}
             </Button>
             <Button
-              variant="secondary"
+              variant="destructive"
               disabled={manage.isPending}
               onClick={() => act("delete")}
             >

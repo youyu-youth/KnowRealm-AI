@@ -302,16 +302,24 @@ class WorkspaceDocumentService:
             if isinstance(identity, str) and identity in selected:
                 found.add(identity)
                 included = True
-            if node.get("type") == "answer_reference" and included:
+            if node.get("type") == "answer_reference":
                 from app.modules.workspace_document.excerpt_schemas import AnswerReferenceNode
                 from app.modules.workspace_document.excerpts import AnswerExcerptService
 
                 reference = AnswerReferenceNode.model_validate(node)
+                legacy = reference.children == [{"text": ""}]
+                found_before = len(found)
+                if not legacy:
+                    for child in reference.children:
+                        await visit(child, included, inherited_sources)
+                if not included and len(found) == found_before:
+                    return
                 excerpt = await AnswerExcerptService.get(session, reference.excerpt.id)
                 await AnswerExcerptService.require_allowed(session, excerpt)
                 sources.update(inherited_sources | set(excerpt.source_ids))
                 sources.add(f"excerpt:{excerpt.id}")
-                parts.append(excerpt.content + "\n")
+                if legacy:
+                    parts.append(excerpt.content + "\n")
                 return
             if node.get("type") == "object_reference" and included:
                 from app.modules.workspace_document.reference_schemas import ObjectReferenceNode

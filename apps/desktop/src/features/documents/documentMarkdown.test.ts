@@ -130,6 +130,20 @@ describe("工作稿 Markdown 交换", () => {
         }),
       ]),
     );
+    body[0].children = [
+      {
+        id: "edited",
+        type: "p",
+        children: [{ text: "编辑后的摘录", bold: true }],
+      },
+    ];
+    const edited = exportDocumentMarkdown(
+      editor,
+      { title: "测试", format_version: 1, body: body.slice(0, 1) },
+      { answer: "回答摘录", knowledge_point: "知识点", quiz: "习题" },
+    );
+    expect(edited).toContain("> **编辑后的摘录**");
+    expect(edited).not.toContain("用户保存的摘录");
   });
 
   it("把标准引用式链接转换成带标题的普通链接", () => {

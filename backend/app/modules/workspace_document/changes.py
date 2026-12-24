@@ -58,6 +58,9 @@ def text_children(
 ) -> Iterator[tuple[tuple[str, int], dict[str, JsonValue]]]:
     for node in nodes:
         kind = node.get("type")
+        if kind == "answer_reference":
+            yield from text_children(cast(list[dict[str, JsonValue]], node["children"]))
+            continue
         if not isinstance(kind, str) or kind not in TEXT_ELEMENTS:
             continue
         identity = cast(str, node["id"])

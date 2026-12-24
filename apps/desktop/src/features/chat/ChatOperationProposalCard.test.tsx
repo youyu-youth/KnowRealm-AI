@@ -942,7 +942,13 @@ describe("ChatOperationProposalCard — 删除与跨课迁移（工单 04）", (
     expect(await screen.findByText("操作系统 / 掌握进程调度")).toBeVisible();
     expect(screen.getByText("第 3 版，1 个计划项")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "确认删除此版本" }));
-    expect(await screen.findByText("学习计划版本已删除。")).toBeVisible();
+    const receipt = await screen.findByText("学习计划版本已删除。");
+    expect(receipt).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "最小化操作提案" }));
+    expect(receipt).not.toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "展开操作提案" }));
+    expect(receipt).toBeVisible();
+    expect(confirmProposal).toHaveBeenCalledTimes(1);
     expect(confirmProposal).toHaveBeenCalledWith("p-d1", undefined);
   });
 

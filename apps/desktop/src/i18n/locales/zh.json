@@ -2357,7 +2357,8 @@
     "memory": {
       "panelTitle": "本轮 AI 记忆",
       "usedEmpty": "本轮未使用任何记忆。",
-      "proposalPrefix": "AI 记忆提案：",
+      "proposalTitle": "建议记住的内容",
+      "remember": "记住",
       "proposalAccepted": "已记住，感谢确认。",
       "proposalRejected": "已拒绝该记忆提案，未做任何记录。",
       "accept": "接受记忆「{{items}}」",
@@ -2524,6 +2525,7 @@
       }
     },
     "researchProposal": {
+      "save": "保存到资料库",
       "panelTitle": "AI 建议保存的来源",
       "accepted": "已确认入库，等待抓取完成。",
       "rejected": "已拒绝该来源，未入库。",
@@ -2531,7 +2533,10 @@
       "reject": "拒绝保存「{{title}}」"
     },
     "operationProposal": {
+      "decline": "拒绝",
       "panelTitle": "操作提案",
+      "minimize": "最小化{{title}}",
+      "expand": "展开{{title}}",
       "accepted": "课程已创建。",
       "rejected": "已拒绝，未创建课程。",
       "failed": "课程创建未完成。",
@@ -3314,13 +3319,17 @@
       "close": "收起工作台",
       "title": "工作台",
       "catalog": {
-        "content": "内容",
+        "search": "搜索目录",
+        "open": "已打开的内容",
+        "noResults": "没有匹配的内容",
         "activity": "处理记录"
       },
       "selectedItem": "当前选中",
       "planProgress": "计划进度",
       "planCompleted": "已完成 {{done}}/{{total}} 项",
       "directory": "对象目录",
+      "outline": "大纲",
+      "noHeadings": "正文中还没有标题",
       "hideDirectory": "收起对象目录",
       "showDirectory": "展开对象目录",
       "compare": "并排对照",
@@ -4561,6 +4570,7 @@
     },
     "create": "新建工作稿",
     "untitled": "未命名工作稿",
+    "untitledNumbered": "未命名工作稿{{number}}",
     "open": "打开工作稿",
     "editor": "文稿编辑器",
     "title": "标题",

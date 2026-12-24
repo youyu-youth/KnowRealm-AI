@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { FilePlus2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { documentApi, documentListKey } from "@/features/documents/api";
+import { loadDefaultDocumentTitle } from "@/features/documents/defaultDocumentTitle";
 import { workbenchKey, type WorkbenchItem } from "@/features/workbench/api";
 import type { components } from "@knowrealm/api-types";
 
@@ -26,10 +27,10 @@ export function CreateDocumentButton({
     session_id: string;
   } | null>(null);
   const create = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       request.current ??= {
         request_id: crypto.randomUUID(),
-        title: t("documents.untitled"),
+        title: await loadDefaultDocumentTitle(client, sessionId, t),
         session_id: sessionId,
       };
       return documentApi.create(request.current);
@@ -69,6 +70,7 @@ export function CreateDocumentButton({
       <Button
         size="sm"
         variant="ghost"
+        className="workbench-create"
         disabled={create.isPending}
         onClick={() => create.mutate()}
       >

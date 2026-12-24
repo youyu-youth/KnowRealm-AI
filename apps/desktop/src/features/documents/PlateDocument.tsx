@@ -1,6 +1,13 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { NodeApi, TextApi, type Value } from "platejs";
+import {
+  ElementApi,
+  NodeApi,
+  TextApi,
+  TrailingBlockPlugin,
+  type SlateEditor,
+  type Value,
+} from "platejs";
 import {
   createPlatePlugin,
   Plate,
@@ -23,6 +30,8 @@ import type {
   DocumentTextRange,
 } from "@/features/documents/api";
 import { AnswerReferenceNode } from "@/features/documents/AnswerReferenceNode";
+import type { AnswerExcerpt } from "@/features/documents/answerExcerpts";
+import { answerReferenceChildren } from "@/features/documents/documentMarkdown";
 import {
   DocumentIdContext,
   documentSelections,
@@ -46,8 +55,24 @@ const ObjectReferencePlugin = createPlatePlugin({
 
 const AnswerReferencePlugin = createPlatePlugin({
   key: "answer_reference",
-  node: { isElement: true, isVoid: true, component: AnswerReferenceNode },
+  node: { isElement: true, isContainer: true, component: AnswerReferenceNode },
 });
+
+function editableBody(editor: SlateEditor, body: Value): Value {
+  return body.map((node) =>
+    node.type === "answer_reference" && !ElementApi.isElement(node.children[0])
+      ? {
+          ...node,
+          // Stored answer references carry an authenticated excerpt snapshot.
+          children: answerReferenceChildren(
+            editor,
+            node.excerpt as AnswerExcerpt,
+            String(node.id),
+          ),
+        }
+      : node,
+  );
+}
 
 const OpaqueMarkdownPlugin = createPlatePlugin({
   key: opaqueMarkdownType,
@@ -56,6 +81,7 @@ const OpaqueMarkdownPlugin = createPlatePlugin({
 
 export function PlateDocument({
   content,
+  titleField,
   preview,
   onChange,
   onUseNodes,
@@ -66,6 +92,7 @@ export function PlateDocument({
   onEdit,
 }: {
   content: DocumentContent;
+  titleField?: React.ReactNode;
   preview: boolean;
   onChange: (content: DocumentContent) => void;
   onUseNodes?: (nodeIds: string[]) => void;
@@ -76,17 +103,23 @@ export function PlateDocument({
   onEdit?: () => void;
 }) {
   const { t } = useTranslation();
-  const current = useRef({ content, preview, onChange });
   const replacing = useRef(false);
   const root = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    current.current = { content, preview, onChange };
-  }, [content, preview, onChange]);
   // 未知节点整稿只读，不让当前插件的规范化静默删除未来数据。
   // 正文已由 sidecar 校验 Slate 结构；JSON 契约不携带编辑器专用类型。
   const body = content.body as Value;
   const unsupported =
     content.format_version !== 1 || !body.every(knownDocumentNode);
+  const bodyWithTrailingParagraph = useMemo<Value>(
+    () =>
+      !unsupported && body[body.length - 1]?.type === "code_block"
+        ? [
+            ...body,
+            { id: crypto.randomUUID(), type: "p", children: [{ text: "" }] },
+          ]
+        : body,
+    [body, unsupported],
+  );
   const editor = usePlateEditor({
     plugins: [
       BasicBlocksPlugin,
@@ -100,6 +133,7 @@ export function PlateDocument({
       AnswerReferencePlugin,
       ObjectReferencePlugin,
       OpaqueMarkdownPlugin,
+      TrailingBlockPlugin.configure({ options: { allow: ["code_block"] } }),
     ],
     components: Object.fromEntries(
       Array.from(documentElementTypes)
@@ -113,8 +147,21 @@ export function PlateDocument({
       filterInline: false,
       reuseId: true,
     },
-    value: unsupported ? undefined : body,
+    value: unsupported
+      ? undefined
+      : (editor) => editableBody(editor, bodyWithTrailingParagraph),
   });
+  const editable = useMemo(
+    () =>
+      unsupported
+        ? bodyWithTrailingParagraph
+        : editableBody(editor, bodyWithTrailingParagraph),
+    [bodyWithTrailingParagraph, editor, unsupported],
+  );
+  const current = useRef({ content, editable, preview, onChange });
+  useLayoutEffect(() => {
+    current.current = { content, editable, preview, onChange };
+  }, [content, editable, preview, onChange]);
   const { feedback, announcement, onDropCapture } = useAnswerExcerptInsertion(
     editor,
     root,
@@ -175,12 +222,12 @@ export function PlateDocument({
   useLayoutEffect(() => {
     if (
       !unsupported &&
-      JSON.stringify(editor.children) !== JSON.stringify(content.body)
+      JSON.stringify(editor.children) !== JSON.stringify(editable)
     ) {
       replacing.current = true;
       if (undoableUpdate) {
         // AI edits preserve the tree. Verify shape before creating an undo batch.
-        const next = content.body as Value;
+        const next = editable;
         const withoutText = (value: Value) =>
           JSON.stringify(value, (key, entry: unknown) =>
             key === "text" && typeof entry === "string" ? "" : entry,
@@ -213,16 +260,16 @@ export function PlateDocument({
           return;
         }
       }
-      editor.tf.setValue(content.body as Value);
+      editor.tf.setValue(editable);
     }
-  }, [editor, content.body, unsupported, undoableUpdate]);
+  }, [editor, editable, unsupported, undoableUpdate]);
   return (
     <DocumentIdContext.Provider value={documentId}>
       <div
         ref={root}
         role="group"
         aria-label={t("documents.excerpts.dropTarget")}
-        className="relative min-w-0"
+        className="relative min-w-0 in-[.workbench-sheet]:clear-both"
         onDropCapture={captureDrop}
         onDragOverCapture={captureDrop}
       >
@@ -239,13 +286,13 @@ export function PlateDocument({
               const latest = current.current;
               if (
                 !latest.preview &&
-                JSON.stringify(value) !== JSON.stringify(latest.content.body)
+                JSON.stringify(value) !== JSON.stringify(latest.editable)
               )
                 latest.onChange({ ...latest.content, body: value });
             }}
           >
             {documentId || (!preview && !unsupported) ? (
-              <div className="border-border-subtle bg-paper in-[.workbench-sheet]:bg-surface-subtle flex flex-wrap items-start gap-1 border-b p-2 in-[.workbench-sheet]:px-4 in-[.workbench-sheet]:py-1.5">
+              <div className="border-border-subtle bg-paper in-[.workbench-sheet]:bg-surface-raised flex flex-wrap items-start gap-1 border-b p-2 in-[.workbench-sheet]:px-4 in-[.workbench-sheet]:py-1.5">
                 {documentId ? (
                   <DocumentFileMenu
                     content={content}
@@ -264,6 +311,9 @@ export function PlateDocument({
                 ) : null}
               </div>
             ) : null}
+            {titleField && (
+              <div className="workbench-title-row">{titleField}</div>
+            )}
             {unsupported ? (
               <div className="p-4">
                 <p role="status" className="text-label text-muted-foreground">
@@ -278,7 +328,7 @@ export function PlateDocument({
                 onDrop={captureDrop}
                 onDragOver={captureDrop}
                 aria-label={t("documents.body")}
-                className="text-body text-ink caret-primary selection:bg-learning-soft in-[.workbench-sheet]:caret-workbench-accent in-[.workbench-sheet]:selection:bg-workbench-accent-soft in-[.workbench-sheet]:focus-visible:outline-workbench-accent in-[.workbench-sheet]:max-w-reading min-h-64 min-w-0 overflow-x-auto px-5 py-6 leading-relaxed outline-offset-[-2px] focus-visible:outline-2 in-[.workbench-sheet]:mx-auto in-[.workbench-sheet]:text-base"
+                className="workbench-prose text-body text-ink caret-primary selection:bg-learning-soft in-[.workbench-sheet]:caret-workbench-accent in-[.workbench-sheet]:selection:bg-workbench-accent-soft in-[.workbench-sheet]:focus-visible:outline-workbench-accent min-h-64 min-w-0 overflow-x-auto px-5 py-6 leading-relaxed outline-offset-[-2px] focus-visible:outline-2"
               />
             )}
           </Plate>

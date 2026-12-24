@@ -12,6 +12,7 @@ import { documentDropPosition } from "@/features/documents/objectReferences";
 import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
 import { dropTargetForTextSelection } from "@atlaskit/pragmatic-drag-and-drop/adapter/drop-target-for-text-selection";
 import { monitorForTextSelection } from "@atlaskit/pragmatic-drag-and-drop/adapter/monitor-for-text-selection";
+import { answerReferenceChildren } from "@/features/documents/documentMarkdown";
 import {
   answerExcerptApi,
   answerSourceElements,
@@ -30,12 +31,13 @@ function insertExcerpt(
     (editor.selection
       ? editor.selection.focus.path[0] + 1
       : editor.children.length);
+  const id = crypto.randomUUID();
   editor.tf.insertNodes(
     {
-      id: crypto.randomUUID(),
+      id,
       type: "answer_reference",
       excerpt,
-      children: [{ text: "" }],
+      children: answerReferenceChildren(editor, excerpt, id),
     },
     { at: [at], select: true },
   );

@@ -134,7 +134,11 @@ const exchangeRules: MdRules = {
   },
 };
 
-function prepareNode(editor: SlateEditor, node: Descendant): Descendant {
+function prepareNode(
+  editor: SlateEditor,
+  node: Descendant,
+  createId: () => string,
+): Descendant {
   if (!ElementApi.isElement(node)) return node;
   const children: Descendant[] = [];
   for (const child of node.children) {
@@ -145,18 +149,22 @@ function prepareNode(editor: SlateEditor, node: Descendant): Descendant {
       (!previous || editor.api.isInline(previous))
     )
       children.push({ text: "" });
-    children.push(prepareNode(editor, child));
+    children.push(prepareNode(editor, child, createId));
   }
   const last = children[children.length - 1];
   if (last && editor.api.isInline(last)) children.push({ text: "" });
-  return { ...node, id: crypto.randomUUID(), children };
+  return { ...node, id: createId(), children };
 }
 
 function opaqueMarkdown(raw: string): TElement {
   return { type: opaqueMarkdownType, raw, children: [{ text: "" }] };
 }
 
-export function importDocumentMarkdown(editor: SlateEditor, source: string) {
+export function importDocumentMarkdown(
+  editor: SlateEditor,
+  source: string,
+  createId: () => string = () => crypto.randomUUID(),
+) {
   // Parse as Markdown only. Unsupported blocks keep their exact source, including nested syntax.
   const ast = markdownToAstProcessor(editor, source, {
     remarkPlugins,
@@ -195,7 +203,7 @@ export function importDocumentMarkdown(editor: SlateEditor, source: string) {
         ? [raw(node)]
         : blocks[index],
     )
-    .map((node) => prepareNode(editor, node)) as TElement[];
+    .map((node) => prepareNode(editor, node, createId)) as TElement[];
 }
 
 const markdownProperties: Readonly<Record<string, readonly string[]>> = {
@@ -237,6 +245,25 @@ const paragraph = (text: string): TElement => ({
   type: "p",
   children: [{ text }],
 });
+
+export function answerReferenceChildren(
+  editor: SlateEditor,
+  excerpt: AnswerExcerpt,
+  referenceId: string,
+): TElement[] {
+  let index = 0;
+  // Stable child IDs preserve the caret when opening a saved legacy excerpt again.
+  const createId = () => `${referenceId}:excerpt:${index++}`;
+  const plain = (text: string) =>
+    text.split(/\r?\n/).map((line) => ({ ...paragraph(line), id: createId() }));
+  if (excerpt.is_selection) return plain(excerpt.content);
+  const blocks = importDocumentMarkdown(editor, excerpt.content, createId);
+  return blocks.length
+    ? blocks.flatMap((block) =>
+        block.type === opaqueMarkdownType ? plain(String(block.raw)) : [block],
+      )
+    : plain(excerpt.content);
+}
 const link = (url: string, text: string): TElement => ({
   type: "a",
   url,
@@ -259,7 +286,11 @@ function staticReference(node: TElement, labels: ExportLabels) {
       },
       {
         type: "blockquote",
-        children: excerpt.content.split(/\r?\n/).map(paragraph),
+        children: ElementApi.isElement(node.children[0])
+          ? node.children.flatMap((child) =>
+              ElementApi.isElement(child) ? exportBlocks(child, labels) : [],
+            )
+          : excerpt.content.split(/\r?\n/).map(paragraph),
       },
       ...excerpt.citations.map((citation) =>
         paragraph(

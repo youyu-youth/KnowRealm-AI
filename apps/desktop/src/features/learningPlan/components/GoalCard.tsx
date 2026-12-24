@@ -31,7 +31,7 @@ export function GoalCard({
   return (
     <section
       aria-label={t("learningPlan.goalCard.label")}
-      className="bg-surface-raised border-border-subtle rounded-md border px-5 py-4"
+      className="bg-surface-raised border-border-subtle rounded-md border px-5 py-4 in-[.workbench-sheet]:border-0 in-[.workbench-sheet]:p-0"
     >
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
@@ -43,11 +43,11 @@ export function GoalCard({
               {t(GOAL_STATUS_LABEL_KEYS[goal.status])}
             </span>
           </div>
-          <h2 className="text-section font-section text-ink-strong mt-2">
+          <h2 className="text-section font-section text-ink-strong in-[.workbench-sheet]:font-course-display mt-2 in-[.workbench-sheet]:text-xl">
             {goal.title}
           </h2>
         </div>
-        <dl className="text-label text-ink-muted grid grid-cols-1 gap-x-8 gap-y-1 sm:grid-cols-3">
+        <dl className="text-label text-ink-muted grid grid-cols-1 gap-x-8 gap-y-1 in-[.workbench-sheet]:grid-cols-1 sm:grid-cols-3 @sm:in-[.workbench-sheet]:grid-cols-3">
           <div>
             <dt className="text-ink-faint">
               {t("learningPlan.goalCard.deadline")}

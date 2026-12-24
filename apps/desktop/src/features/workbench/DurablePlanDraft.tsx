@@ -168,6 +168,7 @@ export function DurablePlanDraft({
       {!settled ? (
         <div className="border-border-subtle flex flex-wrap gap-2 border-t pt-4">
           <Button
+            className="workbench-confirm"
             size="sm"
             disabled={blocked || planDraftItemCount(payload) === 0}
             onClick={() =>

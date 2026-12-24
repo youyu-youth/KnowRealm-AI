@@ -14,15 +14,7 @@ import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import type { components } from "@knowrealm/api-types";
 import type { AnswerNavigation } from "@/features/documents/answerExcerpts";
-import {
-  CalendarDays,
-  FilePenLine,
-  FileText,
-  ListChecks,
-  ListTree,
-  Sparkles,
-  Target,
-} from "lucide-react";
+import { WorkbenchDirectory } from "@/features/workbench/WorkbenchDirectory";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
@@ -30,9 +22,8 @@ import {
   itemKey,
   useWorkbenchItems,
   workbenchKey,
-  type WorkbenchItem,
 } from "@/features/workbench/api";
-import { itemTitle, itemStatus } from "@/features/workbench/itemLabels";
+import { itemTitle, itemIcons } from "@/features/workbench/itemLabels";
 import { WorkbenchContext } from "@/features/workbench/WorkbenchContext";
 import { WorkbenchResizeHandle } from "@/features/workbench/WorkbenchResizeHandle";
 import {
@@ -40,15 +31,6 @@ import {
   useWorkbenchStore,
   type WorkbenchLayout,
 } from "@/features/workbench/workbenchStore";
-
-const itemIcons = {
-  goal: Target,
-  plan: CalendarDays,
-  proposal: ListChecks,
-  run: ListTree,
-  generation: Sparkles,
-  document: FilePenLine,
-} satisfies Record<WorkbenchItem["kind"], typeof FileText>;
 
 export function ChatWorkbench({
   sessionId,
@@ -73,7 +55,7 @@ export function ChatWorkbench({
   const root = useRef<HTMLDivElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
-  const compactDirectory = useRef<HTMLElement>(null);
+  const shortcutBar = useRef<HTMLElement>(null);
   const stopLocating = useRef<(() => void) | null>(null);
   useEffect(() => () => stopLocating.current?.(), []);
   const sendMessage = useRef<((text: string) => void) | null>(null);
@@ -132,8 +114,46 @@ export function ChatWorkbench({
   const showChat =
     !maximized && (!single || !layout.open || pane === "chat") && !toolsOnly;
   const showTools = layout.tools && (toolsVisible || toolsOnly);
+  const showDirectory = available && directoryVisible && showWorkbench;
+  const compact = layout.directory && !directoryVisible;
+  const shortcuts = compact
+    ? items
+    : layout.keys
+        .map((key) => items.find((item) => itemKey(item) === key))
+        .filter((item) => item !== undefined);
+  const navigation =
+    showWorkbench && available && shortcuts.length > 0 ? (
+      <nav
+        ref={shortcutBar}
+        aria-label={t(
+          compact ? "chat.workbench.directory" : "chat.workbench.catalog.open",
+        )}
+        className="workbench-tabs flex min-w-0 overflow-x-auto"
+      >
+        {shortcuts.map((item) => {
+          const Icon = itemIcons[item.kind];
+          const title = itemTitle(item, t);
+          return (
+            <Button
+              key={itemKey(item)}
+              size="sm"
+              variant="ghost"
+              className="text-ink border-border-subtle hover:bg-surface-subtle aria-current:bg-surface-raised aria-current:text-ink-strong focus-visible:border-workbench-accent h-10 max-w-full cursor-pointer gap-2 rounded-none border-r px-4 aria-current:font-semibold"
+              aria-current={
+                layout.focused === itemKey(item) ? "true" : undefined
+              }
+              title={title}
+              onClick={() => openItem(itemKey(item))}
+            >
+              <Icon aria-hidden="true" />
+              <span className="max-w-44 truncate">{title}</span>
+            </Button>
+          );
+        })}
+      </nav>
+    ) : null;
   useEffect(() => {
-    const directory = compactDirectory.current;
+    const directory = shortcutBar.current;
     const selected = directory?.querySelector<HTMLElement>(
       '[aria-current="true"]',
     );
@@ -153,6 +173,7 @@ export function ChatWorkbench({
     return () => observer.disconnect();
   }, [
     layout.focused,
+    layout.keys,
     layout.directory,
     directoryVisible,
     items,
@@ -381,6 +402,8 @@ export function ChatWorkbench({
           single={single}
           toolsVisible={toolsVisible}
           showTools={showTools}
+          showDirectory={showDirectory}
+          navigation={!compact && navigation}
         />
         <div className="flex min-h-0 min-w-0 flex-1">
           <div
@@ -419,99 +442,45 @@ export function ChatWorkbench({
             hidden={!showWorkbench}
             className={cn("min-h-0 min-w-0 flex-1", showWorkbench && "flex")}
           >
-            {available && layout.directory ? (
+            {showDirectory ? (
               <>
-                <nav
-                  aria-label={t("chat.workbench.directory")}
-                  className={cn(
-                    "bg-surface-subtle min-h-0 shrink-0 overflow-y-auto overscroll-contain px-3 py-3",
-                    !directoryVisible && "hidden",
-                  )}
-                  style={{
-                    width: `${preview.directoryWidth ?? layout.directoryWidth}rem`,
+                <WorkbenchDirectory
+                  key={sessionId}
+                  items={items}
+                  focused={layout.focused}
+                  sessionId={sessionId}
+                  openItem={openItem}
+                  width={preview.directoryWidth ?? layout.directoryWidth}
+                />
+                <WorkbenchResizeHandle
+                  label={t("chat.workbench.resizeDirectory")}
+                  value={preview.directoryWidth ?? layout.directoryWidth}
+                  min={10}
+                  max={20}
+                  defaultValue={12}
+                  onPreview={(directoryWidth) => setPreview({ directoryWidth })}
+                  onCommit={(directoryWidth) => {
+                    patch({ directoryWidth });
+                    setPreview({});
                   }}
-                >
-                  <div className="text-label text-ink-neutral mb-2 flex items-center gap-2 px-2.5 py-1.5 font-semibold select-none">
-                    <ListTree
-                      className="size-3.5 shrink-0"
-                      aria-hidden="true"
-                    />
-                    {t("chat.workbench.directory")}
-                    <span className="bg-surface-strong text-ink-neutral ml-auto min-w-5 rounded-sm px-1 text-center tabular-nums">
-                      {items.length}
-                    </span>
-                  </div>
-                  {(["content", "activity"] as const).map((group) => {
-                    const entries = items.filter(
-                      (item) =>
-                        ["document", "plan", "goal"].includes(item.kind) ===
-                        (group === "content"),
-                    );
-                    return entries.length ? (
-                      <div key={group} className="mb-5">
-                        <h3 className="text-label text-muted-foreground px-2.5 pt-3 pb-2 font-medium">
-                          {t(`chat.workbench.catalog.${group}`)}
-                        </h3>
-                        {entries.map((item) => {
-                          const Icon = itemIcons[item.kind];
-                          return (
-                            <Button
-                              key={itemKey(item)}
-                              variant="ghost"
-                              size="sm"
-                              className="workbench-directory-item text-ink aria-current:bg-workbench-accent-soft aria-current:text-ink-strong focus-visible:ring-workbench-accent mb-1 h-auto w-full cursor-pointer items-start justify-start gap-2.5 rounded-md px-2.5 py-2.5 text-left transition-colors motion-reduce:transition-none"
-                              aria-current={
-                                layout.focused === itemKey(item)
-                                  ? "true"
-                                  : undefined
-                              }
-                              title={itemTitle(item, t)}
-                              onClick={() => openItem(itemKey(item))}
-                            >
-                              <Icon
-                                className="mt-0.5 shrink-0"
-                                aria-hidden="true"
-                              />
-                              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                                <span className="line-clamp-2 w-full break-words whitespace-normal">
-                                  {itemTitle(item, t)}
-                                </span>
-                                <span className="text-label text-muted-foreground flex flex-wrap gap-x-2 gap-y-0.5 font-normal">
-                                  <span>
-                                    {t(`chat.workbench.kind.${item.kind}`)}
-                                  </span>
-                                  <span>{itemStatus(item, t)}</span>
-                                </span>
-                              </span>
-                            </Button>
-                          );
-                        })}
-                      </div>
-                    ) : null;
-                  })}
-                </nav>
-                {directoryVisible ? (
-                  <WorkbenchResizeHandle
-                    label={t("chat.workbench.resizeDirectory")}
-                    value={preview.directoryWidth ?? layout.directoryWidth}
-                    min={10}
-                    max={20}
-                    defaultValue={12}
-                    onPreview={(directoryWidth) =>
-                      setPreview({ directoryWidth })
-                    }
-                    onCommit={(directoryWidth) => {
-                      patch({ directoryWidth });
-                      setPreview({});
-                    }}
-                  />
-                ) : null}
+                />
               </>
             ) : null}
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
               <h2 className="sr-only">{t("chat.workbench.title")}</h2>
+              {compact && navigation ? (
+                <div className="border-border-subtle bg-paper shrink-0 border-b">
+                  {navigation}
+                </div>
+              ) : null}
               <div
                 ref={surface}
+                onFocusCapture={(event) => {
+                  const key = event.target.closest<HTMLElement>(
+                    "[data-workbench-key]",
+                  )?.dataset.workbenchKey;
+                  if (key && key !== layout.focused) patch({ focused: key });
+                }}
                 className="workbench-canvas @container min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain"
               >
                 <div ref={content}>
@@ -542,42 +511,6 @@ export function ChatWorkbench({
                     </p>
                   ) : (
                     <>
-                      {layout.directory &&
-                      !directoryVisible &&
-                      items.length > 0 ? (
-                        <nav
-                          ref={compactDirectory}
-                          aria-label={t("chat.workbench.directory")}
-                          className="workbench-tabs border-border-subtle bg-paper flex gap-1 overflow-x-auto border-b px-3 py-2"
-                        >
-                          {items.map((item) => {
-                            const Icon = itemIcons[item.kind];
-                            return (
-                              <Button
-                                key={itemKey(item)}
-                                size="sm"
-                                variant="ghost"
-                                className="text-ink aria-current:bg-workbench-accent-soft aria-current:text-ink-strong focus-visible:ring-workbench-accent max-w-full cursor-pointer rounded-md transition-colors motion-reduce:transition-none"
-                                aria-current={
-                                  layout.focused === itemKey(item)
-                                    ? "true"
-                                    : undefined
-                                }
-                                title={itemTitle(item, t)}
-                                onClick={() => openItem(itemKey(item))}
-                              >
-                                <Icon aria-hidden="true" />
-                                <span className="truncate">
-                                  {itemTitle(item, t)}
-                                </span>
-                                <span className="text-label text-muted-foreground font-normal">
-                                  {t(`chat.workbench.kind.${item.kind}`)}
-                                </span>
-                              </Button>
-                            );
-                          })}
-                        </nav>
-                      ) : null}
                       <WorkbenchViews
                         items={items}
                         layout={layout}

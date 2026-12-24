@@ -15,7 +15,7 @@ KnowRealm-AI 是本地优先的个人学习与工作 Agent 工作台，桌面端
 | Chat计划工作台01～09 | 多对象布局、持久草稿、人工编辑、绑定追问、AI改稿、生成恢复、批量新建和固定版本延展 | 票面均为 ready-for-human；P0-A尚未关票，见[09实施与验收](.scratch/chat-workbench/implementation-09.md) |
 | 右侧工作台界面 | 分组目录与选中标记、紧凑布局操作组、独立正文工作面和文稿标题层级 | 提交前32项定向回归、范围检查与构建通过；六主题/中英窄窗的浏览器证据见[视觉优化记录](.scratch/chat-workbench/workbench-ui-redesign-20261115.md)，本轮原生与系统缩放待验 |
 | 文稿工作台10～11 | Plate编辑、手动保存与离开提醒、跨聊天同稿、列表/副本、历史恢复和软删恢复；Agent查询和受控管理，knowledge只读 | 手动保存相关42项回归及独立真实桌面、六主题检查通过；原票仍为 ready-for-human，边界见[手动保存验收](.scratch/chat-workbench/implementation-manual-save.md)、[11管理历史](.scratch/chat-workbench/implementation-11.md) |
-| 回答摘录12 | 整条/选区加入新稿或已有稿、独立来源快照、原文校验、拖放/撤销与回跳位置；修复上下移动旧位置及空行阻隔 | ready-for-human；原功能150baa1，排序修复相关17项及真实WebView2交换/撤销/保存重开通过，规范/类型/构建通过；未重跑整仓全量，见[12实施记录](.scratch/chat-workbench/implementation-12.md) |
+| 回答摘录12 | 整条/选区加入工作稿，支持拖放、排序、撤销及回跳；摘录可直接编辑，保留原出处；聊天中新稿默认按对话编号 | ready-for-human；编号和编辑的定向测试及真实 WebView2 保存重开通过，见[12实施记录](.scratch/chat-workbench/implementation-12.md) |
 | 业务引用13 | 知识点/习题来源引用、无答案预览、范围校验、拖放排序/撤销与原对象定位 | 3ff76ef实现、29aa6cd修补，ready-for-human；相关后端25项、前端50项及修补后39项/最后2项、规范/类型/契约通过，双轴复核无未解决项；真实桌面六主题中英及窄窗复验通过，全量边界见[13实施记录](.scratch/chat-workbench/implementation-13.md) |
 | 文件交换14 | Plate 文稿插入与导出 Markdown、静态引用与未知原文、现有资料捕获/处理回执、完整备份恢复 | ready-for-human；转换、回执、真实 API/Worker 与 WebView2 通过；输入法、资源管理器拖放和系统缩放留人工验收，见[14工单](.scratch/chat-workbench/issues/14-markdown-exchange-and-file-import.md) |
 | AI 文稿修改15 | 选区、节点与全文修改，沿用三档授权、建议对比、版本历史及操作回执 | ready-for-human；真实 API/Worker 与 WebView2 使用模型替身通过，真实模型、输入法及用户的系统缩放待验，见[15工单](.scratch/chat-workbench/issues/15-ai-document-editing.md) |

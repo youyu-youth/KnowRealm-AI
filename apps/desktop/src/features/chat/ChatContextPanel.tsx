@@ -18,6 +18,8 @@ import {
 import { AppTooltip } from "@/components/common/AppTooltip";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { WorkbenchOutline } from "@/features/workbench/WorkbenchOutline";
 import { chatApi } from "@/features/chat/api/chatSessions";
 import { chatKeys } from "@/features/chat/api/keys";
 import type { ChatCitation, ChatSession } from "@/features/chat/api/types";
@@ -115,30 +117,29 @@ export function ChatContextPanel({
           .length
       : recordOptions.data?.length;
 
-  return (
+  const documentId =
+    embedded && focusedItem?.kind === "document" ? focusedItem.id : null;
+  const panel = (
     <aside
       className={
         embedded
-          ? "bg-paper [&>section]:border-border-subtle flex h-full min-w-0 flex-col gap-1 overflow-y-auto overscroll-contain px-4 pb-4 [&>section]:border-b [&>section]:px-0 [&>section]:py-4"
+          ? "bg-surface-raised [&>section]:border-border-subtle flex h-full min-w-0 flex-col overflow-y-auto overscroll-contain px-4 pb-4 [&>section]:border-b [&>section]:px-0 [&>section]:py-4"
           : "border-border-subtle max-data:hidden flex w-80 shrink-0 flex-col overflow-y-auto border-l"
       }
       aria-label={t("chat.context.label")}
     >
-      {embedded ? (
-        <header className="border-border-subtle bg-paper sticky top-0 z-10 -mx-4 shrink-0 border-b px-4 py-3 select-none">
+      {embedded && !documentId ? (
+        <header className="border-border-subtle bg-surface-raised sticky top-0 z-10 -mx-4 shrink-0 border-b px-4 py-3 select-none">
           <div className="text-ink-strong flex items-center gap-2 text-sm font-semibold">
-            <Layers
-              aria-hidden="true"
-              className="text-workbench-accent size-4"
-            />
+            <Layers aria-hidden="true" className="size-4" />
             {t("chat.context.label")}
           </div>
         </header>
       ) : null}
-      {embedded && focusedItem ? (
-        <div className="text-label text-ink-muted flex flex-col gap-1 pt-3">
+      {embedded && focusedItem && !documentId ? (
+        <div className="text-label text-muted-foreground border-border-subtle flex flex-col gap-1 border-b py-4">
           <span>{t("chat.workbench.selectedItem")}</span>
-          <span className="text-ink max-w-full font-medium wrap-break-word">
+          <span className="text-ink-strong font-course-display max-w-full text-base font-semibold wrap-break-word">
             {itemTitle(focusedItem, t)}
           </span>
         </div>
@@ -254,9 +255,16 @@ export function ChatContextPanel({
         <ChatAuthModeSection sessionId={sessionId} />
       )}
 
-      <section className="px-5 pt-6">
+      <section
+        className={documentId && citations.length ? "order-first" : "px-5 pt-6"}
+      >
         <h2 className="text-section font-section text-ink-strong">
           {t("chat.context.citations")}
+          {embedded && citations.length > 0 && (
+            <span className="text-label bg-surface-subtle ml-2 rounded-sm px-1.5 tabular-nums">
+              {citations.length}
+            </span>
+          )}
         </h2>
         {citations.length > 0 ? (
           <div className="-mx-2 mt-2">
@@ -379,6 +387,37 @@ export function ChatContextPanel({
         citations={citations}
       />
     </aside>
+  );
+  if (!documentId) return panel;
+  return (
+    <Tabs defaultValue="context" className="bg-surface-raised h-full gap-0">
+      <TabsList
+        variant="line"
+        className="border-border-subtle w-full shrink-0 justify-start gap-3 rounded-none border-b px-3 py-0 group-data-horizontal/tabs:h-11"
+      >
+        <TabsTrigger
+          value="context"
+          className="aria-selected:border-b-workbench-accent h-full flex-none cursor-pointer rounded-none border-b-2 after:hidden aria-selected:font-semibold"
+        >
+          {t("chat.context.label")}
+        </TabsTrigger>
+        <TabsTrigger
+          value="outline"
+          className="aria-selected:border-b-workbench-accent h-full flex-none cursor-pointer rounded-none border-b-2 after:hidden aria-selected:font-semibold"
+        >
+          {t("chat.workbench.outline")}
+        </TabsTrigger>
+      </TabsList>
+      <TabsContent value="context" className="min-h-0" keepMounted>
+        {panel}
+      </TabsContent>
+      <TabsContent
+        value="outline"
+        className="min-h-0 overflow-y-auto px-3 py-4"
+      >
+        <WorkbenchOutline key={documentId} documentId={documentId} />
+      </TabsContent>
+    </Tabs>
   );
 }
 

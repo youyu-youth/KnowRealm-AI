@@ -38,6 +38,7 @@ type ImportVariables = {
 };
 
 type DocumentImportDialogProps = {
+  className?: string;
   initialCourseId?: string | null;
   initialFiles?: File[];
   returnFocus?: RefObject<HTMLElement | null>;
@@ -47,6 +48,7 @@ type DocumentImportDialogProps = {
 };
 
 export function DocumentImportDialog({
+  className,
   open,
   onOpenChange,
   onAccepted,
@@ -121,7 +123,7 @@ export function DocumentImportDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
-        className="sm:max-w-lg"
+        className={`sm:max-w-lg ${className ?? ""}`}
         showCloseButton={false}
         finalFocus={returnFocus}
       >

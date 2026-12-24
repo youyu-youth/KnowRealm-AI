@@ -1,8 +1,9 @@
+import { ProposalPanel } from "./ProposalPanel";
 import { OpenDocumentButton } from "@/features/documents/OpenDocumentButton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { ArrowRight, RotateCcw, ShieldCheck, Undo2 } from "lucide-react";
+import { ArrowRight, RotateCcw, ShieldCheck, Undo2, Zap } from "lucide-react";
 import { agentKeys } from "@/features/agent/api/authMode";
 import {
   operationHistoryApi,
@@ -176,13 +177,7 @@ export function ChatExecutedOperationCard({
   }
 
   return (
-    <section
-      aria-label={t("chat.executedOperation.panelTitle")}
-      className="border-border/60 mt-2 flex flex-col gap-2 rounded-md border px-3 py-2"
-    >
-      <p className="text-label text-muted-foreground">
-        {t("chat.executedOperation.panelTitle")}
-      </p>
+    <ProposalPanel title={t("chat.executedOperation.panelTitle")} icon={Zap}>
       {direct.map((operation) => {
         const authorization = authorizationOf(operation);
         const succeeded = operation.status === "SUCCEEDED";
@@ -200,7 +195,7 @@ export function ChatExecutedOperationCard({
         return (
           <div
             key={operation.id}
-            className="bg-surface-subtle flex flex-col gap-1.5 rounded-md px-2.5 py-1.5"
+            className="border-border flex flex-col gap-1.5 not-first-of-type:border-t not-first-of-type:pt-3"
           >
             <p className="text-label text-ink flex items-center gap-1.5 font-medium">
               <ShieldCheck
@@ -310,6 +305,6 @@ export function ChatExecutedOperationCard({
           {t("chat.executedOperation.historyPurged", { count: purgedCount })}
         </p>
       ) : null}
-    </section>
+    </ProposalPanel>
   );
 }

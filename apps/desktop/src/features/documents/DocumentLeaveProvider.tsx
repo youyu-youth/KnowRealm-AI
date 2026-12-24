@@ -1,3 +1,4 @@
+import "./documentOverlays.css";
 import {
   useCallback,
   useEffect,
@@ -115,7 +116,7 @@ export function DocumentLeaveProvider({ children }: { children: ReactNode }) {
           if (!open) finish(false);
         }}
       >
-        <DialogContent>
+        <DialogContent className="document-overlay sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
               {t(
@@ -150,11 +151,11 @@ export function DocumentLeaveProvider({ children }: { children: ReactNode }) {
             <p role="status">{t("documents.leaveRemaining")}</p>
           ) : null}
           <DialogFooter>
-            <Button variant="secondary" onClick={() => finish(false)}>
+            <Button variant="ghost" onClick={() => finish(false)}>
               {t("documents.cancel")}
             </Button>
             <Button
-              variant="secondary"
+              variant="ghost"
               disabled={busy}
               onClick={() => {
                 request?.documents.forEach(({ id }) =>
@@ -165,7 +166,11 @@ export function DocumentLeaveProvider({ children }: { children: ReactNode }) {
             >
               {t("documents.discard")}
             </Button>
-            <Button disabled={busy} onClick={() => void saveAndLeave()}>
+            <Button
+              className="document-primary"
+              disabled={busy}
+              onClick={() => void saveAndLeave()}
+            >
               {t(
                 busy
                   ? "documents.saving"

@@ -1,8 +1,9 @@
+import { ProposalPanel } from "./ProposalPanel";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { X } from "lucide-react";
+import { ListTodo, X } from "lucide-react";
 import { BatchRepreviewActions } from "@/features/workbench/BatchRepreviewActions";
 
 import { AgentRunProgress } from "@/features/agent/AgentRunProgress";
@@ -198,14 +199,8 @@ export function ChatBatchPlanCard({
   };
 
   return (
-    <section
-      aria-label={t("chat.batchPlan.panelTitle")}
-      className="border-border/60 mt-2 flex flex-col gap-2 rounded-md border px-3 py-2"
-    >
-      <p className="text-label text-muted-foreground">
-        {t("chat.batchPlan.panelTitle")}
-      </p>
-      <ul className="flex flex-col gap-2">
+    <ProposalPanel title={t("chat.batchPlan.panelTitle")} icon={ListTodo}>
+      <ul className="divide-border divide-y [&>li:not(:first-child)]:pt-3 [&>li:not(:last-child)]:pb-3">
         {plans.map((proposal) => {
           const status = overrides[proposal.id] ?? proposal.status;
           return (
@@ -269,7 +264,7 @@ export function ChatBatchPlanCard({
           {error}
         </p>
       ) : null}
-    </section>
+    </ProposalPanel>
   );
 }
 
@@ -293,7 +288,7 @@ function ActionablePlan({
   const items = payload.items ?? [];
   const version = payload.plan_version ?? 1;
   return (
-    <div className="bg-surface-subtle flex flex-col gap-2 rounded-md px-2.5 py-2">
+    <div className="flex min-w-0 flex-col gap-2">
       {proposal.status === "FAILED" ? (
         <p role="alert" className="text-destructive text-label">
           {proposal.error_code

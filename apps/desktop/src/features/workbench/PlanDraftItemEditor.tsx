@@ -88,11 +88,11 @@ export function PlanDraftItemEditor({
       )}
     >
       {showPhase ? (
-        <label className="text-label text-ink-neutral bg-surface-subtle flex flex-wrap items-center gap-2 px-2.5 py-2 font-medium">
+        <label className="text-label text-muted-foreground flex flex-wrap items-center gap-2 py-1 font-medium">
           {t("chat.planDraft.phase")}
           <Input
             disabled={phaseLocked}
-            className="min-w-0 flex-1 basis-40"
+            className="font-course-display text-ink-strong hover:border-border-subtle min-w-0 flex-1 basis-40 rounded-sm border-transparent font-semibold md:text-lg dark:bg-transparent"
             maxLength={60}
             aria-label={t("chat.planDraft.phase")}
             value={phaseInput ?? phaseTitle}

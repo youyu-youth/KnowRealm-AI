@@ -45,7 +45,7 @@ export function DocumentLibrary({
         {t("documents.library")}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="bg-surface-overlay [&_button:disabled]:bg-surface-subtle [&_button:disabled]:text-muted-foreground [&_button]:border-0 [&_button]:disabled:opacity-100">
+        <DialogContent className="document-overlay sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{t("documents.library")}</DialogTitle>
           </DialogHeader>
@@ -60,7 +60,8 @@ export function DocumentLibrary({
                 <Button
                   key={value}
                   size="sm"
-                  variant={scope === value ? "default" : "secondary"}
+                  variant="ghost"
+                  className="aria-pressed:bg-workbench-accent-soft aria-pressed:text-workbench-accent"
                   aria-pressed={scope === value}
                   onClick={() => {
                     setScope(value);
@@ -80,13 +81,13 @@ export function DocumentLibrary({
               setOffset(0);
             }}
           />
-          <div className="max-h-96 min-h-32 overflow-y-auto">
+          <div className="max-h-96 min-h-32 overflow-y-auto overscroll-contain">
             {list.isPending ? (
               <p role="status">{t("documents.loading")}</p>
             ) : list.isError ? (
               <div role="alert">
                 <p>{list.error.message}</p>
-                <Button variant="secondary" onClick={() => void list.refetch()}>
+                <Button variant="ghost" onClick={() => void list.refetch()}>
                   {t("documents.retryLoad")}
                 </Button>
               </div>
@@ -145,7 +146,7 @@ export function DocumentLibrary({
           ) : null}
           <div className="flex items-center justify-between gap-2">
             <Button
-              variant="secondary"
+              variant="ghost"
               size="sm"
               disabled={!offset || list.isFetching}
               onClick={() => setOffset(Math.max(0, offset - 30))}
@@ -156,7 +157,7 @@ export function DocumentLibrary({
               {t("documents.total", { count: list.data?.total ?? 0 })}
             </span>
             <Button
-              variant="secondary"
+              variant="ghost"
               size="sm"
               disabled={
                 !list.data || offset + 30 >= list.data.total || list.isFetching
