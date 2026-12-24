@@ -1,6 +1,6 @@
 # 项目交接
 
-更新：2026-12-23。本文只保留当前状态、未关闭问题、下一步和证据入口。
+更新：2026-12-24。本文只保留当前状态、未关闭问题、下一步和证据入口。
 维护：不超过200行、8000字符；详细实现及测试经过放在对应实施记录，完成或失效的事项及时替换。
 
 ## 当前状态
@@ -24,6 +24,7 @@ KnowRealm-AI 是本地优先的个人学习与工作 Agent 工作台，桌面端
 | 会话上下文管理 | 完整输入预算、持久摘要、受限原文/大输出取回、固定/排除/重置及旧历史纳入 | 01～05已实现，06为 ready-for-human，完整真实验收未完成；见[06验收票](.scratch/agent-context/issues/06-upgrade-and-real-runtime-acceptance.md) |
 | 多助手协作 | general/knowledge独立入口、共享装配、受限本地知识委派、父子预算与持久恢复 | 01～03已实现，04尚不具备完整通过条件；见[验收与阻塞项](.scratch/multi-agent-refactor/validation.md) |
 | 计划项学习闭环 | 资料学习、要求确认、精确题集准备、独立练习、评分恢复及历史 | 01～04已实现，05为 ready-for-human；见[交付验收](.scratch/plan-item-learning-loop/05-implementation.md)、[练习界面复验](.scratch/plan-item-learning-loop/practice-ui-implementation.md) |
+| 今日学习轨道 | 本地接口提供音频时长、知识空间掌握度、活跃时段和练习正确率；轨道只显示统计 | 验收范围与记录见[学习轨道工单](.scratch/learning-stats/issues/04-learning-orbit-real-data.md) |
 | CI相关快检 | 现有checks包含预算、回答摘录及对象引用回归；仅修改新增引用测试也触发 | 引用/摘录/文稿后端25项通过；范围自检31类路径/3类基点及Git失败传播通过，前端documents已纳入，远端CI未执行；以[工作流](.github/workflows/check.yml)为准 |
 | 原生拖放验收复用 | 专用调试程序启动/连接、独立数据、配置恢复、原生文字拖放场景和分阶段失败记录 | 环境自检6项、真实WebView2场景6项通过（34.67秒）；复用现有检查，无新增依赖或产品改动，入口见[验证约定](docs/agents/validation.md#原生摘录与拖放的复用入口) |
 | 重复失败专项 | 条件复用旧失败归属证据，修复图标、材料内容块兼容、启动占用检查及测试准备/顺序问题 | 已提交1b5c737；后端102项、前端23项及规范/类型/构建通过，快检接入现有CI；未重跑整仓全量，详见[失败登记与修复](.scratch/validation-reliability/known-failures.md) |

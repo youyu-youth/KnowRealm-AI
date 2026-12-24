@@ -452,31 +452,19 @@
         "unitH": "h",
         "sampleTag": "Sample",
         "legendLabel": "Legend",
-        "radarTitle": "Subject ability radar",
+        "radarTitle": "Knowledge space mastery",
         "distributionTitle": "Study time distribution",
-        "focusTitle": "Learning focus",
-        "progressTitle": "Learning progress",
-        "thisWeek": "This week",
-        "lastWeek": "Last week",
-        "distributionTotal": "Total this week",
-        "radarChartLabel": "Subject ability radar chart",
+        "focusTitle": "Learning activity by hour",
+        "progressTitle": "Practice accuracy",
+        "distributionTotal": "Weekly audio",
+        "radarChartLabel": "Knowledge space mastery radar chart",
         "distributionChartLabel": "Study time distribution donut chart",
-        "focusChartLabel": "Learning focus distribution chart",
-        "progressChartLabel": "Learning progress trend chart",
-        "series": {
-          "knowledgePoints": "Knowledge Points mastered",
-          "reviewAccuracy": "Review accuracy",
-          "ability": "Overall ability"
-        },
-        "subjects": {
-          "math": "Advanced Math",
-          "linearAlgebra": "Linear Algebra",
-          "dataStructure": "Data Structures",
-          "probability": "Probability & Statistics",
-          "english": "English",
-          "csBasics": "CS Fundamentals",
-          "other": "Other"
-        }
+        "focusChartLabel": "Learning activity by hour over the last 30 days",
+        "progressChartLabel": "Practice accuracy over the last 30 days",
+        "activityCount": "Activities: {{count}}",
+        "unassigned": "Unassigned",
+        "other": "Other",
+        "noData": "Not enough data yet"
       }
     },
     "rightRail": {

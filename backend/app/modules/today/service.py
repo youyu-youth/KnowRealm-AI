@@ -208,17 +208,20 @@ class TodayService:
         )
 
     @staticmethod
-    async def stats(session: AsyncSession) -> TodayStatsOut:
+    async def stats(
+        session: AsyncSession, *, total_learning_ms: int | None = None
+    ) -> TodayStatsOut:
         # 双重软删过滤：record 域指标 JOIN records（删记录/课程即回落，不依赖子表级联），
         # 子表自身 deleted_at 按 data-layer 规则同样过滤。
-        total_learning_ms = cast(
-            "int",
-            await session.scalar(
-                select(func.coalesce(func.sum(Record.duration_ms), 0)).where(
-                    Record.deleted_at.is_(None)
-                )
-            ),
-        )
+        if total_learning_ms is None:
+            total_learning_ms = cast(
+                "int",
+                await session.scalar(
+                    select(func.coalesce(func.sum(Record.duration_ms), 0)).where(
+                        Record.deleted_at.is_(None)
+                    )
+                ),
+            )
         record_count = cast(
             "int",
             await session.scalar(

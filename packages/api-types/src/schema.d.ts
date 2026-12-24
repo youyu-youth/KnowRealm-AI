@@ -3150,6 +3150,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/today/learning-orbit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Learning Orbit */
+        get: operations["read_learning_orbit_api_today_learning_orbit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/today/pending-summaries": {
         parameters: {
             query?: never;
@@ -6499,6 +6516,23 @@ export interface components {
          * @enum {string}
          */
         LearningDepth: "BEGINNER" | "INTERMEDIATE" | "ADVANCED";
+        /** LearningOrbitOut */
+        LearningOrbitOut: {
+            /**
+             * Activity By Hour
+             * @description 本地 0 至 23 时的活动次数
+             */
+            activity_by_hour: number[];
+            /** Duration Distribution */
+            duration_distribution: components["schemas"]["OrbitDurationSliceOut"][];
+            /** Mastery */
+            mastery: components["schemas"]["OrbitCourseMasteryOut"][];
+            /** Practice Accuracy */
+            practice_accuracy: components["schemas"]["OrbitAccuracyPointOut"][];
+            stats: components["schemas"]["TodayStatsOut"];
+            /** Trend */
+            trend: components["schemas"]["OrbitDurationPointOut"][];
+        };
         /** LearningResumeOut */
         LearningResumeOut: {
             /** Answered Count */
@@ -7112,6 +7146,59 @@ export interface components {
          * @enum {string}
          */
         OperationStatus: "PLANNED" | "SUCCEEDED" | "FAILED" | "SKIPPED" | "CANCELLED";
+        /** OrbitAccuracyPointOut */
+        OrbitAccuracyPointOut: {
+            /**
+             * Accuracy
+             * @description 正确率（0 到 1），无评分时为 null
+             */
+            accuracy: number | null;
+            /** Correct Count */
+            correct_count: number;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Graded Count */
+            graded_count: number;
+        };
+        /** OrbitCourseMasteryOut */
+        OrbitCourseMasteryOut: {
+            /** Course Id */
+            course_id: string;
+            /** Course Name */
+            course_name: string;
+            /**
+             * Score
+             * @description 已评分概念的平均掌握度（0 到 1）
+             */
+            score: number;
+        };
+        /** OrbitDurationPointOut */
+        OrbitDurationPointOut: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Total Ms */
+            total_ms: number;
+        };
+        /** OrbitDurationSliceOut */
+        OrbitDurationSliceOut: {
+            /** Course Id */
+            course_id: string | null;
+            /** Course Name */
+            course_name: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "course" | "unassigned" | "other";
+            /** Total Ms */
+            total_ms: number;
+        };
         /**
          * OrganizeDuplicateGroup
          * @description 确定性重复组：未软删且同 content_hash 的条目（≥2 才成组）。
@@ -23426,6 +23513,55 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_learning_orbit_api_today_learning_orbit_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningOrbitOut"];
+                };
             };
             /** @description Forbidden */
             403: {

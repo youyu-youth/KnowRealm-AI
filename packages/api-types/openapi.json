@@ -7803,6 +7803,59 @@
         "title": "LearningDepth",
         "type": "string"
       },
+      "LearningOrbitOut": {
+        "properties": {
+          "activity_by_hour": {
+            "description": "本地 0 至 23 时的活动次数",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Activity By Hour",
+            "type": "array"
+          },
+          "duration_distribution": {
+            "items": {
+              "$ref": "#/components/schemas/OrbitDurationSliceOut"
+            },
+            "title": "Duration Distribution",
+            "type": "array"
+          },
+          "mastery": {
+            "items": {
+              "$ref": "#/components/schemas/OrbitCourseMasteryOut"
+            },
+            "title": "Mastery",
+            "type": "array"
+          },
+          "practice_accuracy": {
+            "items": {
+              "$ref": "#/components/schemas/OrbitAccuracyPointOut"
+            },
+            "title": "Practice Accuracy",
+            "type": "array"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/TodayStatsOut"
+          },
+          "trend": {
+            "items": {
+              "$ref": "#/components/schemas/OrbitDurationPointOut"
+            },
+            "title": "Trend",
+            "type": "array"
+          }
+        },
+        "required": [
+          "stats",
+          "trend",
+          "mastery",
+          "duration_distribution",
+          "activity_by_hour",
+          "practice_accuracy"
+        ],
+        "title": "LearningOrbitOut",
+        "type": "object"
+      },
       "LearningResumeOut": {
         "properties": {
           "answered_count": {
@@ -9499,6 +9552,133 @@
         ],
         "title": "OperationStatus",
         "type": "string"
+      },
+      "OrbitAccuracyPointOut": {
+        "properties": {
+          "accuracy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "正确率（0 到 1），无评分时为 null",
+            "title": "Accuracy"
+          },
+          "correct_count": {
+            "title": "Correct Count",
+            "type": "integer"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "graded_count": {
+            "title": "Graded Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "date",
+          "graded_count",
+          "correct_count",
+          "accuracy"
+        ],
+        "title": "OrbitAccuracyPointOut",
+        "type": "object"
+      },
+      "OrbitCourseMasteryOut": {
+        "properties": {
+          "course_id": {
+            "title": "Course Id",
+            "type": "string"
+          },
+          "course_name": {
+            "title": "Course Name",
+            "type": "string"
+          },
+          "score": {
+            "description": "已评分概念的平均掌握度（0 到 1）",
+            "title": "Score",
+            "type": "number"
+          }
+        },
+        "required": [
+          "course_id",
+          "course_name",
+          "score"
+        ],
+        "title": "OrbitCourseMasteryOut",
+        "type": "object"
+      },
+      "OrbitDurationPointOut": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "total_ms": {
+            "title": "Total Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "date",
+          "total_ms"
+        ],
+        "title": "OrbitDurationPointOut",
+        "type": "object"
+      },
+      "OrbitDurationSliceOut": {
+        "properties": {
+          "course_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Course Id"
+          },
+          "course_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Course Name"
+          },
+          "kind": {
+            "enum": [
+              "course",
+              "unassigned",
+              "other"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "total_ms": {
+            "title": "Total Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "course_id",
+          "course_name",
+          "total_ms"
+        ],
+        "title": "OrbitDurationSliceOut",
+        "type": "object"
       },
       "OrganizeDuplicateGroup": {
         "description": "确定性重复组：未软删且同 content_hash 的条目（≥2 才成组）。",
@@ -37328,6 +37508,75 @@
           }
         },
         "summary": "Remove Continue Learning",
+        "tags": [
+          "today"
+        ]
+      }
+    },
+    "/api/today/learning-orbit": {
+      "get": {
+        "operationId": "read_learning_orbit_api_today_learning_orbit_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningOrbitOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Read Learning Orbit",
         "tags": [
           "today"
         ]

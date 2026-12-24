@@ -9,6 +9,7 @@ export const RECENT_MATERIALS_PARAMS = {
 
 export type TodaySummaryTodo = components["schemas"]["TodaySummaryTodoOut"];
 export type TodayStats = components["schemas"]["TodayStatsOut"];
+export type LearningOrbit = components["schemas"]["LearningOrbitOut"];
 export type TodayTrendPoint = components["schemas"]["TodayTrendPointOut"];
 export type TodayPlanItem = components["schemas"]["TodayPlanItemOut"];
 export type TodayProgress = components["schemas"]["TodayProgressOut"];
@@ -30,6 +31,7 @@ export const todayApi = {
   // learningPlan 域的 useCompletePlanItem（与计划 Tab 同一写路径与缓存域）。
   planItems: () => apiFetch<TodayPlanItem[]>("/api/today/plan-items"),
   stats: () => apiFetch<TodayStats>("/api/today/stats"),
+  learningOrbit: () => apiFetch<LearningOrbit>("/api/today/learning-orbit"),
   // days 走后端白名单（7/30），插值无注入面。
   trend: (days: TrendDays) =>
     apiFetch<TodayTrendPoint[]>(`/api/today/stats/trend?days=${days}`),

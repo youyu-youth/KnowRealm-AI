@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { learningPlanKeys } from "@/features/learningPlan/api/keys";
 import { libraryKeys } from "@/features/library/api/keys";
 import { RECENT_MATERIALS_PARAMS } from "@/features/today/api/today";
+import { todayKeys } from "@/features/today/api/keys";
 
 export function useTodayRefresh() {
   const [now, setNow] = useState(() => new Date());
@@ -22,6 +23,9 @@ export function useTodayRefresh() {
       });
       if (changed || foreground) {
         void queryClient.invalidateQueries({ queryKey: learningPlanKeys.all });
+        void queryClient.invalidateQueries({
+          queryKey: todayKeys.learningOrbit,
+        });
       }
       if (changed) {
         void navigate({

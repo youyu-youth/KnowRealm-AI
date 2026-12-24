@@ -19,9 +19,11 @@ import { setRecordingKeepAwake } from "@/services/tauri/recording";
 
 type TodayStats = components["schemas"]["TodayStatsOut"];
 type TodayTrendPoint = components["schemas"]["TodayTrendPointOut"];
+type LearningOrbit = components["schemas"]["LearningOrbitOut"];
 
 const STATS_URL = `${TEST_SIDECAR_URL}/api/today/stats`;
 const TREND_URL = `${TEST_SIDECAR_URL}/api/today/stats/trend`;
+const ORBIT_URL = `${TEST_SIDECAR_URL}/api/today/learning-orbit`;
 
 const fullStats: TodayStats = {
   total_learning_ms: 5_400_000,
@@ -61,6 +63,14 @@ function trendResponse(
 }
 
 const fullTrend = trendResponse(30, { 26: 5_400_000, 19: 3_600_000 });
+const emptyOrbit: LearningOrbit = {
+  stats: zeroStats,
+  trend: trendResponse(30),
+  mastery: [],
+  duration_distribution: [],
+  activity_by_hour: Array<number>(24).fill(0),
+  practice_accuracy: [],
+};
 
 // 统计带主卡为 region（aria-label=学习趋势），数值把单位拆在小号 span 里
 // （textContent 连续但非单一文本节点），故按标签定位相邻容器断言完整文本，
@@ -149,57 +159,92 @@ describe("今日页统计带", () => {
     );
   });
 
-  it("洞察小图卡（示意数据）渲染四张卡与图例，不依赖统计查询", async () => {
+  it("学习轨道用同一次查询渲染图表，工作台隐藏时计时继续", async () => {
+    let requests = 0;
     server.use(
-      http.get(STATS_URL, () => HttpResponse.json(fullStats)),
-      http.get(TREND_URL, () => HttpResponse.json(fullTrend)),
+      http.get(ORBIT_URL, () => {
+        requests += 1;
+        return HttpResponse.json({
+          ...emptyOrbit,
+          stats: fullStats,
+          trend: fullTrend,
+          mastery: ["数据库", "操作系统", "计算机网络"].map((course_name) => ({
+            course_id: course_name,
+            course_name,
+            score: 0.6,
+          })),
+          duration_distribution: [
+            {
+              kind: "course",
+              course_id: "space-1",
+              course_name: "数据库",
+              total_ms: 900_000,
+            },
+            {
+              kind: "unassigned",
+              course_id: null,
+              course_name: null,
+              total_ms: 2_700_000,
+            },
+          ],
+          activity_by_hour: Array.from({ length: 24 }, (_, hour) =>
+            hour === 8 ? 2 : 0,
+          ),
+          practice_accuracy: fullTrend.map(({ date }, index) => ({
+            date,
+            graded_count: index === 29 ? 2 : 0,
+            correct_count: 0,
+            accuracy: index === 29 ? 0 : null,
+          })),
+        } satisfies LearningOrbit);
+      }),
     );
 
     render(<App />);
 
-    fireEvent.click(await screen.findByRole("tab", { name: /学习轨道/ }));
-    expect(
-      await screen.findByRole("region", { name: "学科能力雷达图" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("region", { name: "学习时间分布" }),
-    ).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "开始" }));
     fireEvent.click(screen.getByRole("tab", { name: /学习轨道/ }));
-    expect(
-      await screen.findByRole("region", { name: "学习专注度" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("region", { name: "学习进步趋势" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /工作台/ })).toBeInTheDocument();
-    expect(screen.getByText("AI 助手")).toBeInTheDocument();
+    await screen.findByRole("region", { name: "知识空间掌握度" });
+    expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+    expect(screen.getByText("AI 助手")).not.toBeVisible();
+    expect(screen.getByRole("button", { name: "快速捕获" })).toBeVisible();
 
     expect(
-      within(insightRegion("学科能力雷达图")).getByText("本周"),
+      within(insightRegion("知识空间掌握度")).getByText("数据库"),
     ).toBeInTheDocument();
     expect(
-      within(insightRegion("学科能力雷达图")).getByText("上周"),
+      within(insightRegion("学习时间分布")).getByText("25%"),
     ).toBeInTheDocument();
     expect(
-      within(insightRegion("学科能力雷达图")).getAllByText("高等数学").length,
-    ).toBeGreaterThan(0);
-    expect(
-      within(insightRegion("学习时间分布")).getByText("36%"),
+      within(insightRegion("学习时间分布")).getByText("1 小时"),
     ).toBeInTheDocument();
     expect(
-      within(insightRegion("学习时间分布")).getByText("28.6"),
+      within(insightRegion("练习正确率趋势")).getByRole("img"),
     ).toBeInTheDocument();
     expect(
-      within(insightRegion("学习进步趋势")).getByText("知识点掌握量"),
+      within(insightRegion("学习活跃时段")).getByRole("img"),
     ).toBeInTheDocument();
     for (const name of [
-      "学科能力雷达图",
+      "知识空间掌握度",
       "学习时间分布",
-      "学习专注度",
-      "学习进步趋势",
+      "学习活跃时段",
+      "练习正确率趋势",
     ]) {
-      expect(within(insightRegion(name)).getAllByText("示意").length).toBe(1);
+      expect(
+        within(insightRegion(name)).queryByText("示意"),
+      ).not.toBeInTheDocument();
     }
+    expectBigNumber("1.5 h");
+    fireEvent.click(screen.getByRole("tab", { name: "近 30 天" }));
+    expectBigNumber("2.5 h");
+    expect(requests).toBe(1);
+
+    fireEvent.click(screen.getByRole("tab", { name: /工作台/ }));
+    await waitFor(
+      () => expect(screen.getByRole("timer")).not.toHaveTextContent("25:00"),
+      { timeout: 2_000 },
+    );
+    expect(screen.getByRole("button", { name: "暂停" })).toBeVisible();
   });
 
   it("不足一小时的时长按分钟呈现", async () => {
@@ -259,7 +304,7 @@ describe("今日页统计带", () => {
     expect(trendUrls).toHaveLength(1);
   });
 
-  it("统计加载不阻塞待办区，洞察卡照常渲染", async () => {
+  it("统计加载时切换页签，学习轨道等待对应接口", async () => {
     server.use(
       http.get(STATS_URL, async () => {
         await delay(200);
@@ -269,6 +314,10 @@ describe("今日页统计带", () => {
         await delay(200);
         return HttpResponse.json(trendResponse(30));
       }),
+      http.get(ORBIT_URL, async () => {
+        await delay(200);
+        return HttpResponse.json(emptyOrbit);
+      }),
     );
 
     render(<App />);
@@ -276,7 +325,10 @@ describe("今日页统计带", () => {
     expect(await screen.findByText("正在读取学习统计")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: /学习轨道/ }));
     expect(
-      await screen.findByRole("region", { name: "学习专注度" }),
+      screen.queryByRole("region", { name: "学习活跃时段" }),
+    ).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("region", { name: "学习活跃时段" }),
     ).toBeInTheDocument();
 
     expect(await cellValueText("累计学习时长")).toBe("0 分钟");
@@ -285,17 +337,18 @@ describe("今日页统计带", () => {
   it("统计失败时显示可重试的错误区", async () => {
     let fail = true;
     server.use(
-      http.get(STATS_URL, () =>
+      http.get(ORBIT_URL, () =>
         fail
           ? HttpResponse.json({ detail: "sidecar 抖动" }, { status: 500 })
-          : HttpResponse.json(zeroStats),
+          : HttpResponse.json(emptyOrbit),
       ),
-      http.get(TREND_URL, () => HttpResponse.json(trendResponse(30))),
     );
 
     render(<App />);
+    fireEvent.click(await screen.findByRole("tab", { name: /学习轨道/ }));
 
-    const alert = await screen.findByRole("alert", undefined, {
+    const panel = await screen.findByRole("tabpanel", { name: /学习轨道/ });
+    const alert = await within(panel).findByRole("alert", undefined, {
       timeout: 8_000,
     });
     expect(alert).toHaveTextContent("学习统计暂时无法读取");
@@ -308,13 +361,11 @@ describe("今日页统计带", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   }, 20_000);
 
-  it("空库显示全 0、平线与示意卡，且无较上周对比", async () => {
-    server.use(
-      http.get(STATS_URL, () => HttpResponse.json(zeroStats)),
-      http.get(TREND_URL, () => HttpResponse.json(trendResponse(30))),
-    );
+  it("空库显示全 0、平线与四个空态，且无较上周对比", async () => {
+    server.use(http.get(ORBIT_URL, () => HttpResponse.json(emptyOrbit)));
 
     render(<App />);
+    fireEvent.click(await screen.findByRole("tab", { name: /学习轨道/ }));
 
     expect(await cellValueText("累计学习时长")).toBe("0 分钟");
     expect(await cellValueText("学习记录")).toBe("0");
@@ -327,9 +378,9 @@ describe("今日页统计带", () => {
     expect(
       within(statsRegion()).getByRole("img", { name: "学习趋势图" }),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: /学习轨道/ }));
     expect(
-      await screen.findByRole("region", { name: "学习进步趋势" }),
+      await screen.findByRole("region", { name: "练习正确率趋势" }),
     ).toBeInTheDocument();
+    expect(screen.getAllByText("暂无足够数据")).toHaveLength(4);
   });
 });

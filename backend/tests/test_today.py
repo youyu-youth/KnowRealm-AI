@@ -1,6 +1,6 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -20,9 +20,15 @@ from app.modules.agent.runtime import (
 )
 from app.modules.agent.schemas import ChatMode, ChatScope
 from app.modules.agent.tools.list_recent_learning import list_recent_learning
+from app.modules.course_brain.models import Concept
 from app.modules.data.archive import vacuum_into
+from app.modules.learning.mastery import ALGORITHM_VERSION
+from app.modules.learning.models import UserConceptMastery
+from app.modules.learning_plan.practice_models import PracticeRequirements
 from app.modules.quiz.models import QuizTest, QuizTestItem
+from app.modules.today import learning_orbit
 from app.modules.today.resume import LearningResumeService
+from tests.test_today_plan_items import insert_goal, insert_plan, insert_plan_item
 
 TOKEN = "test-launch-token"
 
@@ -708,6 +714,161 @@ async def test_stats_trend_fills_missing_days_and_filters_deleted(
     assert month_points[0]["total_ms"] == 0
     assert month_points[-1]["total_ms"] == 1_000_000
     assert sum(point["total_ms"] for point in month_points) == 1_500_000
+
+
+@pytest.mark.anyio
+async def test_learning_orbit_uses_recorded_time_and_graded_activity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    day = date(2026, 12, 24)
+    monkeypatch.setattr(learning_orbit, "local_today", lambda: day)
+    start, _ = learning_orbit.local_day_bounds(day)
+    yesterday = start - timedelta(microseconds=1)
+    morning = start + timedelta(hours=9)
+    path = "/api/today/learning-orbit"
+    async with running_today_app(tmp_path) as (app, client):
+        assert (await client.get(path, headers={"X-KnowRealm-Token": "wrong"})).status_code == 403
+        response = await client.get(path)
+        assert response.status_code == 200, response.text
+        empty = response.json()
+        assert empty["activity_by_hour"] == [0] * 24
+        assert empty["mastery"] == empty["duration_distribution"] == []
+        assert len(empty["trend"]) == len(empty["practice_accuracy"]) == 30
+
+        courses = [await create_course(client, f"空间 {index}") for index in range(7)]
+        audio_ids = [str(uuid4()) for _ in courses]
+        for index, (course_id, record_id) in enumerate(zip(courses, audio_ids, strict=True)):
+            await insert_stats_record(
+                app,
+                record_id,
+                course_id=course_id,
+                capture_type="MULTI_SOURCE" if index == 0 else "AUDIO_IMPORT",
+                duration_ms=(7 - index) * 60_000,
+                created_at=start,
+            )
+            async with app.state.session_factory() as session, session.begin():
+                scores = [0.2, 0.8, None] if index == 0 else [0.5]
+                for order, score in enumerate(scores):
+                    concept_id = str(uuid4())
+                    session.add(
+                        Concept(
+                            id=concept_id,
+                            course_id=course_id,
+                            status="CONFIRMED",
+                            canonical_name=f"概念 {order}",
+                            normalized_name=f"概念 {order}",
+                        )
+                    )
+                    await session.flush()
+                    session.add(
+                        UserConceptMastery(
+                            course_id=course_id,
+                            concept_id=concept_id,
+                            mastery_score=score,
+                            algorithm_version=ALGORITHM_VERSION,
+                        )
+                    )
+
+        for source, course_id, ms, occurred_at in [
+            ("RECORDING", courses[0], 60_000, yesterday),
+            ("RECORDING", None, 30_000, morning),
+            ("RECORDING", None, 45_000, start - timedelta(days=30)),
+            ("DOCUMENT_IMPORT", courses[0], 100_000, morning),
+        ]:
+            await insert_stats_record(
+                app,
+                str(uuid4()),
+                course_id=course_id,
+                capture_type=source,
+                duration_ms=ms,
+                created_at=occurred_at,
+            )
+
+        goal, plan, item, question = (str(uuid4()) for _ in range(4))
+        await insert_goal(app, goal, courses[0], title="目标")
+        await insert_plan(app, plan, goal)
+        await insert_plan_item(
+            app,
+            item,
+            plan,
+            scheduled_date=str(day),
+            status="DONE",
+            estimated_minutes=600,
+            completed_at=morning,
+        )
+        await insert_stats_quiz(app, question, audio_ids[0], answered=True)
+        async with app.state.session_factory() as session, session.begin():
+            requirements = PracticeRequirements(item_id=item, revision=1, content_json="{}")
+            session.add(requirements)
+            await session.flush()
+            await session.execute(
+                text("UPDATE quizzes SET answered_at=:at WHERE id=:id"),
+                {"at": _iso_ms(yesterday), "id": question},
+            )
+            for mode, results in [("PLAN", ["PARTIAL", "WRONG", None]), ("MOCK", ["CORRECT"])]:
+                test = QuizTest(
+                    course_id=courses[0],
+                    mode=mode,
+                    status="COMPLETED",
+                    plan_item_id=item if mode == "PLAN" else None,
+                    practice_round_no=1 if mode == "PLAN" else None,
+                    requirements_id=requirements.id if mode == "PLAN" else None,
+                    request_id=str(uuid4()) if mode == "PLAN" else None,
+                )
+                session.add(test)
+                await session.flush()
+                session.add_all(
+                    [
+                        QuizTestItem(
+                            test_id=test.id,
+                            sequence_no=index + 1,
+                            result=result,
+                            frozen_json="{}" if mode == "PLAN" else None,
+                            answered_at=morning if mode == "PLAN" else yesterday,
+                        )
+                        for index, result in enumerate(results)
+                    ]
+                )
+
+        response = await client.get(path)
+        assert response.status_code == 200, response.text
+        data = response.json()
+        assert data["stats"]["total_learning_ms"] == 1_815_000
+        assert data["stats"]["quiz_answered_count"] == 1
+        assert data["trend"][-2:] == [
+            {"date": "2026-12-23", "total_ms": 60_000},
+            {"date": "2026-12-24", "total_ms": 1_710_000},
+        ]
+        assert len(data["mastery"]) == 6
+        assert data["mastery"][0] == {
+            "course_id": courses[0],
+            "course_name": "空间 0",
+            "score": 0.5,
+        }
+        assert [(part["kind"], part["total_ms"]) for part in data["duration_distribution"]] == [
+            ("course", 480_000),
+            ("course", 360_000),
+            ("course", 300_000),
+            ("course", 240_000),
+            ("course", 180_000),
+            ("other", 180_000),
+            ("unassigned", 30_000),
+        ]
+        assert data["activity_by_hour"][0] == 7
+        assert data["activity_by_hour"][9] == 5
+        assert data["activity_by_hour"][23] == 3
+        assert data["practice_accuracy"][-3:] == [
+            {"date": "2026-12-22", "correct_count": 0, "graded_count": 0, "accuracy": None},
+            {"date": "2026-12-23", "correct_count": 2, "graded_count": 2, "accuracy": 1.0},
+            {"date": "2026-12-24", "correct_count": 0, "graded_count": 2, "accuracy": 0.0},
+        ]
+
+        assert (await client.delete(f"/api/records/{audio_ids[-1]}")).status_code == 204
+        assert (await client.delete(f"/api/courses/{courses[0]}")).status_code == 204
+        updated = (await client.get(path)).json()
+        assert updated["stats"]["total_learning_ms"] == 1_275_000
+        assert all(point["course_id"] != courses[0] for point in updated["mastery"])
+        assert updated["practice_accuracy"][-1]["accuracy"] is None
 
 
 @pytest.mark.anyio

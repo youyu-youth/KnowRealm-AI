@@ -450,31 +450,19 @@
         "unitH": "h",
         "sampleTag": "示意",
         "legendLabel": "图例",
-        "radarTitle": "学科能力雷达图",
+        "radarTitle": "知识空间掌握度",
         "distributionTitle": "学习时间分布",
-        "focusTitle": "学习专注度",
-        "progressTitle": "学习进步趋势",
-        "thisWeek": "本周",
-        "lastWeek": "上周",
-        "distributionTotal": "本周总时长",
-        "radarChartLabel": "学科能力雷达图",
+        "focusTitle": "学习活跃时段",
+        "progressTitle": "练习正确率趋势",
+        "distributionTotal": "本周音频时长",
+        "radarChartLabel": "知识空间掌握度雷达图",
         "distributionChartLabel": "学习时间分布环形图",
-        "focusChartLabel": "学习专注度分布图",
-        "progressChartLabel": "学习进步趋势图",
-        "series": {
-          "knowledgePoints": "知识点掌握量",
-          "reviewAccuracy": "复习正确率",
-          "ability": "综合能力"
-        },
-        "subjects": {
-          "math": "高等数学",
-          "linearAlgebra": "线性代数",
-          "dataStructure": "数据结构",
-          "probability": "概率统计",
-          "english": "英语",
-          "csBasics": "计算机基础",
-          "other": "其他"
-        }
+        "focusChartLabel": "近 30 天学习活跃时段图",
+        "progressChartLabel": "近 30 天练习正确率趋势图",
+        "activityCount": "{{count}} 次活动",
+        "unassigned": "未归属",
+        "other": "其他",
+        "noData": "暂无足够数据"
       }
     },
     "rightRail": {

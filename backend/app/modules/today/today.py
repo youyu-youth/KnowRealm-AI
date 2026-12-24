@@ -5,10 +5,12 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.today.asset_schemas import AssetType, RecentAssetListOut
+from app.modules.today.learning_orbit import get_learning_orbit
 from app.modules.today.recent_assets import RecentAssetService
 from app.modules.today.resume import LearningResumeService
 from app.modules.today.resume_schemas import LearningResumeOut, LearningResumeUpdate, ResumeKind
 from app.modules.today.schemas import (
+    LearningOrbitOut,
     TodayPlanItemOut,
     TodayProgressOut,
     TodayStatsOut,
@@ -117,6 +119,11 @@ async def list_due_plan_items(
 @router.get("/stats", response_model=TodayStatsOut)
 async def get_stats(session: AsyncSession = Depends(get_db)) -> TodayStatsOut:
     return await TodayService.stats(session)
+
+
+@router.get("/learning-orbit", response_model=LearningOrbitOut)
+async def read_learning_orbit(session: AsyncSession = Depends(get_db)) -> LearningOrbitOut:
+    return await get_learning_orbit(session)
 
 
 @router.get("/stats/trend", response_model=list[TodayTrendPointOut])

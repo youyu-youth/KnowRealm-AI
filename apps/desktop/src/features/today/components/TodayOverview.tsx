@@ -36,7 +36,7 @@ export function TodayOverview() {
     queryKey: todayKeys.planItems,
     queryFn: todayApi.planItems,
   });
-  const detail = inspector;
+  const detail = view === "workbench" ? inspector : undefined;
   const focusTask =
     plans.data?.find((item) => item.item_id === focusedItemId) ??
     plans.data?.[0];
@@ -157,42 +157,44 @@ export function TodayOverview() {
               <HardDrive className="size-4" aria-hidden="true" />
               {t("today.workspace.local")}
             </p>
-            <Button
-              size="sm"
-              variant={detail === "focus" ? "secondary" : "ghost"}
-              id="today-focus-trigger"
-              title={t("today.workspace.dropFocus")}
-              onDragOver={(event) => {
-                if (
-                  event.dataTransfer.types.includes(
-                    "application/x-knowrealm-plan-item",
-                  )
-                ) {
+            {view === "workbench" && (
+              <Button
+                size="sm"
+                variant={detail === "focus" ? "secondary" : "ghost"}
+                id="today-focus-trigger"
+                title={t("today.workspace.dropFocus")}
+                onDragOver={(event) => {
+                  if (
+                    event.dataTransfer.types.includes(
+                      "application/x-knowrealm-plan-item",
+                    )
+                  ) {
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = "copy";
+                  }
+                }}
+                onDrop={(event) => {
                   event.preventDefault();
-                  event.dataTransfer.dropEffect = "copy";
+                  openFocus(
+                    event.dataTransfer.getData(
+                      "application/x-knowrealm-plan-item",
+                    ),
+                  );
+                }}
+                aria-pressed={detail === "focus"}
+                aria-controls="today-focus-title"
+                onClick={() =>
+                  void navigate({
+                    search: (previous) => ({ ...previous, inspector: "focus" }),
+                    resetScroll: false,
+                    replace: true,
+                  })
                 }
-              }}
-              onDrop={(event) => {
-                event.preventDefault();
-                openFocus(
-                  event.dataTransfer.getData(
-                    "application/x-knowrealm-plan-item",
-                  ),
-                );
-              }}
-              aria-pressed={detail === "focus"}
-              aria-controls="today-focus-title"
-              onClick={() =>
-                void navigate({
-                  search: (previous) => ({ ...previous, inspector: "focus" }),
-                  resetScroll: false,
-                  replace: true,
-                })
-              }
-            >
-              <Timer aria-hidden="true" />
-              {t("today.workspace.focus.title")}
-            </Button>
+              >
+                <Timer aria-hidden="true" />
+                {t("today.workspace.focus.title")}
+              </Button>
+            )}
           </div>
         </header>
         <div
@@ -201,12 +203,10 @@ export function TodayOverview() {
           role="region"
           aria-label={t("today.workspace.workArea")}
         >
-          <TabsContent value={view} keepMounted className="m-0">
-            {view === "orbit" && (
-              <div className="today-orbit">
-                <TodayStatsBand />
-              </div>
-            )}
+          <TabsContent value="orbit" className="today-orbit m-0">
+            <TodayStatsBand />
+          </TabsContent>
+          <TabsContent value="workbench" keepMounted className="m-0">
             <div
               className="today-grid"
               data-inspector={detail ?? "closed"}
@@ -266,14 +266,13 @@ export function TodayOverview() {
                 />
               </aside>
             </div>
-            <TodayQuickStart showStats={view !== "orbit"} />
+            <TodayQuickStart showStats={view === "workbench"} />
+            <footer className="today-footer text-label text-ink-muted">
+              <HardDrive className="size-3.5" aria-hidden="true" />
+              {t("today.workspace.local")}
+              <span>{t("today.redesign.footerHint")}</span>
+            </footer>
           </TabsContent>
-          <footer className="today-footer text-label text-ink-muted">
-            <HardDrive className="size-3.5" aria-hidden="true" />
-            {t("today.workspace.local")}
-            <span aria-hidden="true">·</span>
-            {t("today.redesign.footerHint")}
-          </footer>
         </div>
       </Tabs>
     </div>

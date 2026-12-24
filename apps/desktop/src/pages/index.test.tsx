@@ -192,17 +192,20 @@ describe("今日页", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "开始" }));
     fireEvent.click(screen.getByRole("tab", { name: /学习轨道/ }));
-    await screen.findByRole("heading", { name: "学习趋势" });
-    expect(screen.getByRole("button", { name: "暂停" })).toBeEnabled();
+    await screen.findByRole("tabpanel", { name: /学习轨道/ });
+    expect(
+      screen.queryByRole("button", { name: "暂停" }),
+    ).not.toBeInTheDocument();
+    expect(materials).not.toBeVisible();
+    fireEvent.click(screen.getByRole("tab", { name: /工作台/ }));
+    expect(await screen.findByRole("button", { name: "暂停" })).toBeEnabled();
     expect(within(materials).getByRole("textbox")).toHaveValue(
       "比较命名卷与绑定挂载",
     );
-    fireEvent.click(screen.getByRole("tab", { name: /工作台/ }));
-    expect(screen.getByRole("button", { name: "暂停" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "结束" }));
   });
 
-  it("旧分区链接同时显示行动和待处理，切换学习轨道不再切换分区", async () => {
+  it("旧分区链接在工作台同时显示行动和待处理，学习轨道隐藏工作台", async () => {
     renderAt("/?panel=pending");
     expect(
       await screen.findByRole("heading", { name: "待处理" }),
@@ -229,7 +232,12 @@ describe("今日页", () => {
     await waitFor(() =>
       expect(screen.getByRole("heading", { name: "学习趋势" })).toBeVisible(),
     );
-    expect(screen.getByRole("heading", { name: "待处理" })).toBeVisible();
+    expect(
+      screen.queryByRole("heading", { name: "待处理" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "待办事项" }),
+    ).not.toBeInTheDocument();
     expect(
       new URLSearchParams(window.location.search).get("inspector"),
     ).toBeNull();
