@@ -8,7 +8,7 @@ import {
   createRouter,
   RouterContextProvider,
 } from "@tanstack/react-router";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithQuery as renderWithQueryClient } from "@/test/test-utils";
@@ -413,6 +413,35 @@ describe("ChatMessageList 紧凑过程", () => {
     expect(screen.getByText(/create_course.*Redis.*待确认/)).toBeVisible();
     expect(screen.queryByText(/命中 0 条/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "重新生成回答" })).toBeVisible();
+  });
+
+  it("分批显示追加的正文，修订和结束时立即显示最新全文", () => {
+    vi.useFakeTimers();
+    try {
+      const answer = (text: string, active = true) => (
+        <ChatMessageList
+          {...BASE}
+          messages={[]}
+          streamingText={text}
+          isStreaming={active}
+        />
+      );
+      const view = renderWithQuery(answer("已有正文"));
+      const list = screen.getByLabelText("对话消息");
+      view.rerender(answer("已有正文🙂继续追加"));
+      act(() => vi.advanceTimersByTime(25));
+      expect(list).toHaveTextContent("已有正文🙂");
+      expect(list).not.toHaveTextContent("继续追加");
+      view.rerender(answer("修订后"));
+      expect(list).toHaveTextContent("修订后");
+      view.rerender(answer("修订后追加"));
+      act(() => vi.advanceTimersByTime(200));
+      expect(list).toHaveTextContent("修订后追加");
+      view.rerender(answer("修订后追加最终内容", false));
+      expect(list).toHaveTextContent("修订后追加最终内容");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("阅读旧消息时新 token 不抢滚动位置，回到最新后恢复跟随", () => {

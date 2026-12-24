@@ -1,7 +1,7 @@
 import { LearningResumeLink } from "@/features/today/components/LearningResumeLink";
 import { parseResumeHref } from "@/features/today/resumeTarget";
 import type { AnchorHTMLAttributes } from "react";
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { code } from "@streamdown/code";
 import { cjk } from "@streamdown/cjk";
@@ -11,12 +11,13 @@ import { isWebCitation, type ChatCitation } from "@/features/chat/api/types";
 import { useOpenCitation } from "@/features/chat/useOpenCitation";
 
 const CHAT_PLUGINS = { code, cjk, math };
+const NO_CITATIONS: ChatCitation[] = [];
 const CHAT_SHIKI_THEME: [string, string] = ["github-light", "github-dark"];
 
 type ChatMarkdownProps = {
   content: string;
-  citations: ChatCitation[];
-  /** true = 正在流式生成：允许不完整 Markdown 与逐字动画。 */
+  citations?: ChatCitation[];
+  /** 生成中允许不完整的 Markdown。 */
   streaming?: boolean;
 };
 
@@ -25,9 +26,9 @@ type ChatMarkdownProps = {
  * 正文 [n] 角标经 remark 插件转成 #citation-n 链接，再在 components.a 中
  * 渲染为可点击角标；没有对应引用时回退纯文本（与后端解析规则一致）。
  */
-export function ChatMarkdown({
+export const ChatMarkdown = memo(function ChatMarkdown({
   content,
-  citations,
+  citations = NO_CITATIONS,
   streaming = false,
 }: ChatMarkdownProps) {
   const { t } = useTranslation();
@@ -75,7 +76,6 @@ export function ChatMarkdown({
     <Streamdown
       mode={streaming ? "streaming" : "static"}
       isAnimating={streaming}
-      animated={streaming}
       caret="block"
       plugins={CHAT_PLUGINS}
       remarkPlugins={REMARK_PLUGINS}
@@ -86,7 +86,7 @@ export function ChatMarkdown({
       {content}
     </Streamdown>
   );
-}
+});
 
 const markerButtonClass =
   "text-primary hover:text-primary-hover focus-visible:ring-ring/40 mx-0.5 align-super text-label rounded-sm font-medium focus-visible:ring-3";

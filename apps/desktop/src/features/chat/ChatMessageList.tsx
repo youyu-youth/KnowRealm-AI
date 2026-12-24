@@ -10,6 +10,7 @@ import type {
   ChatResponseProcess as Process,
 } from "@/features/chat/api/types";
 import { ChatMarkdown } from "@/features/chat/ChatMarkdown";
+import { StreamingAnswer } from "@/features/chat/StreamingAnswer";
 import {
   planDraftStreamingView,
   stripPlanDraftBlocks,
@@ -330,7 +331,7 @@ export function ChatMessageList({
                           return (
                             <ChatMarkdown
                               content={stripped.rest}
-                              citations={message.citations ?? []}
+                              citations={message.citations}
                             />
                           );
                         }
@@ -348,7 +349,7 @@ export function ChatMessageList({
                         return (
                           <ChatMarkdown
                             content={message.content}
-                            citations={message.citations ?? []}
+                            citations={message.citations}
                           />
                         );
                       })()}
@@ -402,10 +403,10 @@ export function ChatMessageList({
                           {t("chat.planDraftJson.streaming")}
                         </p>
                       ) : (
-                        <ChatMarkdown
+                        <StreamingAnswer
+                          key={sessionId}
                           content={view.text}
-                          citations={[]}
-                          streaming
+                          isStreaming={isStreaming}
                         />
                       );
                     })()
