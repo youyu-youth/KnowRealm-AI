@@ -494,7 +494,10 @@ export function AppShell() {
             <AlertDescription>{lifecycleError}</AlertDescription>
           </Alert>
         ) : null}
-        <main className="bg-paper min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
+        <main
+          className="bg-paper min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
+          data-navigation-layout={topNavigation ? "top" : "sidebar"}
+        >
           <CaptureActionsContext value={openCapture}>
             <QuickNoteContext value={openQuickNote}>
               <Outlet />

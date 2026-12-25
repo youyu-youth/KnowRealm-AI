@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useRef, useState, type DragEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { appToast } from "@/components/common/appToastManager";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -116,6 +117,7 @@ export function InboxPage({ search, onSearchChange }: InboxPageProps) {
       (search.view !== "list" || window.innerWidth < 1280),
   );
   const [draggedIds, setDraggedIds] = useState<string[]>([]);
+  const dragPreview = useRef<HTMLDivElement>(null);
   const bulkPendingRef = useRef(false);
   const view = search.view ?? "desk";
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -259,16 +261,28 @@ export function InboxPage({ search, onSearchChange }: InboxPageProps) {
     }
     await queryClient.invalidateQueries({ queryKey: recordKeys.inbox() });
     setSelectedIds(failedIds);
-    setFeedback(
-      t("inbox.bulk.result", {
-        success: succeeded.length,
-        failed: failedIds.size,
-      }),
-    );
+    if (bulkAction === "classify" && !failedIds.size) {
+      setFeedback(null);
+      appToast.add({
+        description: t("inbox.classifiedCount", { count: succeeded.length }),
+      });
+    } else {
+      setFeedback(
+        t("inbox.bulk.result", {
+          success: succeeded.length,
+          failed: failedIds.size,
+        }),
+      );
+    }
     bulkPendingRef.current = false;
     setBulkPending(false);
     setBulkAction(null);
     setBulkCourseId(null);
+  }
+
+  function showClassified(course: string) {
+    setFeedback(null);
+    appToast.add({ description: t("inbox.classifiedFeedback", { course }) });
   }
 
   function startDrag(event: DragEvent<HTMLElement>, record: InboxRecordOut) {
@@ -286,7 +300,27 @@ export function InboxPage({ search, onSearchChange }: InboxPageProps) {
       JSON.stringify(ids),
     );
     event.dataTransfer.effectAllowed = "move";
+    const preview = dragPreview.current;
+    if (preview) {
+      const parts = event.currentTarget.querySelectorAll("[data-drag-part]");
+      preview.replaceChildren(
+        ...Array.from(parts, (part) => part.cloneNode(true)),
+      );
+      if (ids.length > 1) {
+        const count = document.createElement("span");
+        count.className =
+          "bg-foreground text-background text-label col-start-3 row-start-1 rounded-full px-2 py-0.5";
+        count.textContent = t("inbox.selection.count", { count: ids.length });
+        preview.append(count);
+      }
+      event.dataTransfer.setDragImage(preview, -12, preview.offsetHeight - 12);
+    }
     setDraggedIds(ids);
+  }
+
+  function endDrag() {
+    dragPreview.current?.replaceChildren();
+    setDraggedIds([]);
   }
 
   function classifyInto(courseId: string, ids?: string[]) {
@@ -310,7 +344,7 @@ export function InboxPage({ search, onSearchChange }: InboxPageProps) {
       );
     if (valid) classifyInto(courseId, draggedIds);
     else setFeedback(t("inbox.workspace.invalidDrop"));
-    setDraggedIds([]);
+    endDrag();
   }
 
   if (records.isPending) {
@@ -319,7 +353,7 @@ export function InboxPage({ search, onSearchChange }: InboxPageProps) {
 
   if (records.isError) {
     return (
-      <section role="alert" className="max-w-workbench px-content mx-auto py-8">
+      <section role="alert" className="inbox-page px-content mx-auto py-8">
         <h1 className="text-headline font-headline text-ink-strong">
           {t("inbox.title")}
         </h1>
@@ -341,7 +375,13 @@ export function InboxPage({ search, onSearchChange }: InboxPageProps) {
   }
 
   return (
-    <section className="inbox-workspace max-w-workbench px-content mx-auto min-w-0">
+    <section className="inbox-page inbox-workspace px-content mx-auto min-w-0">
+      <div
+        ref={dragPreview}
+        inert
+        aria-hidden="true"
+        className="inbox-drag-preview bg-surface-raised border-border-strong pointer-events-none fixed top-0 -left-[10000px] grid w-64 grid-cols-[auto_1fr_auto] items-center gap-x-2 rounded-xl border p-3 shadow-md"
+      />
       <div className="inbox-scroll-area min-h-0 flex-1 overflow-y-auto pt-6 pb-5">
         <InboxToolbar
           records={allRecords}
@@ -388,18 +428,15 @@ export function InboxPage({ search, onSearchChange }: InboxPageProps) {
                       record={record}
                       selected={record.id === selectedRecord?.id}
                       checked={selectedIds.has(record.id)}
+                      dragging={draggedIds.includes(record.id)}
                       disabled={bulkPending}
                       onCheckedChange={(checked) =>
                         toggleRecord(record.id, checked)
                       }
                       onPreview={() => openPreview(record.id)}
-                      onClassified={(courseName) =>
-                        setFeedback(
-                          t("inbox.classifiedFeedback", { course: courseName }),
-                        )
-                      }
+                      onClassified={showClassified}
                       onDragStart={(event) => startDrag(event, record)}
-                      onDragEnd={() => setDraggedIds([])}
+                      onDragEnd={endDrag}
                     />
                   ) : (
                     <InboxRow
@@ -411,11 +448,7 @@ export function InboxPage({ search, onSearchChange }: InboxPageProps) {
                         toggleRecord(record.id, checked)
                       }
                       onPreview={() => openPreview(record.id)}
-                      onClassified={(courseName) =>
-                        setFeedback(
-                          t("inbox.classifiedFeedback", { course: courseName }),
-                        )
-                      }
+                      onClassified={showClassified}
                       disabled={bulkPending}
                     />
                   ),
@@ -505,11 +538,7 @@ export function InboxPage({ search, onSearchChange }: InboxPageProps) {
               <InboxPreview
                 record={selectedRecord}
                 onClose={() => updateSearch({ record: undefined })}
-                onClassified={(courseName) =>
-                  setFeedback(
-                    t("inbox.classifiedFeedback", { course: courseName }),
-                  )
-                }
+                onClassified={showClassified}
               />
             </aside>
           ) : null}
@@ -605,12 +634,7 @@ export function InboxPage({ search, onSearchChange }: InboxPageProps) {
               {t("inbox.preview.description")}
             </DialogDescription>
           </DialogHeader>
-          <InboxPreview
-            record={selectedRecord}
-            onClassified={(courseName) =>
-              setFeedback(t("inbox.classifiedFeedback", { course: courseName }))
-            }
-          />
+          <InboxPreview record={selectedRecord} onClassified={showClassified} />
         </DialogContent>
       </Dialog>
 
@@ -675,7 +699,7 @@ export function InboxPage({ search, onSearchChange }: InboxPageProps) {
 
 function InboxLoading({ title, label }: { title: string; label: string }) {
   return (
-    <section className="max-w-workbench px-content mx-auto py-8">
+    <section className="inbox-page px-content mx-auto py-8">
       <h1 className="text-headline font-headline text-ink-strong">{title}</h1>
       <p
         role="status"

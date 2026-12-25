@@ -68,6 +68,14 @@
     }
   }
 
+  .inbox-page {
+    max-width: var(--container-workbench);
+  }
+
+  [data-navigation-layout="top"] .inbox-page {
+    max-width: none;
+  }
+
   .inbox-workspace {
     container: inbox / inline-size;
     display: flex;
@@ -118,11 +126,19 @@
   .inbox-card[draggable="true"]:active {
     cursor: grabbing;
   }
+  .inbox-grid:has(.inbox-card[data-dragging]) .inbox-card:not([data-dragging]) {
+    opacity: 0.42;
+  }
+  .inbox-card[data-dragging],
   .inbox-card[data-selected] {
     border-color: var(--inbox-accent);
     background: var(--inbox-soft);
   }
 
+  .inbox-drag-preview > a,
+  .inbox-drag-preview > .inbox-card-preview {
+    grid-column: 1 / -1;
+  }
   .inbox-card-actions {
     display: flex;
     align-items: center;
@@ -157,34 +173,100 @@
   }
 
   .inbox-course-tray {
+    position: relative;
+    display: flex;
+    flex-direction: column;
     flex-shrink: 0;
     max-height: 40%;
     overflow-y: auto;
-    padding-block: 0.75rem;
-    border-top: 1px solid var(--border);
-    background: var(--surface-subtle);
+    margin-block: 0.5rem 1rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    background: color-mix(
+      in oklch,
+      var(--inbox-soft) 55%,
+      var(--surface-raised)
+    );
+    box-shadow: var(--shadow-sm);
+  }
+
+  .inbox-course-tray[data-expanded] {
+    max-height: 60%;
+  }
+
+  :where(.dark) .inbox-course-tray {
+    background: var(--surface-overlay);
+  }
+
+  .inbox-course-tray[data-hidden] {
+    height: 2.25rem;
+    overflow: clip;
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  .inbox-course-tray [inert] > * {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .inbox-course-tray {
+      transition:
+        background-color 180ms var(--ease-inbox),
+        border-color 180ms var(--ease-inbox),
+        box-shadow 180ms var(--ease-inbox);
+    }
+    .inbox-course-tray > .contents > * {
+      transition: opacity 150ms var(--ease-inbox);
+    }
   }
 
   .inbox-course-grid {
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: minmax(min(100%, var(--spacing-inbox-course)), 1fr);
-    gap: 0.75rem;
+    gap: 0.625rem;
+    flex-shrink: 0;
     overflow-x: auto;
+    scrollbar-width: thin;
     scroll-snap-type: x proximity;
     scroll-padding-inline: 0.25rem;
     padding: 0.25rem;
   }
 
-  .inbox-course-target {
+  .inbox-course-tray[data-expanded] .inbox-course-grid {
+    flex-shrink: 1;
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    grid-template-columns: repeat(
+      auto-fill,
+      minmax(min(100%, var(--spacing-inbox-course)), 1fr)
+    );
     min-height: 4.5rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-snap-type: none;
+  }
+
+  .inbox-course-target {
+    min-height: 3.5rem;
     min-width: 0;
-    justify-content: flex-start;
     white-space: normal;
     scroll-snap-align: start;
     transition:
+      scale 180ms var(--ease-inbox),
       background-color 150ms var(--ease-inbox),
       border-color 150ms var(--ease-inbox);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .inbox-card {
+      transition: opacity 160ms var(--ease-inbox);
+    }
+    .inbox-course-target[data-drop-active] {
+      scale: 1.035;
+    }
   }
   .inbox-course-icon {
     display: flex;
@@ -198,6 +280,9 @@
   .inbox-course-arrow {
     margin-inline-start: auto;
     color: var(--ink-muted);
+  }
+  .inbox-course-tray:not([data-active]) .inbox-course-arrow {
+    display: none;
   }
   .inbox-course-tray[data-active] .inbox-course-target {
     border-color: var(--border-strong);
@@ -224,7 +309,7 @@
       display: grid;
     }
   }
-  @container inbox (width < 45rem) {
+  @container inbox (width < 60rem) {
     .inbox-course-hint {
       display: none;
     }
@@ -346,6 +431,15 @@
   .sidebar-resizing * {
     cursor: col-resize !important;
     user-select: none !important;
+  }
+}
+
+@layer utilities {
+  .inbox-course-target[data-drop-active] {
+    background-color: var(--inbox-soft);
+    border-color: var(--inbox-accent);
+    outline: 1px solid var(--inbox-accent);
+    outline-offset: -2px;
   }
 }
 

@@ -378,6 +378,22 @@ describe("收件箱", () => {
     expect(next).toBeDisabled();
     fireEvent.click(previous);
     expect(next).toBeEnabled();
+    const toggle = within(tray).getByRole("button", { name: "展开课程列表" });
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveAccessibleName("收起课程列表");
+    expect(next).not.toBeInTheDocument();
+    fireEvent.click(within(tray).getByRole("button", { name: "隐藏归类栏" }));
+    expect(
+      within(tray).queryByRole("group", { name: "归类到课程" }),
+    ).toBeNull();
+    fireEvent.click(within(tray).getByRole("button", { name: "显示归类栏" }));
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(
+      within(tray).getByRole("button", { name: "查看下一组课程" }),
+    ).toBeEnabled();
     fireEvent.click(screen.getByRole("checkbox", { name: "选择 速记标题" }));
     fireEvent.click(
       within(tray).getByRole("button", { name: "归类所选内容到 课程 7" }),
@@ -599,6 +615,7 @@ describe("收件箱桌面交互", () => {
     const data = new Map<string, string>();
     return {
       types: ["application/x-knowrealm-inbox"],
+      setDragImage: vi.fn(),
       setData: (type: string, value: string) => data.set(type, value),
       getData: (type: string) => data.get(type) ?? "",
       effectAllowed: "",
@@ -767,11 +784,20 @@ describe("收件箱桌面交互", () => {
     expect(card).not.toBeNull();
     const dataTransfer = transfer();
     fireEvent.dragStart(card as HTMLElement, { dataTransfer });
+    expect(dataTransfer.setDragImage).toHaveBeenCalledOnce();
+    const preview = dataTransfer.setDragImage.mock.calls[0][0];
+    expect(preview).toHaveTextContent("较早速记");
+    expect(preview).toHaveTextContent("已选择 2 项");
+    expect(preview.querySelector(".inbox-card-preview")).not.toBeNull();
+    expect(card).toHaveAttribute("data-dragging");
     const target = screen.getByRole("button", {
       name: "归类所选内容到 操作系统",
     });
     fireEvent.dragOver(target, { dataTransfer });
+    expect(target).toHaveAttribute("data-drop-active");
     fireEvent.drop(target, { dataTransfer });
+    expect(card).not.toHaveAttribute("data-dragging");
+    expect(preview).toBeEmptyDOMElement();
     const dialog = await screen.findByRole("dialog", { name: "归类 2 项内容" });
     expect(
       within(dialog).getByRole("combobox", { name: "所属课程" }),
