@@ -23,6 +23,7 @@ import {
 } from "@/features/learning-profile/exampleProfile";
 import { ProfileActivity } from "@/features/learning-profile/ProfileActivity";
 import { ProfileMasterySummary } from "@/features/learning-profile/ProfileMasterySummary";
+import { ProfileSpacesInsights } from "@/features/learning-profile/ProfileSpacesInsights";
 import { ProfileTimeline } from "@/features/learning-profile/ProfileTimeline";
 import { ProfileConceptWorkspace } from "@/features/learning-profile/ProfileConceptWorkspace";
 import {
@@ -39,6 +40,7 @@ type Props = {
 export function LearningProfilePage({ search, onSearchChange }: Props) {
   const { t } = useTranslation();
   const [calendarOpen, setCalendarOpen] = useState(false);
+  const insightsOpen = search.tab === "insights";
   const courses = useQuery({
     queryKey: courseKeys.list(),
     queryFn: () => courseApi.list(),
@@ -54,7 +56,7 @@ export function LearningProfilePage({ search, onSearchChange }: Props) {
   const mastery = useQuery({
     queryKey: courseKeys.mastery(courseId ?? ""),
     queryFn: () => courseApi.mastery(courseId ?? ""),
-    enabled: !!courseId && !example,
+    enabled: !!courseId && !example && !insightsOpen,
   });
   const data = example ? exampleProfile(t) : mastery.data;
   const options = [
@@ -90,7 +92,7 @@ export function LearningProfilePage({ search, onSearchChange }: Props) {
                 {t("learningProfile.description")}
               </p>
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0" hidden={insightsOpen}>
               <Select
                 items={options}
                 value={courseId ?? null}
@@ -120,7 +122,7 @@ export function LearningProfilePage({ search, onSearchChange }: Props) {
                   ))}
                 </SelectContent>
               </Select>
-              {data ? (
+              {data && !insightsOpen ? (
                 <ProfileMasterySummary
                   data={data}
                   selected={search.status}
@@ -147,7 +149,7 @@ export function LearningProfilePage({ search, onSearchChange }: Props) {
               <TabsList
                 variant="line"
                 aria-label={t("learningProfile.tabs.label")}
-                className="profile-tabs !h-auto justify-start gap-5"
+                className="profile-tabs !h-auto w-full flex-wrap justify-start gap-x-4 gap-y-1"
               >
                 {profileTabs.map((tab) => (
                   <TabsTrigger
@@ -161,7 +163,7 @@ export function LearningProfilePage({ search, onSearchChange }: Props) {
               </TabsList>
             </div>
             <div className="px-6 py-5">
-              {example ? (
+              {example && !insightsOpen ? (
                 <Alert className="mb-5">
                   <AlertDescription>
                     {t("learningProfile.example.notice")}
@@ -179,106 +181,121 @@ export function LearningProfilePage({ search, onSearchChange }: Props) {
                   {t("learningProfile.profileSettings")}
                 </Link>
               </TabsContent>
-              {(["concepts", "history", "goals"] as const).map((tab) => (
-                <TabsContent
-                  key={tab}
-                  value={tab}
-                  keepMounted
-                  className="min-w-0"
-                >
-                  {(!example && courses.isPending) ||
-                  (courseId && !example && mastery.isPending) ? (
-                    <p role="status" className="text-body text-ink-muted py-10">
-                      {t("learningProfile.loading")}
-                    </p>
-                  ) : !example && (courses.isError || mastery.isError) ? (
-                    <div role="alert" className="py-8">
-                      <p className="text-body text-destructive">
-                        {t("learningProfile.error")}
-                      </p>
-                      <Button
-                        variant="outline"
-                        className="mt-3"
-                        onClick={() =>
-                          void (courses.isError
-                            ? courses.refetch()
-                            : mastery.refetch())
-                        }
-                      >
-                        {t("learningProfile.retry")}
-                      </Button>
-                    </div>
-                  ) : !courseId ? (
-                    <div className="py-10">
-                      <p className="text-body text-ink-muted">
-                        {t(
-                          search.course
-                            ? "learningProfile.courseMissing"
-                            : "learningProfile.empty",
-                        )}
-                      </p>
-                      <Button
-                        variant="outline"
-                        className="mt-4"
-                        onClick={() =>
-                          onSearchChange({ course: EXAMPLE_COURSE })
-                        }
-                      >
-                        {t("learningProfile.example.open")}
-                      </Button>
-                    </div>
-                  ) : tab === "goals" ? (
-                    example ? (
-                      <div className="border-border-subtle rounded-md border p-6">
-                        <h2 className="text-profile-section font-section">
-                          {t("learningProfile.example.goal")}
-                        </h2>
-                        <p className="text-body text-ink-muted mt-3">
-                          {t("learningProfile.example.goalHint")}
+              {(["concepts", "history", "goals", "insights"] as const).map(
+                (tab) => {
+                  const isInsights = tab === "insights";
+                  const needsCourses = isInsights || !example;
+                  const needsMastery = !isInsights && !example && courseId;
+                  return (
+                    <TabsContent
+                      key={tab}
+                      value={tab}
+                      keepMounted={!isInsights}
+                      className="min-w-0"
+                    >
+                      {(needsCourses && courses.isPending) ||
+                      (needsMastery && mastery.isPending) ? (
+                        <p
+                          role="status"
+                          className="text-body text-ink-muted py-10"
+                        >
+                          {t("learningProfile.loading")}
                         </p>
-                      </div>
-                    ) : (
-                      <LearningPlanTab courseId={courseId} />
-                    )
-                  ) : data ? (
-                    tab === "history" ? (
-                      <ProfileTimeline
-                        concepts={data.concepts}
-                        selectedId={search.concept}
-                        expanded
-                        onSelect={(concept) =>
-                          onSearchChange({
-                            concept,
-                            tab: "concepts",
-                            status: undefined,
-                          })
-                        }
-                      />
-                    ) : (
-                      <>
-                        <ProfileTimeline
-                          concepts={data.concepts}
-                          selectedId={
-                            search.concept ?? data.concepts[0]?.concept_id
-                          }
-                          onSelect={(concept) =>
-                            onSearchChange({ concept, status: undefined })
-                          }
-                          onExpand={() => onSearchChange({ tab: "history" })}
-                        />
-                        <ProfileConceptWorkspace
-                          key={courseId}
-                          courseId={courseId}
-                          data={data}
-                          search={search}
-                          onSearchChange={onSearchChange}
-                          example={example}
-                        />
-                      </>
-                    )
-                  ) : null}
-                </TabsContent>
-              ))}
+                      ) : (needsCourses && courses.isError) ||
+                        (needsMastery && mastery.isError) ? (
+                        <div role="alert" className="py-8">
+                          <p className="text-body text-destructive">
+                            {t("learningProfile.error")}
+                          </p>
+                          <Button
+                            variant="outline"
+                            className="mt-3"
+                            onClick={() =>
+                              void (courses.isError
+                                ? courses.refetch()
+                                : mastery.refetch())
+                            }
+                          >
+                            {t("learningProfile.retry")}
+                          </Button>
+                        </div>
+                      ) : isInsights ? (
+                        <ProfileSpacesInsights courses={courses.data ?? []} />
+                      ) : !courseId ? (
+                        <div className="py-10">
+                          <p className="text-body text-ink-muted">
+                            {t(
+                              search.course
+                                ? "learningProfile.courseMissing"
+                                : "learningProfile.empty",
+                            )}
+                          </p>
+                          <Button
+                            variant="outline"
+                            className="mt-4"
+                            onClick={() =>
+                              onSearchChange({ course: EXAMPLE_COURSE })
+                            }
+                          >
+                            {t("learningProfile.example.open")}
+                          </Button>
+                        </div>
+                      ) : tab === "goals" ? (
+                        example ? (
+                          <div className="border-border-subtle rounded-md border p-6">
+                            <h2 className="text-profile-section font-section">
+                              {t("learningProfile.example.goal")}
+                            </h2>
+                            <p className="text-body text-ink-muted mt-3">
+                              {t("learningProfile.example.goalHint")}
+                            </p>
+                          </div>
+                        ) : (
+                          <LearningPlanTab courseId={courseId} />
+                        )
+                      ) : data ? (
+                        tab === "history" ? (
+                          <ProfileTimeline
+                            concepts={data.concepts}
+                            selectedId={search.concept}
+                            expanded
+                            onSelect={(concept) =>
+                              onSearchChange({
+                                concept,
+                                tab: "concepts",
+                                status: undefined,
+                              })
+                            }
+                          />
+                        ) : (
+                          <>
+                            <ProfileTimeline
+                              concepts={data.concepts}
+                              selectedId={
+                                search.concept ?? data.concepts[0]?.concept_id
+                              }
+                              onSelect={(concept) =>
+                                onSearchChange({ concept, status: undefined })
+                              }
+                              onExpand={() =>
+                                onSearchChange({ tab: "history" })
+                              }
+                            />
+                            <ProfileConceptWorkspace
+                              key={courseId}
+                              courseId={courseId}
+                              data={data}
+                              search={search}
+                              onSearchChange={onSearchChange}
+                              example={example}
+                            />
+                          </>
+                        )
+                      ) : null}
+                    </TabsContent>
+                  );
+                },
+              )}
             </div>
           </Tabs>
         </div>

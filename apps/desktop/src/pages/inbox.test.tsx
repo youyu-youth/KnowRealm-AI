@@ -675,6 +675,44 @@ describe("收件箱桌面交互", () => {
     }
   });
 
+  it("翻页后可调整每页条数，保留勾选并从地址恢复", async () => {
+    server.use(
+      http.get(`${TEST_SIDECAR_URL}/api/inbox`, () =>
+        HttpResponse.json(
+          Array.from({ length: 7 }, (_, i) =>
+            inboxRecord(`note-${i}`, { title: `笔记${i}` }),
+          ),
+        ),
+      ),
+    );
+    renderAt("/inbox?sort=title");
+    const rows = () => screen.getAllByRole("checkbox", { name: /^选择 笔记/ });
+    await screen.findByText("第 1 / 2 页");
+    expect(rows()).toHaveLength(5);
+    fireEvent.click(screen.getByRole("checkbox", { name: "选择本页全部内容" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+    await screen.findByText("第 2 / 2 页");
+    expect(rows()).toHaveLength(2);
+    expect(rows()[0]).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(screen.getByRole("combobox", { name: "每页条数" }));
+    const option = await screen.findByRole("option", { name: "每页 10 条" });
+    fireEvent.pointerDown(option);
+    fireEvent.pointerUp(option);
+    fireEvent.click(option);
+    await screen.findByText("第 1 / 1 页");
+    expect(rows()).toHaveLength(7);
+    expect(rows()[0]).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("button", { name: "下一页" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("tab", { name: "列表" }));
+    await waitFor(() => expect(window.location.search).toContain("view=list"));
+    const address = window.location.pathname + window.location.search;
+    expect(address).toContain("pageSize=10");
+    cleanup();
+    renderAt(address);
+    await screen.findByText("第 1 / 1 页");
+    expect(rows()).toHaveLength(7);
+  });
+
   it("桌面与列表切换保留选择、筛选和排序，刷新 URL 可恢复", async () => {
     renderAt("/inbox?type=quick-note&sort=oldest");
     const list = await screen.findByRole("list", { name: "未归类记录列表" });

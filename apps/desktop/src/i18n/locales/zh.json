@@ -16,6 +16,7 @@
       "concepts": "概念与证据",
       "history": "学习历程",
       "goals": "目标与成果",
+      "insights": "知识空间洞察",
       "memory": "偏好与 AI 记忆"
     },
     "calendar": {
@@ -730,7 +731,6 @@
   },
   "spaces": {
     "title": "知识空间",
-    "description": "按学习场景组织，将相关的课程与主题放在同一轨道，聚焦你的学习目标。",
     "emptyTitle": "还没有知识空间",
     "emptyDescription": "创建首门课程，为之后的学习记录设定清晰的场景与深度。",
     "create": "新建课程",
@@ -750,7 +750,6 @@
       "yesterdayAt": "昨天 {{time}}"
     },
     "grid": {
-      "allTitle": "全部知识空间（{{count}}）",
       "viewLabel": "视图切换",
       "viewGrid": "卡片视图",
       "viewList": "列表视图",
@@ -776,7 +775,7 @@
     },
     "filters": {
       "searchLabel": "搜索课程",
-      "searchPlaceholder": "搜索课程或知识空间...",
+      "searchPlaceholder": "搜索课程名称",
       "contextLabel": "学习场景筛选",
       "allContexts": "全部",
       "statusLabel": "状态筛选",
@@ -794,7 +793,6 @@
       "clear": "清除全部条件"
     },
     "insights": {
-      "label": "知识空间洞察",
       "sample": "示意",
       "viewAll": "查看全部",
       "stats": {
@@ -809,13 +807,6 @@
         "empty": "还没有活跃课程",
         "records": "新增 {{count}} 条学习记录",
         "knowledgePoints": "新增 {{count}} 个知识点"
-      },
-      "pending": {
-        "title": "待归类内容",
-        "notes": "未分类的笔记",
-        "knowledgePoints": "未归属的知识点",
-        "documents": "未整理的文档",
-        "recordings": "待处理的录音"
       },
       "activity": {
         "title": "最近活动",
@@ -1440,18 +1431,7 @@
       "browse": "浏览{{context}}课程",
       "previous": "上一组{{context}}课程",
       "next": "下一组{{context}}课程",
-      "empty": "这个场景还没有匹配的课程。",
-      "hint": "课程信息来自本地 · 记录、知识点与学习进度为示意"
-    },
-    "dock": {
-      "openInbox": "前往收件箱",
-      "preview": "文件预览 · 示意",
-      "classifyHint": "示意文件不支持拖放归类，请前往收件箱处理真实内容。",
-      "files": {
-        "note": "学习笔记.md",
-        "document": "参考资料.pdf",
-        "audio": "录音草稿.mp3"
-      }
+      "empty": "这个场景还没有匹配的课程。"
     }
   },
   "record": {
@@ -2043,11 +2023,14 @@
       "content": "内容",
       "source": "来源",
       "status": "状态",
+      "actions": "操作",
       "course": "课程归属",
       "createdAt": "创建时间"
     },
     "pagination": {
       "label": "收件箱分页",
+      "sizeLabel": "每页条数",
+      "size": "每页 {{count}} 条",
       "page": "第 {{page}} / {{count}} 页",
       "previous": "上一页",
       "next": "下一页"

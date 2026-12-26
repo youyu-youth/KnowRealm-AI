@@ -37,6 +37,13 @@ import {
   EmptyHeader,
   EmptyMedia,
 } from "@/components/ui/empty";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { ActiveCourseSelect } from "@/features/courses/components/ActiveCourseSelect";
 import { InboxCard } from "@/features/inbox/InboxCard";
@@ -44,6 +51,7 @@ import { InboxCourseTray } from "@/features/inbox/InboxCourseTray";
 import { InboxToolbar } from "@/features/inbox/InboxToolbar";
 import { InboxRowActions } from "@/features/inbox/InboxRowActions";
 import {
+  inboxPageSizes,
   type InboxSearch,
   type InboxStatusFilter,
   type InboxTypeFilter,
@@ -69,7 +77,6 @@ import {
   formatInboxListDate,
 } from "@/features/inbox/inboxPresentation";
 
-const PAGE_SIZE = 20;
 function matchesType(record: RecordOut, filter: InboxTypeFilter) {
   if (filter === "all") return true;
   if (filter === "quick-note") return record.capture_type === "QUICK_NOTE";
@@ -162,11 +169,12 @@ export function InboxPage({ search, onSearchChange }: InboxPageProps) {
       b.id.localeCompare(a.id);
     return search.sort === "oldest" ? -order : order;
   });
-  const pageCount = Math.max(1, Math.ceil(filteredRecords.length / PAGE_SIZE));
+  const pageSize = search.pageSize ?? inboxPageSizes[0];
+  const pageCount = Math.max(1, Math.ceil(filteredRecords.length / pageSize));
   const page = Math.min(search.page ?? 1, pageCount);
   const pageRecords = filteredRecords.slice(
-    (page - 1) * PAGE_SIZE,
-    page * PAGE_SIZE,
+    (page - 1) * pageSize,
+    page * pageSize,
   );
   const selectedRecord = search.record
     ? (allRecords.find((record) => record.id === search.record) ?? null)
@@ -382,7 +390,10 @@ export function InboxPage({ search, onSearchChange }: InboxPageProps) {
         aria-hidden="true"
         className="inbox-drag-preview bg-surface-raised border-border-strong pointer-events-none fixed top-0 -left-[10000px] grid w-64 grid-cols-[auto_1fr_auto] items-center gap-x-2 rounded-xl border p-3 shadow-md"
       />
-      <div className="inbox-scroll-area min-h-0 flex-1 overflow-y-auto pt-6 pb-5">
+      <div
+        data-list={view === "list" || undefined}
+        className="inbox-scroll-area min-h-0 flex-1 overflow-y-auto pt-6 pb-5"
+      >
         <InboxToolbar
           records={allRecords}
           search={search}
@@ -396,24 +407,29 @@ export function InboxPage({ search, onSearchChange }: InboxPageProps) {
         ) : null}
 
         <div
-          className={`mt-4 grid min-h-0 gap-4 ${view === "list" ? "xl:grid-cols-[minmax(0,1fr)_minmax(18rem,26rem)]" : ""}`}
+          className={`mt-4 grid gap-4 ${view === "list" ? "inbox-list-layout" : ""}`}
         >
-          <div className="min-w-0">
-            <div
-              className={`${view === "desk" ? "hidden" : "inbox-list-columns"} text-muted-foreground grid-cols-[1rem_minmax(0,1fr)_5.5rem_7rem] items-center gap-3 px-4 py-3 text-xs 2xl:grid-cols-[1rem_minmax(0,1fr)_5.5rem_7rem_7rem_6rem]`}
-            >
-              <span />
-              <span>{t("inbox.columns.content")}</span>
-              <span>{t("inbox.columns.source")}</span>
-              <span>{t("inbox.columns.status")}</span>
-              <span className="hidden 2xl:block">
-                {t("inbox.columns.course")}
-              </span>
-              <span className="hidden text-right 2xl:block">
-                {t("inbox.columns.createdAt")}
-              </span>
-            </div>
-
+          <div
+            className={view === "list" ? "inbox-list-pane min-w-0" : "min-w-0"}
+          >
+            {view === "list" && pageRecords.length > 0 && (
+              <div className="inbox-list-columns text-label text-muted-foreground font-medium">
+                <span />
+                <div className="inbox-row-content">
+                  <span>{t("inbox.columns.content")}</span>
+                  <span className="inbox-row-source">
+                    {t("inbox.columns.source")}
+                  </span>
+                  <span>{t("inbox.columns.status")}</span>
+                  <span className="inbox-row-time">
+                    {t("inbox.columns.createdAt")}
+                  </span>
+                </div>
+                <span className="text-center">
+                  {t("inbox.columns.actions")}
+                </span>
+              </div>
+            )}
             {pageRecords.length ? (
               <ul
                 aria-label={t("inbox.listLabel")}
@@ -495,12 +511,37 @@ export function InboxPage({ search, onSearchChange }: InboxPageProps) {
                 ) : null}
               </Empty>
             )}
-
-            {filteredRecords.length > PAGE_SIZE ? (
+            {filteredRecords.length > 0 ? (
               <nav
-                className="mt-5 flex items-center justify-end gap-2"
+                className="mt-5 flex flex-wrap items-center justify-end gap-2"
                 aria-label={t("inbox.pagination.label")}
               >
+                <Select
+                  value={pageSize}
+                  onValueChange={(size) =>
+                    updateSearch({
+                      pageSize: size ?? undefined,
+                      page: undefined,
+                      record: undefined,
+                    })
+                  }
+                >
+                  <SelectTrigger aria-label={t("inbox.pagination.sizeLabel")}>
+                    <SelectValue>
+                      {t("inbox.pagination.size", { count: pageSize })}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent
+                    className="inbox-menu"
+                    alignItemWithTrigger={false}
+                  >
+                    {inboxPageSizes.map((size) => (
+                      <SelectItem key={size} value={size}>
+                        {t("inbox.pagination.size", { count: size })}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <span className="text-label text-muted-foreground mr-2 tabular-nums">
                   {t("inbox.pagination.page", { page, count: pageCount })}
                 </span>
@@ -533,8 +574,12 @@ export function InboxPage({ search, onSearchChange }: InboxPageProps) {
             ) : null}
           </div>
 
-          {view === "list" ? (
-            <aside className="border-border bg-surface-raised sticky top-4 hidden max-h-[calc(100vh-var(--spacing-titlebar)-7rem)] min-h-[calc(100vh-var(--spacing-titlebar)-9.5rem)] min-w-0 self-start overflow-y-auto rounded-xl border xl:block">
+          {view === "list" && selectedRecord ? (
+            <aside
+              key={selectedRecord.id}
+              data-scroll-restoration-id={`inbox-preview-${selectedRecord.id}`}
+              className="inbox-preview-pane bg-surface-raised border-border min-w-0 rounded-xl border"
+            >
               <InboxPreview
                 record={selectedRecord}
                 onClose={() => updateSearch({ record: undefined })}
@@ -627,14 +672,26 @@ export function InboxPage({ search, onSearchChange }: InboxPageProps) {
           if (!open) updateSearch({ record: undefined });
         }}
       >
-        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
+        <DialogContent
+          showCloseButton={false}
+          className="max-h-[85vh] overflow-y-auto p-0 sm:max-w-xl"
+        >
           <DialogHeader className="sr-only">
             <DialogTitle>{t("inbox.preview.title")}</DialogTitle>
             <DialogDescription>
               {t("inbox.preview.description")}
             </DialogDescription>
           </DialogHeader>
-          <InboxPreview record={selectedRecord} onClassified={showClassified} />
+          {selectedRecord && (
+            <InboxPreview
+              record={selectedRecord}
+              onClose={() => {
+                setPreviewOpen(false);
+                updateSearch({ record: undefined });
+              }}
+              onClassified={showClassified}
+            />
+          )}
         </DialogContent>
       </Dialog>
 
@@ -734,18 +791,22 @@ function InboxRow({
   const meta = inboxMetaText(record, t);
   return (
     <li
-      className={`inbox-row group border-border relative grid min-h-18 min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-3 border-b px-4 last:border-b-0 ${selected || checked ? "bg-inbox-soft" : "hover:bg-surface-subtle"}`}
+      data-current={selected || undefined}
+      data-checked={checked || undefined}
+      className="inbox-row border-border-subtle border-b last:border-b-0"
     >
       <Checkbox
         checked={checked}
         disabled={disabled}
         onCheckedChange={onCheckedChange}
+        className="border-muted-foreground/60"
         aria-label={t("inbox.selection.record", { title })}
       />
       <button
         type="button"
         onClick={onPreview}
-        className="focus-visible:ring-ring/40 grid min-w-0 grid-cols-1 items-center gap-3 py-3 text-left focus-visible:rounded-lg focus-visible:ring-3 focus-visible:outline-hidden md:grid-cols-[minmax(0,1fr)_5.5rem_7rem] 2xl:grid-cols-[minmax(0,1fr)_5.5rem_7rem_7rem_6rem]"
+        className="inbox-row-content focus-visible:ring-ring/40 py-2.5 text-left focus-visible:rounded-lg focus-visible:ring-3 focus-visible:outline-hidden"
+        aria-pressed={selected}
         aria-label={t("inbox.preview.action", { title })}
       >
         <span className="flex min-w-0 items-center gap-3">
@@ -760,29 +821,26 @@ function InboxRow({
               {title}
             </span>
             <span className="text-label text-muted-foreground mt-0.5 block truncate">
-              {meta || t("inbox.row.unfiled")}
+              {meta || t("inbox.row.unfiledShort")}
             </span>
           </span>
         </span>
-        <span className="text-label text-muted-foreground truncate">
+        <span className="inbox-row-source text-label text-muted-foreground truncate">
           {t(captureTypeLabelKeys[record.capture_type])}
         </span>
         <span
-          className={`${inboxStatusClassNames[record.status]} text-label font-label justify-self-start rounded-md px-2 py-1 whitespace-nowrap`}
+          className={`${inboxStatusClassNames[record.status]} text-label font-label justify-self-start rounded-md px-2 py-1 wrap-anywhere`}
         >
           {t(statusLabelKeys[record.status])}
         </span>
-        <span className="text-label text-muted-foreground hidden truncate 2xl:block">
-          {t("inbox.row.unfiledShort")}
-        </span>
         <time
-          className="text-label text-muted-foreground hidden text-right tabular-nums 2xl:block"
+          className="inbox-row-time text-label text-muted-foreground tabular-nums"
           dateTime={record.created_at}
         >
           {formatInboxListDate(record.created_at)}
         </time>
       </button>
-      <div className="bg-surface-raised absolute right-3 flex items-center gap-1 rounded-lg pl-2 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+      <div className="inbox-row-actions text-muted-foreground flex items-center justify-end gap-1">
         <div>
           <InboxRowActions
             record={record}
@@ -810,66 +868,68 @@ function InboxPreview({
   onClose,
   onClassified,
 }: {
-  record: InboxRecordOut | null;
-  onClose?: () => void;
+  record: InboxRecordOut;
+  onClose: () => void;
   onClassified: (courseName: string) => void;
 }) {
   const { t } = useTranslation();
   const transcript = useQuery({
-    queryKey: recordKeys.transcript(record?.id ?? "none"),
-    queryFn: () => recordApi.getTranscript(record?.id ?? ""),
-    enabled: Boolean(record),
+    queryKey: recordKeys.transcript(record.id),
+    queryFn: () => recordApi.getTranscript(record.id),
   });
-
-  if (!record) {
-    return (
-      <Empty className="h-full min-h-72 rounded-none border-0 px-5 text-start">
-        <EmptyHeader className="items-start text-start">
-          <h2 className="text-section font-section text-ink">
-            {t("inbox.preview.emptyTitle")}
-          </h2>
-          <EmptyDescription>
-            {t("inbox.preview.emptyDescription")}
-          </EmptyDescription>
-        </EmptyHeader>
-      </Empty>
-    );
-  }
 
   const title = record.title.trim() || t("spaces.records.untitled");
   const content = transcript.data?.transcript?.content;
   return (
-    <div className="flex min-h-0 flex-col">
-      <div className="flex items-start justify-between gap-3 px-5 pt-5">
-        <div>
-          <p className="text-label text-muted-foreground">
-            {t("inbox.preview.title")}
-          </p>
-          <span className="mt-2 inline-flex rounded-md bg-blue-50 px-2 py-1 text-xs text-blue-700 dark:bg-blue-950/45 dark:text-blue-300">
+    <div className="bg-surface-raised flex min-h-full min-w-0 flex-col">
+      <div className="border-border-subtle bg-surface-raised sticky top-0 z-1 flex items-center justify-between gap-2 border-b px-4 py-2">
+        <span className="text-body-dense text-ink font-semibold">
+          {t("inbox.preview.title")}
+        </span>
+        <Button
+          nativeButton={false}
+          variant="ghost"
+          className="text-muted-foreground ml-auto"
+          size="sm"
+          render={
+            <Link
+              to="/records/$recordId"
+              params={{ recordId: record.id }}
+              search={{ tab: "transcript" }}
+            />
+          }
+        >
+          {t("inbox.openRecordShort")}
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t("inbox.preview.close")}
+          onClick={onClose}
+        >
+          <X aria-hidden="true" />
+        </Button>
+      </div>
+      <div className="px-5 pt-4">
+        <h2 className="text-ink text-lg leading-7 font-semibold wrap-anywhere">
+          {title}
+        </h2>
+        <div className="text-label text-muted-foreground mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="flex items-center gap-1.5">
+            <CaptureIcon type={record.capture_type} />
             {t(captureTypeLabelKeys[record.capture_type])}
           </span>
-        </div>
-        {onClose ? (
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={t("inbox.preview.close")}
-            onClick={onClose}
+          <time className="tabular-nums" dateTime={record.created_at}>
+            {recordDateFormatter.format(new Date(record.created_at))}
+          </time>
+          <span
+            className={`${inboxStatusClassNames[record.status]} rounded-md px-2 py-1`}
           >
-            <X aria-hidden="true" />
-          </Button>
-        ) : null}
+            {t(statusLabelKeys[record.status])}
+          </span>
+        </div>
       </div>
-      <h2 className="text-foreground mt-5 px-5 text-base leading-6 font-semibold break-words">
-        {title}
-      </h2>
-      <time
-        className="text-label text-muted-foreground mt-2 px-5 tabular-nums"
-        dateTime={record.created_at}
-      >
-        {recordDateFormatter.format(new Date(record.created_at))}
-      </time>
-      <div className="border-border mx-5 mt-5 border-b pb-5">
+      <div className="min-w-0 flex-1 px-5 py-4">
         {transcript.isPending ? (
           <p
             role="status"
@@ -883,7 +943,7 @@ function InboxPreview({
             <AlertDescription>{t("inbox.preview.error")}</AlertDescription>
           </Alert>
         ) : content ? (
-          <p className="text-body text-ink max-h-48 overflow-y-auto whitespace-pre-wrap">
+          <p className="text-body text-ink leading-relaxed wrap-anywhere whitespace-pre-wrap">
             {content}
           </p>
         ) : (
@@ -892,53 +952,18 @@ function InboxPreview({
           </p>
         )}
       </div>
-      <div className="border-border mt-0 border-b px-5 py-5">
-        <h3 className="text-foreground text-sm font-semibold">
-          {t("inbox.preview.metadata")}
-        </h3>
-        <dl className="mt-4 grid grid-cols-[6rem_1fr] gap-x-3 gap-y-3 text-sm">
-          <dt className="text-muted-foreground">{t("inbox.preview.source")}</dt>
-          <dd className="text-ink">
-            {t(captureTypeLabelKeys[record.capture_type])}
-          </dd>
-          <dt className="text-muted-foreground">{t("inbox.preview.status")}</dt>
-          <dd>
-            <span
-              className={`${inboxStatusClassNames[record.status]} text-label rounded-md px-2 py-1`}
-            >
-              {t(statusLabelKeys[record.status])}
-            </span>
-          </dd>
-          <dt className="text-muted-foreground">
-            {t("inbox.preview.createdAt")}
-          </dt>
-          <dd className="text-ink tabular-nums">
-            {recordDateFormatter.format(new Date(record.created_at))}
-          </dd>
-          <dt className="text-muted-foreground">
-            {t("inbox.preview.characters")}
-          </dt>
+      <dl className="text-label text-muted-foreground border-border-subtle mx-5 flex flex-wrap gap-x-5 gap-y-1 border-t py-3">
+        <div className="flex gap-2">
+          <dt>{t("inbox.preview.characters")}</dt>
           <dd className="text-ink tabular-nums">{record.content_chars ?? 0}</dd>
-          <dt className="text-muted-foreground">{t("inbox.preview.course")}</dt>
+        </div>
+        <div className="flex gap-2">
+          <dt>{t("inbox.preview.course")}</dt>
           <dd className="text-ink">{t("inbox.row.unfiledShort")}</dd>
-        </dl>
-      </div>
-      <div className="bg-background sticky bottom-0 mt-auto flex flex-wrap items-center gap-2 p-4">
+        </div>
+      </dl>
+      <div className="bg-surface-raised border-border sticky bottom-0 border-t px-4 py-3">
         <InboxRowActions record={record} onClassified={onClassified} />
-        <Button
-          nativeButton={false}
-          variant="outline"
-          size="sm"
-          render={
-            <Link
-              to="/records/$recordId"
-              params={{ recordId: record.id }}
-              search={{ tab: "transcript" }}
-            />
-          }
-        >
-          {t("inbox.openRecordShort")}
-        </Button>
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-// 示意数据（假数据先行）：知识空间统计、课程卡片统计、最近活跃、待归类与最近活动。
+// 示意数据：知识空间统计、课程卡片统计、最近活跃与最近活动。
 // 后端目前没有课程级聚合接口（知识点总数 / 记录总数 / 学习进度 / 周活跃），
 // 对应统计域接入后整体替换本模块；UI 以「示意」标签明示，不与真实数据混排。
 // 数值基于课程 id 确定性生成：同一课程在卡片、统计与活动区始终一致，且不随重渲染跳动。
@@ -30,14 +30,6 @@ export type SpacesOverview = {
   recordCount: number;
   knowledgePointCount: number;
   activeThisWeek: number;
-};
-
-export type SpacesPendingItemKey =
-  "notes" | "knowledgePoints" | "documents" | "recordings";
-
-export type SpacesPendingItem = {
-  key: SpacesPendingItemKey;
-  count: number;
 };
 
 export type SpacesActivity = {
@@ -110,13 +102,6 @@ export function mockRecentCourses(
     .slice(0, limit);
 }
 
-export const mockPendingItems: SpacesPendingItem[] = [
-  { key: "notes", count: 12 },
-  { key: "knowledgePoints", count: 8 },
-  { key: "documents", count: 5 },
-  { key: "recordings", count: 3 },
-];
-
 /** 最近活动：真实课程名 + 示意时间与增量。 */
 export function mockActivities(courses: Course[], limit = 5): SpacesActivity[] {
   return mockRecentCourses(courses, limit).map((insight, index) => ({
@@ -131,4 +116,15 @@ export function mockActivities(courses: Course[], limit = 5): SpacesActivity[] {
         : insight.activityKind,
     amount: insight.activityAmount,
   }));
+}
+
+export function activityDate(
+  daysAgo: number,
+  hour: number,
+  minute: number,
+): Date {
+  const date = new Date();
+  date.setDate(date.getDate() - daysAgo);
+  date.setHours(hour, minute, 0, 0);
+  return date;
 }

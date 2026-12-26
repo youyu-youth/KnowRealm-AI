@@ -16,6 +16,7 @@
       "concepts": "Concepts & evidence",
       "history": "Learning journey",
       "goals": "Goals & outcomes",
+      "insights": "Knowledge space insights",
       "memory": "Preferences & AI memory"
     },
     "calendar": {
@@ -732,7 +733,6 @@
   },
   "spaces": {
     "title": "Knowledge Spaces",
-    "description": "Keep related courses and topics on the same track, organized around how you learn.",
     "emptyTitle": "No Knowledge Spaces yet",
     "emptyDescription": "Create your first course to set a clear context and depth for future Records.",
     "create": "New Course",
@@ -752,7 +752,6 @@
       "yesterdayAt": "Yesterday {{time}}"
     },
     "grid": {
-      "allTitle": "All Knowledge Spaces ({{count}})",
       "viewLabel": "View switch",
       "viewGrid": "Grid view",
       "viewList": "List view",
@@ -778,7 +777,7 @@
     },
     "filters": {
       "searchLabel": "Search courses",
-      "searchPlaceholder": "Search courses or knowledge spaces...",
+      "searchPlaceholder": "Search by course name",
       "contextLabel": "Learning context filter",
       "allContexts": "All",
       "statusLabel": "Status filter",
@@ -796,7 +795,6 @@
       "clear": "Clear all filters"
     },
     "insights": {
-      "label": "Knowledge space insights",
       "sample": "Sample",
       "viewAll": "View all",
       "stats": {
@@ -811,13 +809,6 @@
         "empty": "No active courses yet",
         "records": "{{count}} new records",
         "knowledgePoints": "{{count}} new knowledge points"
-      },
-      "pending": {
-        "title": "To Be Filed",
-        "notes": "Unfiled notes",
-        "knowledgePoints": "Unassigned knowledge points",
-        "documents": "Unfiled documents",
-        "recordings": "Unprocessed recordings"
       },
       "activity": {
         "title": "Recent Activity",
@@ -1451,18 +1442,7 @@
       "browse": "Browse {{context}} courses",
       "previous": "Previous {{context}} courses",
       "next": "Next {{context}} courses",
-      "empty": "No matching courses in this context.",
-      "hint": "Local course data · Record counts, knowledge points and progress are illustrative"
-    },
-    "dock": {
-      "openInbox": "Open inbox",
-      "preview": "Sample file preview",
-      "classifyHint": "Sample files cannot be dragged to classify. Use the inbox to organize real content.",
-      "files": {
-        "note": "Study notes.md",
-        "document": "Reference material.pdf",
-        "audio": "Recording draft.mp3"
-      }
+      "empty": "No matching courses in this context."
     }
   },
   "record": {
@@ -2057,11 +2037,14 @@
       "content": "Content",
       "source": "Source",
       "status": "Status",
+      "actions": "Actions",
       "course": "Course",
       "createdAt": "Created"
     },
     "pagination": {
       "label": "Inbox pagination",
+      "sizeLabel": "Items per page",
+      "size": "{{count}} per page",
       "page": "Page {{page}} of {{count}}",
       "previous": "Previous page",
       "next": "Next page"

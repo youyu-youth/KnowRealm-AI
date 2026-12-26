@@ -35,7 +35,7 @@ import { recordKeys } from "@/features/records/api/keys";
 import { recordApi } from "@/features/records/api/records";
 import { CourseBrainTab } from "@/features/courses/components/CourseBrainTab";
 import { CourseChatTab } from "@/features/courses/components/CourseChatTab";
-import { CourseEditSheet } from "@/features/courses/components/CourseEditSheet";
+import { EditCourseDialog } from "@/features/courses/components/EditCourseDialog";
 import { CourseHero } from "@/features/courses/components/CourseHero";
 import { CourseInfoPanel } from "@/features/courses/components/CourseInfoPanel";
 import { CourseSidebarActions } from "@/features/courses/components/CourseSidebarActions";
@@ -387,8 +387,8 @@ export function CourseDetailPage({
         </DialogContent>
       </Dialog>
 
-      <CourseEditSheet
-        course={detail}
+      <EditCourseDialog
+        courseId={courseId}
         open={editOpen}
         onOpenChange={setEditOpen}
       />

@@ -48,13 +48,6 @@ export function SpacesPage() {
           search: { tab: "overview" },
         })
       }
-      onEditCourse={(courseId) =>
-        void navigate({
-          to: "/spaces/$courseId",
-          params: { courseId },
-          search: { tab: "overview", edit: true },
-        })
-      }
     />
   );
 }

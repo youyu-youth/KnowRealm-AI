@@ -41,8 +41,18 @@ beforeEach(() => {
   server.use(
     http.get(`${api}/api/courses`, () =>
       HttpResponse.json([
-        { id: courseId, name: "数据库原理", status: "ACTIVE" },
-        { id: secondCourseId, name: "操作系统", status: "ACTIVE" },
+        {
+          id: courseId,
+          name: "数据库原理",
+          learning_context: "SCHOOL",
+          status: "ACTIVE",
+        },
+        {
+          id: secondCourseId,
+          name: "操作系统",
+          learning_context: "CAREER",
+          status: "ACTIVE",
+        },
       ]),
     ),
     http.get(`${api}/api/courses/:course/mastery`, ({ params }) =>
@@ -113,6 +123,26 @@ function open(search = "") {
 }
 
 describe("学习画像", () => {
+  it("切换到知识空间洞察标签时显示跨课程活动", async () => {
+    open();
+    const tab = await screen.findByRole("tab", { name: "知识空间洞察" });
+    fireEvent.click(tab);
+    await waitFor(() => expect(tab).toHaveAttribute("aria-selected", "true"));
+    const panel = within(
+      screen.getByRole("tabpanel", { name: "知识空间洞察" }),
+    );
+    expect(
+      await panel.findByRole("heading", { name: "知识空间统计" }),
+    ).toBeVisible();
+    expect(panel.getByRole("heading", { name: "最近活跃课程" })).toBeVisible();
+    expect(panel.getByRole("heading", { name: "最近活动" })).toBeVisible();
+    expect(panel.getByText("数据库原理")).toBeVisible();
+    expect(panel.getByText("操作系统")).toBeVisible();
+    expect(
+      screen.queryByRole("combobox", { name: "画像课程" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("读取真实概念、有效证据并保留来源跳转与状态筛选", async () => {
     open();
     const workspace = await screen.findByRole("region", { name: "概念工作区" });

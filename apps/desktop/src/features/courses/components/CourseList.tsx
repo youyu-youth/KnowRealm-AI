@@ -80,6 +80,9 @@ export function CourseList({
                 </span>
               </span>
               <span className="text-label text-ink-muted hidden shrink-0 items-center gap-6 lg:flex">
+                <span title={t("spaces.card.sampleStats")}>
+                  {t("spaces.insights.sample")}
+                </span>
                 <span className="tabular-nums">
                   {t("spaces.card.recordsValue", { count: stats.records })}
                 </span>
