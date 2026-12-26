@@ -1,9 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, Inbox } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { StatusTag } from "@/components/common/StatusTag";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { recordApi } from "@/features/records/api/records";
@@ -32,8 +31,7 @@ export function TodayPending({ summaries, pending, error, onRetry }: Props) {
   });
   const navigate = useNavigate({ from: "/" });
   const queryClient = useQueryClient();
-  const list = useRef<HTMLUListElement>(null);
-  const [pageSize, setPageSize] = useState(2);
+  const pageSize = 2;
   const inbox = useQuery({
     queryKey: recordKeys.inbox(),
     queryFn: recordApi.listInbox,
@@ -62,29 +60,6 @@ export function TodayPending({ summaries, pending, error, onRetry }: Props) {
         queryKey: todayKeys.pendingSummaries,
       });
   }, [missingSummary, queryClient]);
-  useEffect(() => {
-    const element = list.current;
-    if (!element) return;
-    const observer = new ResizeObserver(([entry]) => {
-      if (!entry || entry.contentRect.height <= 0) return;
-      const style = getComputedStyle(element);
-      const rowHeight = parseFloat(style.gridAutoRows);
-      const gap = parseFloat(style.rowGap);
-      if (!Number.isFinite(rowHeight) || rowHeight <= 0) return;
-      // 按实际行高和间距分页，跟随主题字号与面板高度。
-      setPageSize(
-        Math.max(
-          1,
-          Math.min(
-            3,
-            Math.floor((entry.contentRect.height + gap) / (rowHeight + gap)),
-          ),
-        ),
-      );
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
   const items = [
     ...(filter === "processing"
       ? []
@@ -127,16 +102,12 @@ export function TodayPending({ summaries, pending, error, onRetry }: Props) {
       replace: true,
     });
   return (
-    <section
-      aria-labelledby="today-pending-title"
-      className="today-pending p-4"
-    >
+    <section aria-labelledby="today-pending-title" className="today-pending">
       <div className="today-pending-header">
         <h2 id="today-pending-title" className="today-heading">
           {t("today.workspace.pending")}
         </h2>
         <div className="flex items-center gap-2">
-          <StatusTag>{summaries.length + records.length}</StatusTag>
           <Link
             to="/inbox"
             className="text-label text-today-accent hover:underline"
@@ -161,22 +132,27 @@ export function TodayPending({ summaries, pending, error, onRetry }: Props) {
         }
         className="today-pending-tabs"
       >
-        <TabsList className="today-pending-filters flex-wrap justify-start gap-1 bg-transparent p-0 group-data-horizontal/tabs:h-auto">
-          {[
-            ["all", "all", summaries.length + records.length],
-            ["summary", "awaiting", summaries.length],
-            ["processing", "processing", processing.length],
-          ].map(([value, key, total]) => (
-            <TabsTrigger
-              key={value}
-              value={value}
-              className="bg-today-soft data-active:bg-today-filter-selected data-active:text-today-primary-foreground dark:data-active:bg-today-filter-selected dark:data-active:text-today-primary-foreground text-label h-7 flex-none gap-1 px-2 py-1.5"
-            >
-              {t(`today.workspace.${key}`)}
-              <span className="tabular-nums">{total}</span>
-            </TabsTrigger>
-          ))}
-        </TabsList>
+        {(summaries.length + records.length > 0 || filter !== "all") && (
+          <TabsList
+            variant="line"
+            className="flex-wrap justify-start gap-1 bg-transparent p-0 group-data-horizontal/tabs:h-auto"
+          >
+            {[
+              ["all", "all", summaries.length + records.length],
+              ["summary", "awaiting", summaries.length],
+              ["processing", "processing", processing.length],
+            ].map(([value, key, total]) => (
+              <TabsTrigger
+                key={value}
+                value={value}
+                className="text-label h-8 flex-none gap-1 px-2"
+              >
+                {t(`today.workspace.${key}`)}
+                <span className="tabular-nums">{total}</span>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        )}
         <TabsContent value={filter} className="today-pending-content m-0">
           {loading ? (
             <p role="status" className="text-label text-ink-muted py-5">
@@ -199,7 +175,6 @@ export function TodayPending({ summaries, pending, error, onRetry }: Props) {
             </div>
           ) : null}
           <ul
-            ref={list}
             aria-label={t("today.workspace.pendingList")}
             className="today-pending-list"
           >
@@ -214,7 +189,6 @@ export function TodayPending({ summaries, pending, error, onRetry }: Props) {
               : null}
             {!loading && !failed && items.length === 0 ? (
               <li className="today-pending-empty text-label text-ink-muted">
-                <Inbox className="size-7" aria-hidden="true" />
                 {t("today.workspace.filterEmpty")}
               </li>
             ) : null}

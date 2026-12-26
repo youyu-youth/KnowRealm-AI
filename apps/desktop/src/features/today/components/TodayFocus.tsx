@@ -2,8 +2,7 @@ import { Pause, Play, Settings2, Shuffle, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { StatusTag } from "@/components/common/StatusTag";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
@@ -34,7 +33,6 @@ export function TodayFocus({
   );
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("25");
-  const [goals, setGoals] = useState([true, true, false, false]);
   const deadline = useRef(0);
   const [boundTask, setBoundTask] = useState<TodayPlanItem>();
   const activeTask =
@@ -70,7 +68,7 @@ export function TodayFocus({
   return (
     <section
       aria-labelledby="today-focus-title"
-      className="today-panel today-focus w-full p-4"
+      className="today-focus"
       data-drag-over={dragOver}
       onDragOver={(event) => {
         if (
@@ -103,83 +101,48 @@ export function TodayFocus({
     >
       <div className="today-focus-copy">
         <div className="flex flex-wrap items-center gap-2">
-          <h2
-            id="today-focus-title"
-            tabIndex={-1}
-            className="text-label font-semibold"
-          >
+          <h2 id="today-focus-title" tabIndex={-1} className="today-heading">
             {t("today.workspace.focus.title")}
           </h2>
-          <span className="text-label today-focus-meta">
-            {activeTask?.course_name ?? t("today.redesign.sampleCourse")}
-          </span>
-          {!activeTask && (
-            <StatusTag>{t("today.stats.insights.sampleTag")}</StatusTag>
+          {activeTask && (
+            <span className="text-label text-ink-muted">
+              {activeTask.course_name}
+            </span>
           )}
         </div>
-        <p className="today-focus-task" title={activeTask?.content}>
-          {activeTask?.content ?? t("today.redesign.sampleTask")}
-        </p>
-        <p className="today-focus-description">
-          {activeTask?.goal_title ?? t("today.redesign.sampleDescription")}
-        </p>
-        <div className="today-focus-goals">
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="text-body font-semibold">
-              {t("today.redesign.learningGoal")}
+        {activeTask && (
+          <>
+            <p className="today-focus-task" title={activeTask.content}>
+              {activeTask.content}
             </p>
-            {activeTask ? (
-              <span className="text-label">
-                {activeTask.estimated_minutes == null
-                  ? t("today.progress.unestimated")
-                  : t("today.planTodos.minutes", {
-                      minutes: activeTask.estimated_minutes,
-                    })}
-              </span>
-            ) : (
-              <>
-                <span className="text-body font-semibold tabular-nums">
-                  {goals.filter(Boolean).length} / {goals.length}
+            <p className="today-focus-description">{activeTask.goal_title}</p>
+            <p className="text-label text-ink-muted mt-2 flex flex-wrap gap-3">
+              <time>{activeTask.scheduled_date}</time>
+              {activeTask.estimated_minutes != null && (
+                <span>
+                  {t("today.planTodos.minutes", {
+                    minutes: activeTask.estimated_minutes,
+                  })}
                 </span>
-                <progress
-                  className="today-goal-progress"
-                  value={goals.filter(Boolean).length}
-                  max={goals.length}
-                  aria-label={t("today.redesign.goalProgress")}
-                />
-                <span className="text-label tabular-nums">
-                  {Math.round(
-                    (goals.filter(Boolean).length / goals.length) * 100,
-                  )}
-                  %
-                </span>
-              </>
-            )}
-          </div>
-          {activeTask ? (
-            <p className="text-label mt-3 break-words">
-              {activeTask.goal_title} · {activeTask.scheduled_date}
+              )}
             </p>
-          ) : (
-            <div className="today-goal-list">
-              {goals.map((checked, index) => (
-                <label key={index} className="flex items-start gap-2">
-                  <Checkbox
-                    checked={checked}
-                    onCheckedChange={(value) =>
-                      setGoals((previous) =>
-                        previous.map((goal, i) =>
-                          i === index ? value === true : goal,
-                        ),
-                      )
-                    }
-                  />
-                  <span>{t(`today.redesign.sampleGoals.${index}`)}</span>
-                </label>
-              ))}
-            </div>
-          )}
-        </div>
+          </>
+        )}
+        <label
+          className="text-body mt-5 block font-medium"
+          htmlFor="today-session-note"
+        >
+          {t("today.redesign.notes")}
+        </label>
+        <Textarea
+          id="today-session-note"
+          className="mt-2"
+          placeholder={t("today.redesign.notePlaceholder")}
+          aria-describedby="today-note-hint"
+        />
+        <p id="today-note-hint" className="text-label text-ink-muted mt-2">
+          {t("today.redesign.noteHint")}
+        </p>
         {task &&
           boundTask?.item_id !== task.item_id &&
           (phase === "running" || phase === "paused") && (
@@ -187,9 +150,6 @@ export function TodayFocus({
               {t("today.workspace.nextFocus", { title: task.content })}
             </p>
           )}
-        <p className="text-label today-focus-meta mt-3">
-          {t("today.workspace.focus.demoHint")}
-        </p>
       </div>
       <div className="today-focus-clock-column">
         <div className="today-focus-timer">
@@ -304,17 +264,9 @@ export function TodayFocus({
             {t("today.workspace.focus.end")}
           </Button>
         </div>
-        <p className="text-label today-focus-meta mt-2 text-center">
-          {t("today.workspace.focus.progress", {
-            elapsed: Math.floor((duration * 60 - remaining) / 60),
-            duration,
-          })}
+        <p className="text-label text-ink-muted mt-3 text-center">
+          {t("today.workspace.focus.demoHint")}
         </p>
-        {onDropTask && (
-          <p className="text-label today-focus-meta mt-1 text-center">
-            {t("today.workspace.dropFocus")}
-          </p>
-        )}
       </div>
       <Dialog open={editing} onOpenChange={setEditing}>
         <DialogContent>

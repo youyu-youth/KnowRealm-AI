@@ -11,7 +11,6 @@ export const todayKeys = {
   planItems: [...learningPlanKeys.all, "today-plan-items"] as const,
   progress: (course: string, order: "date" | "duration", page: number) =>
     [...learningPlanKeys.all, "today-progress", course, order, page] as const,
-  stats: ["today", "stats"] as const,
   learningOrbit: ["today", "learning-orbit"] as const,
   trend: (days: TrendDays) => ["today", "stats-trend", days] as const,
 };

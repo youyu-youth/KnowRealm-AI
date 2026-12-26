@@ -109,7 +109,7 @@ describe("今日页", () => {
     renderAt();
     expect(await screen.findByText("暂无最近资料")).toBeVisible();
     fireEvent.click(
-      within(screen.getByRole("region", { name: "快速捕获" })).getByRole(
+      within(screen.getByRole("region", { name: "快速开始" })).getByRole(
         "button",
         { name: "新建速记" },
       ),
@@ -164,7 +164,7 @@ describe("今日页", () => {
     expect(focusTitle.closest("section")).toHaveTextContent(tasks[3].content);
   });
 
-  it("最近资料不再联动示例，临时笔记与计时状态跨视图保留", async () => {
+  it("专注按需展开，临时笔记与计时状态跨视图保留", async () => {
     renderAt();
     const recentMaterials = await screen.findByRole("region", {
       name: "最近资料",
@@ -173,33 +173,25 @@ describe("今日页", () => {
       await within(recentMaterials).findByText("暂无最近资料"),
     ).toBeVisible();
     expect(within(recentMaterials).queryByText("示意")).not.toBeInTheDocument();
-    const materials = screen.getByRole("region", { name: "学习资料" });
-    fireEvent.click(
-      within(materials).getByRole("button", { name: "下一份示例资料" }),
+    expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "当前专注" }));
+    const focusPanel = await screen.findByRole("region", { name: "当前专注" });
+    fireEvent.change(
+      within(focusPanel).getByRole("textbox", { name: "随手笔记" }),
+      {
+        target: { value: "比较命名卷与绑定挂载" },
+      },
     );
-    expect(
-      within(materials).getByRole("heading", { name: "MySQL 初始化脚本" }),
-    ).toBeVisible();
-    fireEvent.click(
-      within(materials).getByRole("button", { name: "下一份示例资料" }),
-    );
-    expect(
-      within(materials).getByRole("heading", { name: "Nginx 静态站点配置" }),
-    ).toBeVisible();
-    fireEvent.click(within(materials).getByRole("tab", { name: "随手笔记" }));
-    fireEvent.change(within(materials).getByRole("textbox"), {
-      target: { value: "比较命名卷与绑定挂载" },
-    });
     fireEvent.click(screen.getByRole("button", { name: "开始" }));
     fireEvent.click(screen.getByRole("tab", { name: /学习轨道/ }));
     await screen.findByRole("tabpanel", { name: /学习轨道/ });
     expect(
       screen.queryByRole("button", { name: "暂停" }),
     ).not.toBeInTheDocument();
-    expect(materials).not.toBeVisible();
+    expect(focusPanel).not.toBeVisible();
     fireEvent.click(screen.getByRole("tab", { name: /工作台/ }));
     expect(await screen.findByRole("button", { name: "暂停" })).toBeEnabled();
-    expect(within(materials).getByRole("textbox")).toHaveValue(
+    expect(within(focusPanel).getByRole("textbox")).toHaveValue(
       "比较命名卷与绑定挂载",
     );
     fireEvent.click(screen.getByRole("button", { name: "结束" }));
@@ -314,7 +306,7 @@ describe("今日页", () => {
       new URLSearchParams(window.location.search).get("pending_page"),
     ).toBe("2");
     fireEvent.click(screen.getByRole("tab", { name: /处理中\s*0/ }));
-    expect(await screen.findByText("这个分类暂无待处理事项")).toBeVisible();
+    expect(await screen.findByText("暂无待处理事项")).toBeVisible();
     expect(
       new URLSearchParams(window.location.search).get("pending_page"),
     ).toBe("1");
@@ -412,17 +404,15 @@ describe("今日页", () => {
     );
   });
 
-  it("保留工作台内容并保持示意条目只读", async () => {
+  it("工作台保留继续学习与待办，默认不展示图表和示例", async () => {
     renderAt();
-
     expect(
       await screen.findByRole("heading", { name: "待办事项" }),
-    ).toBeInTheDocument();
-    expect(
-      await screen.findByRole("heading", { name: "学习趋势" }),
-    ).toBeInTheDocument();
-    expect(await screen.findByText("这个分类暂无待处理事项")).toBeVisible();
-    expect(screen.getAllByText("示意").length).toBeGreaterThan(0);
+    ).toBeVisible();
+    expect(screen.getByRole("heading", { name: "继续学习" })).toBeVisible();
+    expect(await screen.findByText("暂无待处理事项")).toBeVisible();
+    expect(screen.queryByText("学习趋势")).not.toBeInTheDocument();
+    expect(screen.queryByText("示意")).not.toBeInTheDocument();
   });
 
   it("列出待确认总结并直达对应记录", async () => {
@@ -448,7 +438,7 @@ describe("今日页", () => {
 
   it("无待办时不显示空态文案，读取失败可重试", async () => {
     renderAt();
-    expect(await screen.findByText("学习趋势")).toBeInTheDocument();
+    expect(await screen.findByText("待办事项")).toBeInTheDocument();
     expect(screen.queryByText("今天没有待处理事项")).not.toBeInTheDocument();
 
     cleanup();

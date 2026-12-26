@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -10,7 +10,6 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { ChevronDown } from "lucide-react";
-import { cn } from "@/lib/utils";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   todayApi,
@@ -38,36 +37,17 @@ function formatHoursBig(ms: number): string {
   return (ms / MS_PER_HOUR).toFixed(1);
 }
 
-export function TodayStatsBand({ compact = false }: { compact?: boolean }) {
+export function TodayStatsBand() {
   const { t } = useTranslation();
   const [days, setDays] = useState<TrendDays>(7);
-  const stats = useQuery({
-    queryKey: todayKeys.stats,
-    queryFn: todayApi.stats,
-    enabled: compact,
-  });
-  // 趋势固定取 30 天序列：7 天档 = 尾部切片，30 天档 = 全量；切档纯前端切片零请求，
-  // 「较上周」由同序列前后两段计算（对比仅 7 天档有意义）。
-  const trend = useQuery({
-    queryKey: todayKeys.trend(30),
-    queryFn: () => todayApi.trend(30),
-    placeholderData: keepPreviousData,
-    enabled: compact,
-  });
   const orbit = useQuery({
     queryKey: todayKeys.learningOrbit,
     queryFn: todayApi.learningOrbit,
-    enabled: !compact,
     refetchOnMount: "always",
   });
 
-  const snapshot = orbit.data;
-  const metrics = compact ? stats.data : snapshot?.stats;
-  const isPending = compact
-    ? stats.isPending || trend.isPending
-    : orbit.isPending;
-  const isError = compact ? stats.isError || trend.isError : orbit.isError;
-  const points = (compact ? trend.data : snapshot?.trend) ?? [];
+  const { data: snapshot, isPending, isError } = orbit;
+  const points = snapshot?.trend ?? [];
   const windowPoints = days === 7 ? points.slice(-7) : points;
   const windowTotalMs = sumMs(windowPoints);
   const comparison = buildWeekComparison(points, days);
@@ -80,22 +60,13 @@ export function TodayStatsBand({ compact = false }: { compact?: boolean }) {
         ];
 
   return (
-    <section className={cn("min-w-0", compact && "today-trend-compact")}>
+    <section className="min-w-0">
       <div
         aria-label={t("today.stats.title")}
         role="region"
         className="today-panel today-stats p-4"
       >
-        <StatsBandHeader
-          days={days}
-          onDaysChange={setDays}
-          comparison={compact ? comparison : undefined}
-          total={
-            compact && !isPending && !isError
-              ? formatHoursBig(windowTotalMs)
-              : undefined
-          }
-        />
+        <StatsBandHeader days={days} onDaysChange={setDays} />
         {isPending ? (
           <p
             role="status"
@@ -115,69 +86,47 @@ export function TodayStatsBand({ compact = false }: { compact?: boolean }) {
             <Button
               variant="outline"
               className="mt-5"
-              onClick={() => {
-                if (compact) {
-                  void stats.refetch();
-                  void trend.refetch();
-                } else {
-                  void orbit.refetch();
-                }
-              }}
+              onClick={() => void orbit.refetch()}
             >
               {t("today.stats.retry")}
             </Button>
           </div>
         ) : (
           <>
-            <div
-              className={cn(
-                "mt-3 flex min-w-0 gap-3",
-                compact
-                  ? "flex-col"
-                  : "compact:flex-row compact:items-end compact:gap-8 flex-col",
-              )}
-            >
-              {!compact ? (
-                <div className="compact:w-32 compact:pb-5 shrink-0">
-                  <p className="font-headline text-ink-strong text-stat tabular-nums">
-                    {durationParts.map(({ text, muted }) =>
-                      muted ? (
-                        <span
-                          key={text}
-                          className="text-label font-label text-muted-foreground"
-                        >
-                          {" "}
-                          {text}
-                        </span>
-                      ) : (
-                        text
-                      ),
-                    )}
+            <div className="compact:flex-row compact:items-end compact:gap-8 mt-3 flex min-w-0 flex-col gap-3">
+              <div className="compact:w-32 compact:pb-5 shrink-0">
+                <p className="font-headline text-ink-strong text-stat tabular-nums">
+                  {durationParts.map(({ text, muted }) =>
+                    muted ? (
+                      <span
+                        key={text}
+                        className="text-label font-label text-muted-foreground"
+                      >
+                        {" "}
+                        {text}
+                      </span>
+                    ) : (
+                      text
+                    ),
+                  )}
+                </p>
+                {comparison ? (
+                  <p className="text-label text-muted-foreground mt-1">
+                    {t("today.stats.weekOverWeek")}{" "}
+                    <span className="text-ink font-medium">{comparison}</span>
                   </p>
-                  {comparison ? (
-                    <p className="text-label text-muted-foreground mt-1">
-                      {t("today.stats.weekOverWeek")}{" "}
-                      <span className="text-ink font-medium">{comparison}</span>
-                    </p>
-                  ) : null}
-                </div>
-              ) : null}
+                ) : null}
+              </div>
               <StatsTrendChart
-                bars={compact}
                 points={windowPoints}
                 showSymbol={days === 7}
                 ariaLabel={t("today.stats.trendChartLabel")}
-                className={cn(
-                  "min-w-0",
-                  compact
-                    ? "h-36 w-full"
-                    : "compact:w-auto compact:flex-1 h-44 w-full",
-                )}
+                className="compact:w-auto compact:flex-1 h-44 w-full min-w-0"
               />
             </div>
-            {metrics && (
+            {snapshot && (
               <Collapsible
-                defaultOpen={!compact}
+                defaultOpen
                 className="border-border mt-3 border-t pt-2"
               >
                 <CollapsibleTrigger className="text-label text-ink-muted flex w-full items-center justify-between gap-2 py-1">
@@ -185,7 +134,7 @@ export function TodayStatsBand({ compact = false }: { compact?: boolean }) {
                   <ChevronDown className="size-3.5" aria-hidden="true" />
                 </CollapsibleTrigger>
                 <CollapsibleContent>
-                  <StatsMetrics stats={metrics} />
+                  <StatsMetrics stats={snapshot.stats} />
                 </CollapsibleContent>
               </Collapsible>
             )}
@@ -193,7 +142,7 @@ export function TodayStatsBand({ compact = false }: { compact?: boolean }) {
         )}
       </div>
 
-      {!compact && snapshot && !isError ? (
+      {snapshot && !isError ? (
         <div className="compact:grid-cols-2 mt-4 grid grid-cols-1 gap-3">
           <StatsInsightCard
             title={t("today.stats.insights.radarTitle")}
@@ -265,36 +214,14 @@ function buildWeekComparison(
 type StatsBandHeaderProps = {
   days: TrendDays;
   onDaysChange: (days: TrendDays) => void;
-  total?: string;
-  comparison?: string | null;
 };
 
-function StatsBandHeader({
-  days,
-  onDaysChange,
-  total,
-  comparison,
-}: StatsBandHeaderProps) {
+function StatsBandHeader({ days, onDaysChange }: StatsBandHeaderProps) {
   const { t } = useTranslation();
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 className="today-heading">{t("today.stats.title")}</h2>
-        {total !== undefined ? (
-          <p className="text-body font-medium tabular-nums">
-            {total}{" "}
-            <span className="text-label text-ink-muted">
-              {t("today.stats.insights.unitH")}
-            </span>
-          </p>
-        ) : null}
-        {comparison ? (
-          <p className="text-label text-ink-muted">
-            {t("today.stats.weekOverWeek")} {comparison}
-          </p>
-        ) : null}
-      </div>
+      <h2 className="today-heading">{t("today.stats.title")}</h2>
       <Tabs
         value={String(days)}
         onValueChange={(value) => onDaysChange(value === "30" ? 30 : 7)}

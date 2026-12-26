@@ -42,7 +42,7 @@ describe("工作台骨架", () => {
     render(<App />);
 
     expect(
-      await screen.findByRole("heading", { name: "学习趋势" }),
+      await screen.findByRole("heading", { name: "待办事项" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "收件箱" })).toBeEnabled();
     fireEvent.click(await screen.findByRole("button", { name: "快速捕获" }));

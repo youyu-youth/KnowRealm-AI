@@ -105,7 +105,7 @@ describe("首启四步向导", () => {
     render(<App />);
 
     expect(
-      await screen.findByRole("heading", { name: "学习趋势" }),
+      await screen.findByRole("heading", { name: "待办事项" }),
     ).toBeInTheDocument();
     expect(screen.queryByText("选择数据存放位置")).not.toBeInTheDocument();
   });
@@ -172,7 +172,7 @@ describe("首启四步向导", () => {
     fireEvent.click(screen.getByRole("button", { name: "进入 KnowRealm" }));
 
     expect(
-      await screen.findByRole("heading", { name: "学习趋势" }),
+      await screen.findByRole("heading", { name: "待办事项" }),
     ).toBeInTheDocument();
     expect(runtime.completeOnboarding).toHaveBeenCalledOnce();
     expect(runtime.completeOnboarding).toHaveBeenCalledWith();
@@ -214,7 +214,7 @@ describe("首启四步向导", () => {
     await screen.findByRole("heading", { name: "All set" });
 
     fireEvent.click(screen.getByRole("button", { name: "Enter KnowRealm" }));
-    await screen.findByRole("heading", { name: "Learning trends" });
+    await screen.findByRole("heading", { name: "Tasks" });
 
     expect(preferenceBodies()).toEqual([{ language: "en" }]);
   });
