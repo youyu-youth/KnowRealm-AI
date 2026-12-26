@@ -57,19 +57,19 @@ export function ChatSuggestions({
   const { t } = useTranslation();
   const suggestions = research ? RESEARCH_SUGGESTIONS : SUGGESTIONS;
   return (
-    <section className="pt-6">
+    <section className="@container pt-6">
       <p className="text-body-dense text-muted-foreground">
         {research
           ? t("chat.researchSuggestions.title")
           : t("chat.suggestions.title")}
       </p>
-      <div className="mt-3 grid gap-2 lg:grid-cols-3">
+      <div className="mt-3 grid gap-2 @2xl:grid-cols-3">
         {suggestions.map((suggestion) => (
           <button
             key={suggestion.id}
             type="button"
             onClick={() => onPick(t(suggestion.promptKey))}
-            className="group border-border-subtle bg-surface-raised hover:border-border-strong hover:bg-surface-subtle focus-visible:ring-ring/40 flex items-start justify-between gap-2 rounded-xl border px-4 py-3 text-start transition-colors focus-visible:ring-3"
+            className="group hover:bg-surface-subtle focus-visible:ring-ring/40 @2xl:border-border-subtle @2xl:bg-surface-raised @2xl:hover:border-border-strong flex cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-2 text-start transition-colors focus-visible:ring-3 @2xl:items-start @2xl:rounded-xl @2xl:border @2xl:px-4 @2xl:py-3"
           >
             <span className="min-w-0">
               <span className="text-body-dense text-ink block font-medium">

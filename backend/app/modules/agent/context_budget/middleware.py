@@ -11,6 +11,7 @@ from langchain.agents.middleware.types import (  # pyright: ignore[reportMissing
 from langchain_core.messages import SystemMessage, messages_to_dict
 from sqlalchemy import and_, or_, select
 
+from app.modules.agent.bound_input import inject_bound_input, validate_bound_input
 from app.modules.agent.context_budget.compaction import compact
 from app.modules.agent.context_budget.models import ChatModelRequest
 from app.modules.agent.context_budget.outputs import project_outputs
@@ -47,6 +48,9 @@ class InputBudgetMiddleware(AgentMiddleware[Any, Any, Any]):  # pyright: ignore[
         self, request: ModelRequest[Any], handler: Callable[[ModelRequest[Any]], Awaitable[Any]]
     ) -> Any:
         await self._check_outbound()
+        request = request.override(
+            system_message=await inject_bound_input(self.runtime, request.system_message)
+        )
         await validate_summary_messages(
             self.runtime.session_factory, self.runtime.session_id, request.messages
         )
@@ -62,7 +66,7 @@ class InputBudgetMiddleware(AgentMiddleware[Any, Any, Any]):  # pyright: ignore[
             request.tools,
         )
         request_identity = estimate.input_fingerprint
-        if self.runtime.execution_id is not None:
+        if self.runtime.execution_id is not None or self.runtime.conversation_digest:
             # 子图没有父会话固定项或摘要，完整输入不容纳时由原准入拒绝。
             return await self._invoke(request, handler, request_identity=request_identity)
         if estimate.input_tokens >= estimate.usable_budget * 0.8:
@@ -145,6 +149,7 @@ class InputBudgetMiddleware(AgentMiddleware[Any, Any, Any]):  # pyright: ignore[
         pin_system: SystemMessage | None = None,
     ) -> Any:
         await self._check_outbound()
+        await validate_bound_input(self.runtime)
         await validate_summary_messages(
             self.runtime.session_factory, self.runtime.session_id, request.messages
         )
@@ -153,7 +158,7 @@ class InputBudgetMiddleware(AgentMiddleware[Any, Any, Any]):  # pyright: ignore[
                 self.runtime.session_factory, self.runtime.session_id, request.messages
             )
         )
-        if self.runtime.execution_id is not None:
+        if self.runtime.execution_id is not None or self.runtime.conversation_digest:
             system, pins, overflow = request.system_message, [], False
         else:
             pins_json, segment = await turn_pins(self.runtime)
@@ -199,6 +204,21 @@ class InputBudgetMiddleware(AgentMiddleware[Any, Any, Any]):  # pyright: ignore[
         async with self.runtime.session_factory() as session, session.begin():
             if not await self.runtime.turn_write_allowed(session):
                 raise TurnCancelledError
+            if self.runtime.conversation_digest and await session.scalar(
+                select(ChatModelRequest.id)
+                .where(
+                    ChatModelRequest.turn_id == self.runtime.turn_id,
+                    ChatModelRequest.status.in_(
+                        (ModelRequestStatus.STARTED, ModelRequestStatus.COMPLETED)
+                    ),
+                )
+                .limit(1)
+            ):
+                raise CodedHTTPException(
+                    code="CHAT_TURN_RESUME_UNSAFE",
+                    status_code=409,
+                    detail="已有总结请求但模型结果未保存，不能安全重发",
+                )
             if self.runtime.execution_id is not None:
                 from app.modules.agent.delegations.models import AgentDelegation
                 from app.modules.agent.delegations.service import unresolved_requests

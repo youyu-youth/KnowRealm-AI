@@ -4,15 +4,14 @@ import { useTranslation } from "react-i18next";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
-  Sheet,
-  SheetBody,
-  SheetClose,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { courseApi } from "@/features/courses/api/courses";
 import { courseKeys } from "@/features/courses/api/keys";
@@ -28,17 +27,17 @@ import { settingsKeys } from "@/features/settings/api/keys";
 import { profileApi } from "@/features/settings/api/profile";
 import type { LearningContext } from "@/features/courses/api/types";
 
-type CreateCourseSheetProps = {
+type CreateCourseDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initialLearningContext?: LearningContext;
 };
 
-export function CreateCourseSheet({
+export function CreateCourseDialog({
   open,
   onOpenChange,
   initialLearningContext,
-}: CreateCourseSheetProps) {
+}: CreateCourseDialogProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [values, setValues] = useState<CourseFormValues>(emptyCourseFormValues);
@@ -55,7 +54,7 @@ export function CreateCourseSheet({
     },
   });
 
-  // 学习场景初值随档案派生（可改）：用户未选定（空）且抽屉打开时取角色预选；
+  // 学习场景初值随档案派生（可改）：用户未选定（空）且对话框打开时取角色预选；
   // 用户一旦选定即以用户值为准——档案晚到不覆盖选择，也不抹掉其它已输入字段。
   const presetContext =
     initialLearningContext ??
@@ -73,7 +72,8 @@ export function CreateCourseSheet({
   }
 
   function handleOpenChange(nextOpen: boolean) {
-    if (!nextOpen && !createCourse.isPending) resetForm();
+    if (createCourse.isPending) return;
+    if (!nextOpen) resetForm();
     onOpenChange(nextOpen);
   }
 
@@ -84,15 +84,22 @@ export function CreateCourseSheet({
   }
 
   return (
-    <Sheet open={open} onOpenChange={handleOpenChange}>
-      <SheetContent className="sm:max-w-md" showCloseButton={false}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent
+        className="flex max-h-[90dvh] flex-col overflow-hidden p-0 sm:max-w-xl"
+        showCloseButton={!createCourse.isPending}
+      >
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-          <SheetHeader>
-            <SheetTitle>{t("spaces.form.title")}</SheetTitle>
-            <SheetDescription>{t("spaces.form.description")}</SheetDescription>
-          </SheetHeader>
+          <DialogHeader className="shrink-0 px-4 pt-4 pb-3 sm:px-6 sm:pt-6">
+            <DialogTitle className="text-section font-section pr-8">
+              {t("spaces.form.title")}
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              {t("spaces.form.description")}
+            </DialogDescription>
+          </DialogHeader>
 
-          <SheetBody>
+          <div className="min-h-0 overflow-y-auto px-4 pt-2 pb-5 sm:px-6">
             <CourseFormFields
               values={formValues}
               onChange={(patch) => setValues((prev) => ({ ...prev, ...patch }))}
@@ -106,15 +113,15 @@ export function CreateCourseSheet({
                 </AlertDescription>
               </Alert>
             ) : null}
-          </SheetBody>
+          </div>
 
-          <SheetFooter>
-            <SheetClose
+          <DialogFooter className="m-0 shrink-0 flex-row justify-end bg-transparent sm:px-6">
+            <DialogClose
               render={<Button variant="outline" type="button" />}
               disabled={createCourse.isPending}
             >
               {t("spaces.form.cancel")}
-            </SheetClose>
+            </DialogClose>
             <Button
               type="submit"
               disabled={!canSubmit || createCourse.isPending}
@@ -127,9 +134,9 @@ export function CreateCourseSheet({
               ) : null}
               {t("spaces.form.submit")}
             </Button>
-          </SheetFooter>
+          </DialogFooter>
         </form>
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -16,7 +16,10 @@ export const Route = createFileRoute("/chat-context/$sessionId")({
     quote?: string;
     offset?: number;
     historyOffset?: number;
+    turn?: string;
   } => ({
+    turn:
+      typeof search.turn === "string" ? search.turn.slice(0, 36) : undefined,
     historyOffset:
       Number.isSafeInteger(Number(search.historyOffset)) &&
       Number(search.historyOffset) >= 0

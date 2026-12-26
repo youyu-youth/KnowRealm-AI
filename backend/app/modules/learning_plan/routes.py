@@ -18,6 +18,7 @@ from app.modules.learning_plan.schemas import (
     GoalScopeSource,
     GoalStatus,
     GoalUpdate,
+    PlanDeleteOut,
     PlanItemOut,
     PlanItemUpdate,
     PlanOut,
@@ -166,6 +167,15 @@ async def get_course_plan(
     plan, _goal = await _load_plan(session, course_id, plan_id)
     items = await PlanService.list_items(session, plan.id)
     return PlanService.plan_out(plan, items, course_id=course_id)
+
+
+@router.delete("/{course_id}/plans/{plan_id}", response_model=PlanDeleteOut)
+async def delete_course_plan(
+    course_id: UUID,
+    plan_id: UUID,
+    session: AsyncSession = Depends(get_db),
+) -> PlanDeleteOut:
+    return await PlanService.soft_delete(session, str(course_id), str(plan_id))
 
 
 @router.patch("/{course_id}/plans/{plan_id}/items/{item_id}", response_model=PlanItemOut)

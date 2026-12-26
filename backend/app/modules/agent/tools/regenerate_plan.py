@@ -12,9 +12,11 @@ LLM 调用前固化，提交时比对——窗口内目标 / 版本 / 锁定项�
 import json
 from datetime import date
 from itertools import groupby
+from typing import Annotated
 
 from langchain_core.tools import tool
 from loguru import logger
+from pydantic import Field
 from sqlalchemy import select
 
 from app.modules.agent.budget.service import budgeted
@@ -36,6 +38,7 @@ from app.modules.learning_plan.scheduling import (
     ScheduleInfeasible,
     local_today,
     pack_schedule_with_fixed,
+    require_daily_limit,
 )
 from app.modules.learning_plan.schemas import (
     PlanConfirmCore,
@@ -46,6 +49,7 @@ from app.modules.learning_plan.schemas import (
 )
 from app.modules.learning_plan.service import GoalService, PlanService, reason_of
 from app.modules.llm.service import StructuredGenerationError
+from app.shared.errors import CodedHTTPException
 
 # 工具名（langchain @tool 注册名 = 函数名）。
 REGENERATE_PLAN_TOOL_NAME = "regenerate_plan"
@@ -62,6 +66,7 @@ def _locked_phase(items: list[LearningPlanItem]) -> PlanRegeneratePhase:
             PlanRegenerateItem(
                 action_type=PlanItemType(item.action_type),
                 content=item.content,
+                title=item.title,
                 estimated_minutes=item.estimated_minutes or 30,
                 reason=reason_of(item.reason_json) or _LOCKED_FALLBACK_REASON,
                 record_id=item.record_id,
@@ -92,7 +97,6 @@ def build_regenerate_payload(
             PlanRegenerateItem(
                 **item.model_dump(exclude={"scheduled_date"}),
                 scheduled_date=dates[index + offset],
-                user_locked=False,
             )
             for offset, item in enumerate(phase.items)
         ]
@@ -114,7 +118,11 @@ def _budget_rejection() -> str:
 
 @tool
 @budgeted(_budget_rejection)
-async def regenerate_plan(goal_id: str) -> str:
+async def regenerate_plan(
+    goal_id: str,
+    daily_limit_minutes: Annotated[int | None, Field(ge=1, le=1440)] = None,
+    clear_daily_limit: bool = False,
+) -> str:
     """为目标重新生成学习计划（写操作，需用户在确认卡确认）：用户说「重新排一份计划 /
     目标变了帮我重排」且该目标已有生效计划时使用。
 
@@ -122,8 +130,13 @@ async def regenerate_plan(goal_id: str) -> str:
     不被 AI 重排），其余部分基于课程资料重新生成；确认后旧版本只读保留、
     新版本生效。必须传 goal_id（先用 list_goals 确认）；目标还没有生效计划
     时改用 generate_learning_plan。
+
+    默认沿用该计划每日上限；仅用户明确修改时传 daily_limit_minutes，明确解除时
+    传 clear_daily_limit=true。上限仅约束此目标的计划，不代表跨计划总容量。
     """
     runtime = current_agent_runtime()
+    if clear_daily_limit and daily_limit_minutes is not None:
+        return _structured_failure("PLAN_DRAFT_INVALID", "不能同时设置和解除每日上限")
     if runtime is None:
         return json.dumps({"ok": False, "error": "AGENT_CONTEXT_UNBOUND"}, ensure_ascii=False)
     identity = current_tool_call_identity()
@@ -167,6 +180,20 @@ async def regenerate_plan(goal_id: str) -> str:
                 for item in await PlanService.list_items(session, active.id)
                 if item.user_locked
             ]
+            daily_limit = (
+                None
+                if clear_daily_limit
+                else daily_limit_minutes
+                if daily_limit_minutes is not None
+                else active.daily_limit_minutes
+            )
+            require_daily_limit(
+                [
+                    (date.fromisoformat(item.scheduled_date), item.estimated_minutes or 0)
+                    for item in locked_items
+                ],
+                daily_limit,
+            )
             materials = await PlanGenerationService.gather_materials(session, goal.course_id)
             evidence = await PlanGenerationService.retrieve_evidence(
                 session, goal.course_id, goal.title
@@ -200,6 +227,7 @@ async def regenerate_plan(goal_id: str) -> str:
             materials=materials,
             evidence=evidence,
             locked_items=locked_digests,
+            daily_limit_minutes=daily_limit,
         )
         assert outcome.kind == "DRAFT" and outcome.plan is not None
         draft_minutes = [
@@ -211,9 +239,13 @@ async def regenerate_plan(goal_id: str) -> str:
                 (date.fromisoformat(item.scheduled_date), item.estimated_minutes or 0)
                 for item in locked_items
             ],
-            constraints_for(goal, today),
+            constraints_for(goal, today, daily_limit),
         )
         payload = build_regenerate_payload(goal.id, locked_items, outcome.plan, dates)
+        payload.daily_limit_minutes = daily_limit
+        payload.clear_daily_limit = clear_daily_limit
+    except CodedHTTPException as exc:
+        return _structured_failure(exc.code, str(exc.detail))
     except StructuredGenerationError as exc:
         return json.dumps({"ok": False, "error": exc.code}, ensure_ascii=False)
     except ScheduleInfeasible as exc:

@@ -65,6 +65,13 @@ backend/
 └── tests/              # 无 conftest，各文件自带 fixture
 ```
 
+### 文稿与工作台入口
+
+- **保存、管理与历史**：[workspace_document/routes.py](app/modules/workspace_document/routes.py) 统一接收文稿API，[WorkspaceDocumentService](app/modules/workspace_document/service.py) 提供保存、管理及历史读取；页面与Agent复用同一领域服务。
+- **Agent文稿能力**：只读入口是 [read_workspace_document.py](app/modules/agent/tools/read_workspace_document.py)；管理从 [manage_workspace_document.py](app/modules/agent/tools/manage_workspace_document.py) 经既有受控执行链到 [operations/document_management.py](app/modules/agent/operations/document_management.py)，复用 `WorkspaceDocumentService.manage_core`。
+- **聊天文稿材料**：[bound_input.py](app/modules/agent/bound_input.py) 的 `freeze_input` / `validate_snapshot` 固定修订并重验来源；完整输入预算见 [context_budget/middleware.py](app/modules/agent/context_budget/middleware.py)，来源排除与历史取回联查 [rules.py](app/modules/agent/context_budget/rules.py) / [retrieval.py](app/modules/agent/context_budget/retrieval.py)。
+- **文稿来源权限**：改动复制、读取或模型取材时，分别核对本地读取与模型取材权限。对话来源被排除后，保留原稿和副本的本地读取，发送给模型前重新校验两者的来源。回归见 [test_conversation_digest.py](tests/test_conversation_digest.py)。
+
 ### Agent 任务入口
 
 以下路径相对 `app/modules/agent/`：

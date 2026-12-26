@@ -19,6 +19,7 @@ import { Route as SpacesRouteImport } from "./pages/spaces";
 import { Route as ChatContextSessionIdRouteImport } from "./pages/chat-context.$sessionId";
 import { Route as ChatIndexRouteImport } from "./pages/chat.index";
 import { Route as ChatSessionIdRouteImport } from "./pages/chat.$sessionId";
+import { Route as DocumentsDocumentIdRouteImport } from "./pages/documents.$documentId";
 import { Route as RecordsRecordIdRouteImport } from "./pages/records.$recordId";
 import { Route as SpacesIndexRouteImport } from "./pages/spaces.index";
 import { Route as SpacesCourseIdRouteImport } from "./pages/spaces.$courseId";
@@ -76,6 +77,11 @@ const ChatSessionIdRoute = ChatSessionIdRouteImport.update({
   path: "/chat/$sessionId",
   getParentRoute: () => rootRouteImport,
 } as any);
+const DocumentsDocumentIdRoute = DocumentsDocumentIdRouteImport.update({
+  id: "/documents/$documentId",
+  path: "/documents/$documentId",
+  getParentRoute: () => rootRouteImport,
+} as any);
 const RecordsRecordIdRoute = RecordsRecordIdRouteImport.update({
   id: "/records/$recordId",
   path: "/records/$recordId",
@@ -118,6 +124,7 @@ export interface FileRoutesByFullPath {
   "/spaces": typeof SpacesRouteWithChildren;
   "/chat-context/$sessionId": typeof ChatContextSessionIdRoute;
   "/chat/$sessionId": typeof ChatSessionIdRoute;
+  "/documents/$documentId": typeof DocumentsDocumentIdRoute;
   "/records/$recordId": typeof RecordsRecordIdRoute;
   "/spaces/$courseId": typeof SpacesCourseIdRoute;
   "/chat/": typeof ChatIndexRoute;
@@ -135,6 +142,7 @@ export interface FileRoutesByTo {
   "/settings": typeof SettingsRoute;
   "/chat-context/$sessionId": typeof ChatContextSessionIdRoute;
   "/chat/$sessionId": typeof ChatSessionIdRoute;
+  "/documents/$documentId": typeof DocumentsDocumentIdRoute;
   "/records/$recordId": typeof RecordsRecordIdRoute;
   "/spaces/$courseId": typeof SpacesCourseIdRoute;
   "/chat": typeof ChatIndexRoute;
@@ -154,6 +162,7 @@ export interface FileRoutesById {
   "/spaces": typeof SpacesRouteWithChildren;
   "/chat-context/$sessionId": typeof ChatContextSessionIdRoute;
   "/chat/$sessionId": typeof ChatSessionIdRoute;
+  "/documents/$documentId": typeof DocumentsDocumentIdRoute;
   "/records/$recordId": typeof RecordsRecordIdRoute;
   "/spaces/$courseId": typeof SpacesCourseIdRoute;
   "/chat/": typeof ChatIndexRoute;
@@ -174,6 +183,7 @@ export interface FileRouteTypes {
     | "/spaces"
     | "/chat-context/$sessionId"
     | "/chat/$sessionId"
+    | "/documents/$documentId"
     | "/records/$recordId"
     | "/spaces/$courseId"
     | "/chat/"
@@ -191,6 +201,7 @@ export interface FileRouteTypes {
     | "/settings"
     | "/chat-context/$sessionId"
     | "/chat/$sessionId"
+    | "/documents/$documentId"
     | "/records/$recordId"
     | "/spaces/$courseId"
     | "/chat"
@@ -209,6 +220,7 @@ export interface FileRouteTypes {
     | "/spaces"
     | "/chat-context/$sessionId"
     | "/chat/$sessionId"
+    | "/documents/$documentId"
     | "/records/$recordId"
     | "/spaces/$courseId"
     | "/chat/"
@@ -228,6 +240,7 @@ export interface RootRouteChildren {
   SpacesRoute: typeof SpacesRouteWithChildren;
   ChatContextSessionIdRoute: typeof ChatContextSessionIdRoute;
   ChatSessionIdRoute: typeof ChatSessionIdRoute;
+  DocumentsDocumentIdRoute: typeof DocumentsDocumentIdRoute;
   RecordsRecordIdRoute: typeof RecordsRecordIdRoute;
   ChatIndexRoute: typeof ChatIndexRoute;
   PlanItemsItemIdPracticeRoute: typeof PlanItemsItemIdPracticeRoute;
@@ -306,6 +319,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof ChatSessionIdRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/documents/$documentId": {
+      id: "/documents/$documentId";
+      path: "/documents/$documentId";
+      fullPath: "/documents/$documentId";
+      preLoaderRoute: typeof DocumentsDocumentIdRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     "/records/$recordId": {
       id: "/records/$recordId";
       path: "/records/$recordId";
@@ -376,6 +396,7 @@ const rootRouteChildren: RootRouteChildren = {
   SpacesRoute: SpacesRouteWithChildren,
   ChatContextSessionIdRoute: ChatContextSessionIdRoute,
   ChatSessionIdRoute: ChatSessionIdRoute,
+  DocumentsDocumentIdRoute: DocumentsDocumentIdRoute,
   RecordsRecordIdRoute: RecordsRecordIdRoute,
   ChatIndexRoute: ChatIndexRoute,
   PlanItemsItemIdPracticeRoute: PlanItemsItemIdPracticeRoute,

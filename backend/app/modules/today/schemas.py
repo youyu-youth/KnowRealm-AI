@@ -1,4 +1,5 @@
 from datetime import UTC, date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_serializer
 
@@ -78,3 +79,37 @@ class TodayTrendPointOut(BaseModel):
     total_ms: int = Field(
         description="当日学习时长（毫秒）＝记录捕获时长＋当日完成计划项的预估时长，无学习为 0"
     )
+
+
+class OrbitDurationPointOut(BaseModel):
+    date: date
+    total_ms: int
+
+
+class OrbitCourseMasteryOut(BaseModel):
+    course_id: str
+    course_name: str
+    score: float = Field(description="已评分概念的平均掌握度（0 到 1）")
+
+
+class OrbitDurationSliceOut(BaseModel):
+    kind: Literal["course", "unassigned", "other"]
+    course_id: str | None
+    course_name: str | None
+    total_ms: int
+
+
+class OrbitAccuracyPointOut(BaseModel):
+    date: date
+    graded_count: int
+    correct_count: int
+    accuracy: float | None = Field(description="正确率（0 到 1），无评分时为 null")
+
+
+class LearningOrbitOut(BaseModel):
+    stats: TodayStatsOut
+    trend: list[OrbitDurationPointOut]
+    mastery: list[OrbitCourseMasteryOut]
+    duration_distribution: list[OrbitDurationSliceOut]
+    activity_by_hour: list[int] = Field(description="本地 0 至 23 时的活动次数")
+    practice_accuracy: list[OrbitAccuracyPointOut]

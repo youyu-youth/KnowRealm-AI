@@ -8,6 +8,15 @@ const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
 export default defineConfig(async () => ({
+  // 首次恢复含代码块的对话时，避免按需发现插件后重新拆分高亮模块。
+  optimizeDeps: {
+    include: [
+      "streamdown",
+      "@streamdown/code",
+      "@streamdown/cjk",
+      "@streamdown/math",
+    ],
+  },
   plugins: [
     tailwindcss(),
     tanstackRouter({
@@ -47,5 +56,6 @@ export default defineConfig(async () => ({
   },
   test: {
     setupFiles: ["./src/test/setup.ts"],
+    server: { deps: { inline: ["@platejs/math"] } },
   },
 }));

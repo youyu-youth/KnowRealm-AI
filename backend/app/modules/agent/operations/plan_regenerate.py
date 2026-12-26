@@ -7,6 +7,7 @@
 进度记录随旧版只读保留）+ 新版本 ACTIVE（spec 用户故事 15~16）。
 """
 
+from collections import Counter
 from datetime import date
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,6 +16,7 @@ from app.modules.agent.operations.plan_confirm import (
     require_active_goal,
     require_concepts_visible,
     require_records_visible,
+    validate_plan_draft_edit,
 )
 from app.modules.agent.operations.registry import (
     OperationLevel,
@@ -28,13 +30,43 @@ from app.modules.agent.schemas import (
     PlanRegenerateStateSnapshot,
 )
 from app.modules.course.service import CourseService
+from app.modules.learning_plan.drafts import PlanDraftService
 from app.modules.learning_plan.models import LearningGoal, LearningPlan
+from app.modules.learning_plan.scheduling import require_daily_limit
 from app.modules.learning_plan.service import PlanService
+from app.modules.library.models import AgentProposal
+from app.modules.library.proposals import register_draft_edit_validator
 from app.modules.library.schemas import ProposalType
 from app.shared.errors import CodedHTTPException
 
 # 工具名（langchain @tool 注册名 = 函数名）：流式分发按名识别本工具的返回。
 REGENERATE_PLAN_ACTION = "regenerate_plan"
+
+
+async def validate_plan_regenerate_draft_edit(
+    session: AsyncSession, proposal: AgentProposal, edited_payload: dict[str, object]
+) -> dict[str, object]:
+    cleaned = await validate_plan_draft_edit(session, proposal, edited_payload)
+    original = PlanRegeneratePayload.model_validate_json(proposal.payload_json)
+    edited = PlanRegeneratePayload.model_validate(cleaned)
+    # 保留项属于旧版的明确约束，编辑稿不能删除、篡改或伪造它们。
+    before = Counter(
+        (phase.title, item.model_dump_json())
+        for phase in original.phases
+        for item in phase.items
+        if item.user_locked
+    )
+    after = Counter(
+        (phase.title, item.model_dump_json())
+        for phase in edited.phases
+        for item in phase.items
+        if item.user_locked
+    )
+    if before - after:
+        raise CodedHTTPException(
+            code="PLAN_DRAFT_INVALID", status_code=422, detail="重排稿必须原样保留已锁定的计划项"
+        )
+    return cleaned
 
 
 async def build_plan_regenerate_snapshot(
@@ -84,6 +116,29 @@ async def capture_plan_regenerate_state(
         )
     await require_records_visible(session, goal.course_id, payload)
     await require_concepts_visible(session, goal.course_id, payload)
+    limit = (
+        payload.daily_limit_minutes
+        if payload.daily_limit_minutes is not None or payload.clear_daily_limit
+        else active.daily_limit_minutes
+    )
+    require_daily_limit(
+        [
+            (item.scheduled_date, item.estimated_minutes)
+            for phase in payload.phases
+            for item in phase.items
+        ],
+        limit,
+    )
+    if goal.target_date is not None and any(
+        item.scheduled_date.isoformat() > goal.target_date
+        for phase in payload.phases
+        for item in phase.items
+    ):
+        raise CodedHTTPException(
+            code="PLAN_SCHEDULE_INFEASIBLE",
+            status_code=422,
+            detail="保留日期或新安排超过目标期限，请延长期限或调整保留项",
+        )
     return await build_plan_regenerate_snapshot(session, goal, active)
 
 
@@ -98,7 +153,9 @@ async def apply_plan_regenerate(
     落库（锁定项原样带入，状态归 PENDING），返回换代事实投影。"""
     goal = await require_active_goal(session, payload.goal_id)
     superseded = await PlanService.get_active_for_goal(session, goal.id)
-    plan = await PlanService.regenerate_core(session, goal, payload)
+    plan = await PlanService.regenerate_core(
+        session, goal, payload, item_ids=await PlanDraftService.item_ids(session, _execution_id)
+    )
     items = [item for phase in payload.phases for item in phase.items if item.user_locked]
     dates = sorted(item.scheduled_date for phase in payload.phases for item in phase.items)
     return PlanRegenerateResult(
@@ -126,4 +183,9 @@ register_operation(
         target_resolver=resolve_plan_regenerate_target,
         undo_reason="重生成是版本换代（旧版本只读保留、可随时查看），不在撤销范围",
     )
+)
+register_draft_edit_validator(
+    ProposalType.OP_PLAN_REGENERATE,
+    validate_plan_regenerate_draft_edit,
+    lifecycle=PlanDraftService(),
 )

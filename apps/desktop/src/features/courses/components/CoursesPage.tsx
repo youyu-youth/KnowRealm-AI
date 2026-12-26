@@ -20,9 +20,9 @@ import { CourseFilters } from "@/features/courses/components/CourseFilters";
 import { SpacesViewSwitcher } from "@/features/courses/components/SpacesViewSwitcher";
 import { CourseTracks } from "@/features/courses/components/CourseTracks";
 import { CourseList } from "@/features/courses/components/CourseList";
-import { CreateCourseSheet } from "@/features/courses/components/CreateCourseSheet";
+import { CreateCourseDialog } from "@/features/courses/components/CreateCourseDialog";
 import { DeleteCourseDialog } from "@/features/courses/components/DeleteCourseDialog";
-import { SpacesInsightsRail } from "@/features/courses/components/SpacesInsightsRail";
+import { EditCourseDialog } from "@/features/courses/components/EditCourseDialog";
 import {
   hasSpacesFilters,
   visibleSpacesCourses,
@@ -33,18 +33,17 @@ type CoursesPageProps = {
   search: SpacesSearch;
   onSearchChange: (next: SpacesSearch) => void;
   onOpenCourse: (courseId: string) => void;
-  onEditCourse: (courseId: string) => void;
 };
 
 export function CoursesPage({
   search,
   onSearchChange,
   onOpenCourse,
-  onEditCourse,
 }: CoursesPageProps) {
   const { t } = useTranslation();
   const [createOpen, setCreateOpen] = useState(false);
   const [createContext, setCreateContext] = useState<LearningContext>();
+  const [editingCourseId, setEditingCourseId] = useState<string | null>(null);
   const [deletingCourse, setDeletingCourse] = useState<Course | null>(null);
   const courses = useQuery({
     queryKey: courseKeys.list(),
@@ -62,21 +61,11 @@ export function CoursesPage({
           search={search}
           onChange={onSearchChange}
           courses={allCourses}
-          heading={
-            <div className="flex flex-wrap items-baseline gap-3">
-              <h1 className="text-spaces-title font-headline text-ink-strong">
-                {t("spaces.title")}
-              </h1>
-              <span className="text-body text-ink-muted">
-                {t("spaces.grid.allTitle", { count: visibleCourses.length })}
-              </span>
-            </div>
-          }
-          description={t("spaces.description")}
           actions={
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="ml-auto flex flex-wrap items-center gap-3">
               <SpacesViewSwitcher search={search} onChange={onSearchChange} />
               <Button
+                className="h-9"
                 onClick={() => {
                   setCreateContext(undefined);
                   setCreateOpen(true);
@@ -89,11 +78,18 @@ export function CoursesPage({
           }
         />
       </header>
-      <div className="mt-2 flex min-w-0 flex-1 flex-col gap-3">
-        <div className="min-w-0">
-          <p className="text-label text-ink-muted mt-2">
-            {t("spaces.tracks.hint")}
-          </p>
+      <div className="mt-4 flex min-w-0 flex-1 flex-col">
+        <div
+          key={[
+            view,
+            search.status,
+            search.learning_context,
+            search.sort,
+            search.education_stage,
+            search.course_type,
+          ].join(":")}
+          className="view-switch-enter min-w-0"
+        >
           {courses.isPending ? (
             <p
               role="status"
@@ -165,57 +161,55 @@ export function CoursesPage({
                 </Button>
               </EmptyContent>
             </Empty>
+          ) : view === "tracks" ? (
+            <CourseTracks
+              courses={visibleCourses}
+              context={search.learning_context}
+              onCreate={(context) => {
+                setCreateContext(context);
+                setCreateOpen(true);
+              }}
+              onOpenCourse={onOpenCourse}
+              onEditCourse={setEditingCourseId}
+              onDeleteCourse={setDeletingCourse}
+            />
+          ) : view === "list" ? (
+            <CourseList
+              courses={visibleCourses}
+              onOpenCourse={onOpenCourse}
+              onEditCourse={setEditingCourseId}
+              onDeleteCourse={setDeletingCourse}
+            />
           ) : (
-            <div key={view} className="mt-3 min-w-0">
-              {view === "tracks" ? (
-                <CourseTracks
-                  courses={visibleCourses}
-                  context={search.learning_context}
-                  onCreate={(context) => {
-                    setCreateContext(context);
-                    setCreateOpen(true);
-                  }}
-                  onOpenCourse={onOpenCourse}
-                  onEditCourse={onEditCourse}
-                  onDeleteCourse={setDeletingCourse}
+            <div className="spaces-course-grid">
+              {visibleCourses.map((course) => (
+                <CourseCard
+                  key={course.id}
+                  course={course}
+                  onOpen={() => onOpenCourse(course.id)}
+                  onEdit={() => setEditingCourseId(course.id)}
+                  onDelete={() => setDeletingCourse(course)}
                 />
-              ) : view === "list" ? (
-                <CourseList
-                  courses={visibleCourses}
-                  onOpenCourse={onOpenCourse}
-                  onEditCourse={onEditCourse}
-                  onDeleteCourse={setDeletingCourse}
-                />
-              ) : (
-                <div className="spaces-course-grid">
-                  {visibleCourses.map((course) => (
-                    <CourseCard
-                      key={course.id}
-                      course={course}
-                      onOpen={() => onOpenCourse(course.id)}
-                      onEdit={() => onEditCourse(course.id)}
-                      onDelete={() => setDeletingCourse(course)}
-                    />
-                  ))}
-                </div>
-              )}
+              ))}
             </div>
           )}
         </div>
-
-        <aside
-          className="spaces-insights-dock mt-auto min-w-0"
-          aria-label={t("spaces.insights.label")}
-        >
-          <SpacesInsightsRail courses={allCourses} />
-        </aside>
       </div>
 
-      <CreateCourseSheet
+      <CreateCourseDialog
         open={createOpen}
         onOpenChange={setCreateOpen}
         initialLearningContext={createContext}
       />
+      {editingCourseId !== null && (
+        <EditCourseDialog
+          courseId={editingCourseId}
+          open
+          onOpenChange={(next) => {
+            if (!next) setEditingCourseId(null);
+          }}
+        />
+      )}
       {deletingCourse ? (
         <DeleteCourseDialog
           course={deletingCourse}

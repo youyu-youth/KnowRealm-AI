@@ -1,19 +1,20 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
-import { StatusTag } from "@/components/common/StatusTag";
 
 type StatsInsightCardProps = {
   title: string;
+  period?: string;
   children: ReactNode;
+  empty?: boolean;
   className?: string;
 };
 
-// 洞察小图卡（DESIGN.md §5 统计图表卡）：全站唯一允许的卡片面板分区；
-// 示意标签明示假数据，待真数据域接入后摘除。
 export function StatsInsightCard({
   title,
+  period,
   children,
+  empty,
   className,
 }: StatsInsightCardProps) {
   const { t } = useTranslation();
@@ -26,13 +27,19 @@ export function StatsInsightCard({
         className,
       )}
     >
-      <div className="flex items-center gap-2">
-        <h3 className="text-section font-section text-ink min-w-0 truncate">
-          {title}
-        </h3>
-        <StatusTag>{t("today.stats.insights.sampleTag")}</StatusTag>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h3 className="text-section font-section text-ink">{title}</h3>
+        {period && (
+          <span className="text-label text-muted-foreground">{period}</span>
+        )}
       </div>
-      {children}
+      {empty ? (
+        <p className="text-muted-foreground text-body grid min-h-28 place-items-center text-center">
+          {t("today.stats.insights.noData")}
+        </p>
+      ) : (
+        children
+      )}
     </section>
   );
 }

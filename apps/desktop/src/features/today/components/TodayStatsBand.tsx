@@ -25,6 +25,7 @@ import { StatsMetrics } from "@/features/today/components/StatsMetrics";
 import { StatsProgressChart } from "@/features/today/components/StatsProgressChart";
 import { StatsRadarChart } from "@/features/today/components/StatsRadarChart";
 import { StatsTrendChart } from "@/features/today/components/StatsTrendChart";
+import { formatLearningDurationParts } from "@/features/today/duration";
 
 const MS_PER_HOUR = 3_600_000;
 
@@ -43,6 +44,7 @@ export function TodayStatsBand({ compact = false }: { compact?: boolean }) {
   const stats = useQuery({
     queryKey: todayKeys.stats,
     queryFn: todayApi.stats,
+    enabled: compact,
   });
   // 趋势固定取 30 天序列：7 天档 = 尾部切片，30 天档 = 全量；切档纯前端切片零请求，
   // 「较上周」由同序列前后两段计算（对比仅 7 天档有意义）。
@@ -50,12 +52,32 @@ export function TodayStatsBand({ compact = false }: { compact?: boolean }) {
     queryKey: todayKeys.trend(30),
     queryFn: () => todayApi.trend(30),
     placeholderData: keepPreviousData,
+    enabled: compact,
+  });
+  const orbit = useQuery({
+    queryKey: todayKeys.learningOrbit,
+    queryFn: todayApi.learningOrbit,
+    enabled: !compact,
+    refetchOnMount: "always",
   });
 
-  const points = trend.data ?? [];
+  const snapshot = orbit.data;
+  const metrics = compact ? stats.data : snapshot?.stats;
+  const isPending = compact
+    ? stats.isPending || trend.isPending
+    : orbit.isPending;
+  const isError = compact ? stats.isError || trend.isError : orbit.isError;
+  const points = (compact ? trend.data : snapshot?.trend) ?? [];
   const windowPoints = days === 7 ? points.slice(-7) : points;
   const windowTotalMs = sumMs(windowPoints);
   const comparison = buildWeekComparison(points, days);
+  const durationParts =
+    windowTotalMs > 0 && windowTotalMs < MS_PER_HOUR
+      ? formatLearningDurationParts(windowTotalMs, t)
+      : [
+          { text: formatHoursBig(windowTotalMs), muted: false },
+          { text: t("today.stats.insights.unitH"), muted: true },
+        ];
 
   return (
     <section className={cn("min-w-0", compact && "today-trend-compact")}>
@@ -69,16 +91,12 @@ export function TodayStatsBand({ compact = false }: { compact?: boolean }) {
           onDaysChange={setDays}
           comparison={compact ? comparison : undefined}
           total={
-            compact &&
-            !stats.isPending &&
-            !trend.isPending &&
-            !stats.isError &&
-            !trend.isError
+            compact && !isPending && !isError
               ? formatHoursBig(windowTotalMs)
               : undefined
           }
         />
-        {stats.isPending || trend.isPending ? (
+        {isPending ? (
           <p
             role="status"
             className="text-body text-muted-foreground mt-6 flex items-center gap-2"
@@ -86,7 +104,7 @@ export function TodayStatsBand({ compact = false }: { compact?: boolean }) {
             <Spinner aria-hidden="true" />
             {t("today.stats.loading")}
           </p>
-        ) : stats.isError || trend.isError ? (
+        ) : isError ? (
           <div role="alert" className="border-border mt-6 border-t pt-6">
             <h3 className="text-section font-section text-ink">
               {t("today.stats.errorTitle")}
@@ -98,8 +116,12 @@ export function TodayStatsBand({ compact = false }: { compact?: boolean }) {
               variant="outline"
               className="mt-5"
               onClick={() => {
-                void stats.refetch();
-                void trend.refetch();
+                if (compact) {
+                  void stats.refetch();
+                  void trend.refetch();
+                } else {
+                  void orbit.refetch();
+                }
               }}
             >
               {t("today.stats.retry")}
@@ -117,17 +139,20 @@ export function TodayStatsBand({ compact = false }: { compact?: boolean }) {
             >
               {!compact ? (
                 <div className="compact:w-32 compact:pb-5 shrink-0">
-                  <p
-                    className={cn(
-                      "font-headline text-ink-strong tabular-nums",
-                      compact ? "text-body" : "text-stat",
+                  <p className="font-headline text-ink-strong text-stat tabular-nums">
+                    {durationParts.map(({ text, muted }) =>
+                      muted ? (
+                        <span
+                          key={text}
+                          className="text-label font-label text-muted-foreground"
+                        >
+                          {" "}
+                          {text}
+                        </span>
+                      ) : (
+                        text
+                      ),
                     )}
-                  >
-                    {formatHoursBig(windowTotalMs)}
-                    <span className="text-label font-label text-muted-foreground">
-                      {" "}
-                      {t("today.stats.insights.unitH")}
-                    </span>
                   </p>
                   {comparison ? (
                     <p className="text-label text-muted-foreground mt-1">
@@ -144,49 +169,73 @@ export function TodayStatsBand({ compact = false }: { compact?: boolean }) {
                 ariaLabel={t("today.stats.trendChartLabel")}
                 className={cn(
                   "min-w-0",
-                  compact ? "h-36 w-full" : "h-44 flex-1",
+                  compact
+                    ? "h-36 w-full"
+                    : "compact:w-auto compact:flex-1 h-44 w-full",
                 )}
               />
             </div>
-            <Collapsible
-              defaultOpen={!compact}
-              className="border-border mt-3 border-t pt-2"
-            >
-              <CollapsibleTrigger className="text-label text-ink-muted flex w-full items-center justify-between gap-2 py-1">
-                {t("today.workspace.metrics")}
-                <ChevronDown className="size-3.5" aria-hidden="true" />
-              </CollapsibleTrigger>
-              <CollapsibleContent>
-                <StatsMetrics stats={stats.data} />
-              </CollapsibleContent>
-            </Collapsible>
+            {metrics && (
+              <Collapsible
+                defaultOpen={!compact}
+                className="border-border mt-3 border-t pt-2"
+              >
+                <CollapsibleTrigger className="text-label text-ink-muted flex w-full items-center justify-between gap-2 py-1">
+                  {t("today.workspace.metrics")}
+                  <ChevronDown className="size-3.5" aria-hidden="true" />
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <StatsMetrics stats={metrics} />
+                </CollapsibleContent>
+              </Collapsible>
+            )}
           </>
         )}
       </div>
 
-      {/* 洞察小图卡为示意数据，不依赖统计查询，加载/失败不影响渲染。 */}
-      {!compact ? (
+      {!compact && snapshot && !isError ? (
         <div className="compact:grid-cols-2 mt-4 grid grid-cols-1 gap-3">
-          <StatsInsightCard title={t("today.stats.insights.radarTitle")}>
+          <StatsInsightCard
+            title={t("today.stats.insights.radarTitle")}
+            empty={snapshot.mastery.length < 3}
+          >
             <StatsRadarChart
               ariaLabel={t("today.stats.insights.radarChartLabel")}
+              courses={snapshot.mastery}
               className="h-40 w-full"
             />
           </StatsInsightCard>
-          <StatsInsightCard title={t("today.stats.insights.distributionTitle")}>
+          <StatsInsightCard
+            title={t("today.stats.insights.distributionTitle")}
+            empty={!snapshot.duration_distribution.length}
+          >
             <StatsDistributionChart
               ariaLabel={t("today.stats.insights.distributionChartLabel")}
+              slices={snapshot.duration_distribution}
             />
           </StatsInsightCard>
-          <StatsInsightCard title={t("today.stats.insights.focusTitle")}>
+          <StatsInsightCard
+            title={t("today.stats.insights.focusTitle")}
+            period={t("today.stats.last30Days")}
+            empty={!snapshot.activity_by_hour.some(Boolean)}
+          >
             <StatsFocusChart
               ariaLabel={t("today.stats.insights.focusChartLabel")}
+              counts={snapshot.activity_by_hour}
               className="h-28 w-full"
             />
           </StatsInsightCard>
-          <StatsInsightCard title={t("today.stats.insights.progressTitle")}>
+          <StatsInsightCard
+            title={t("today.stats.insights.progressTitle")}
+            empty={
+              !snapshot.practice_accuracy.some(
+                (point) => point.graded_count > 0,
+              )
+            }
+          >
             <StatsProgressChart
               ariaLabel={t("today.stats.insights.progressChartLabel")}
+              points={snapshot.practice_accuracy}
               className="h-28 w-full"
             />
           </StatsInsightCard>
@@ -231,9 +280,7 @@ function StatsBandHeader({
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <div className="flex flex-wrap items-center gap-3">
-        <h2 id="today-stats-title" className="today-heading">
-          {t("today.stats.title")}
-        </h2>
+        <h2 className="today-heading">{t("today.stats.title")}</h2>
         {total !== undefined ? (
           <p className="text-body font-medium tabular-nums">
             {total}{" "}
@@ -255,13 +302,13 @@ function StatsBandHeader({
         <TabsList>
           <TabsTrigger
             value="7"
-            className="data-active:bg-primary data-active:text-primary-foreground"
+            className="data-active:bg-primary data-active:text-primary-foreground after:hidden"
           >
             {t("today.stats.last7Days")}
           </TabsTrigger>
           <TabsTrigger
             value="30"
-            className="data-active:bg-primary data-active:text-primary-foreground"
+            className="data-active:bg-primary data-active:text-primary-foreground after:hidden"
           >
             {t("today.stats.last30Days")}
           </TabsTrigger>

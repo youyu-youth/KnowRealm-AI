@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { useState } from "react";
 import { ArrowUp, Globe, Plus, SlidersHorizontal, Square } from "lucide-react";
 import { AppTooltip } from "@/components/common/AppTooltip";
 import { Button } from "@/components/ui/button";
@@ -20,7 +21,7 @@ type ChatComposerProps = {
   webSearchUnavailableHint?: string;
   onToggleWebSearch: (next: boolean) => void;
   onValueChange: (value: string) => void;
-  onSend: (content: string) => void;
+  onSend: (content: string) => void | Promise<boolean>;
   onStop: () => void;
 };
 
@@ -41,12 +42,17 @@ export function ChatComposer({
   onStop,
 }: ChatComposerProps) {
   const { t } = useTranslation();
+  const [submitting, setSubmitting] = useState(false);
 
-  function submit() {
+  async function submit() {
     const content = value.trim();
-    if (!content || disabled || isStreaming) return;
-    onSend(content);
-    onValueChange("");
+    if (!content || disabled || isStreaming || submitting) return;
+    setSubmitting(true);
+    try {
+      if ((await onSend(content)) !== false) onValueChange("");
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   const webSearchButton = (
@@ -79,7 +85,7 @@ export function ChatComposer({
           maxLength={MESSAGE_MAX_LENGTH}
           placeholder={t("chat.inputPlaceholder")}
           aria-label={t("chat.inputLabel")}
-          disabled={disabled}
+          disabled={disabled || submitting}
           className="max-h-44 resize-none border-transparent bg-transparent focus-visible:border-transparent focus-visible:ring-0 dark:bg-transparent"
           onChange={(event) => onValueChange(event.target.value)}
           onKeyDown={(event) => {
@@ -143,7 +149,7 @@ export function ChatComposer({
               size="icon-lg"
               className="rounded-full"
               aria-label={t("chat.send")}
-              disabled={disabled}
+              disabled={disabled || submitting}
             >
               <ArrowUp aria-hidden="true" />
             </Button>
@@ -159,6 +165,15 @@ export function ChatComposer({
         >
           <Spinner aria-hidden="true" />
           {t("chat.turn.stopping")}
+        </p>
+      ) : null}
+      {submitting ? (
+        <p
+          role="status"
+          className="text-label text-muted-foreground flex items-center gap-2 px-1"
+        >
+          <Spinner aria-hidden="true" />
+          {t("chat.bound.saving")}
         </p>
       ) : null}
       {disabled && disabledHint ? (

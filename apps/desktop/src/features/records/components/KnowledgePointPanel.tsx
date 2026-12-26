@@ -399,7 +399,11 @@ function KnowledgePointRow({
   }
 
   return (
-    <li className="border-border border-t py-5 first:border-t-0">
+    <li
+      data-learning-asset={item.id}
+      tabIndex={-1}
+      className="border-border border-t py-5 first:border-t-0"
+    >
       <article>
         <div className="flex min-w-0 items-start justify-between gap-4">
           <h3 className="min-w-0 break-words">

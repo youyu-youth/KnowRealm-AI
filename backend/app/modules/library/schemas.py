@@ -273,6 +273,16 @@ class ProposalStatus(StrEnum):
 
 
 class ProposalType(StrEnum):
+    OP_DOCUMENT_CREATE = "OP_DOCUMENT_CREATE"
+    OP_DOCUMENT_UPDATE = "OP_DOCUMENT_UPDATE"
+    OP_DOCUMENT_APPEND = "OP_DOCUMENT_APPEND"
+    OP_DOCUMENT_REWRITE = "OP_DOCUMENT_REWRITE"
+    OP_DOCUMENT_COPY = "OP_DOCUMENT_COPY"
+    OP_DOCUMENT_DELETE = "OP_DOCUMENT_DELETE"
+    OP_DOCUMENT_RESTORE = "OP_DOCUMENT_RESTORE"
+    OP_DOCUMENT_RESTORE_REVISION = "OP_DOCUMENT_RESTORE_REVISION"
+    OP_PLAN_DRAFT_UPDATE = "OP_PLAN_DRAFT_UPDATE"
+    OP_PLAN_DRAFT_REWRITE = "OP_PLAN_DRAFT_REWRITE"
     ORGANIZE = "ORGANIZE"
     MEMORY = "MEMORY"
     RESEARCH_INGEST = "RESEARCH_INGEST"
@@ -304,6 +314,7 @@ class ProposalType(StrEnum):
     # 第三阶段工单 03：计划项编辑 / 完成与重生成（L1 就地写 + L2 换代）。
     OP_PLAN_ITEM_UPDATE = "OP_PLAN_ITEM_UPDATE"
     OP_PLAN_ITEM_COMPLETE = "OP_PLAN_ITEM_COMPLETE"
+    OP_PLAN_DELETE = "OP_PLAN_DELETE"
     OP_PLAN_REGENERATE = "OP_PLAN_REGENERATE"
     # 第三阶段工单 05：共享来源引用增删（L1 写动作；引用不触原资料）。
     OP_SHARED_REF_ADD = "OP_SHARED_REF_ADD"
@@ -477,12 +488,20 @@ class ProposalCreateRequest(BaseModel):
 class ProposalConfirmBody(BaseModel):
     """确认请求体（工单 03，可选）：确认卡上编辑后的草案载荷。
 
-    仅注册了草案编辑校验器的提案类型受理（当前 = OP_PLAN_CONFIRM 计划草案）；
-    省略 body = 原载荷确认（既有行为不变）。"""
+    首次计划与重排计划均绑定已保存的 draft_id / draft_revision 确认；
+    其他提案省略 body 时按原载荷确认。"""
 
     model_config = ConfigDict(extra="forbid")
 
-    payload: dict[str, Any] = Field(description="编辑后的提案载荷全文")
+    payload: dict[str, Any] | None = Field(default=None, description="编辑后的提案载荷全文")
+    draft_id: UUID | None = None
+    draft_revision: int | None = Field(default=None, ge=1)
+
+
+class ProposalRejectBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    replaced: bool = False
 
 
 class SharedRefOut(BaseModel):

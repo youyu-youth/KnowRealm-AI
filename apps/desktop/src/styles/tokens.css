@@ -54,7 +54,6 @@
   --spacing-spaces-lane: 10.5rem;
   --spacing-spaces-cover: 3.5rem;
   --spacing-spaces-career-cover: 5rem;
-  --spacing-spaces-dock-label: 9rem;
   --spacing-spaces-progress: 5rem;
   --text-spaces-title: 1.75rem;
   --text-spaces-title--line-height: 1.3;
@@ -147,6 +146,10 @@
   --color-learning-soft: var(--learning-soft);
   --color-chat-accent: var(--chat-accent);
   --color-chat-accent-soft: var(--chat-accent-soft);
+  --color-workbench-canvas: var(--workbench-canvas);
+  --color-workbench-accent: var(--workbench-accent);
+  --color-workbench-accent-soft: var(--workbench-accent-soft);
+  --spacing-workbench-control: 32px;
   --color-warning-foreground: var(--warning-foreground);
   --color-warning-soft: var(--warning-soft);
   --color-success-foreground: var(--success-foreground);

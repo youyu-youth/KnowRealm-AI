@@ -115,6 +115,8 @@ export const libraryApi = {
     apiFetch<OrganizeProposeOut>("/api/library/organize/propose", {
       method: "POST",
     }),
+  getProposal: (id: string) =>
+    apiFetch<AgentProposalOut>(`/api/proposals/${id}`),
   listProposals: (
     params: { status?: ProposalStatus; session_id?: string } = {},
   ) => {
@@ -147,9 +149,10 @@ export const libraryApi = {
             } satisfies ProposalConfirmBody),
           }),
     }),
-  rejectProposal: (proposalId: string) =>
+  rejectProposal: (proposalId: string, replaced = false) =>
     apiFetch<AgentProposalOut>(`/api/proposals/${proposalId}/reject`, {
       method: "POST",
+      body: JSON.stringify({ replaced }),
     }),
   ingest: (body: LibraryIngestRequest) =>
     apiFetch<LibraryIngestAccepted>("/api/library/ingest", {

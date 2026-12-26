@@ -86,6 +86,7 @@ class AgentRuntimeContext:
     provider_fingerprint: str | None = None
     outbound_consent_required: bool = False
     memory_injected: bool = False
+    conversation_digest: bool = False
     execution_id: str | None = None
     execution_attempt: int | None = None
     execution_claim_token: str | None = None

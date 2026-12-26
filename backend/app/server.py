@@ -1,10 +1,7 @@
 import argparse
 from pathlib import Path
 
-import uvicorn
-
-from app.core.logging import setup_logging
-from app.main import create_app
+from app.core.data_dir import DataDirectoryLock
 
 
 def port_number(value: str) -> int:
@@ -26,6 +23,15 @@ def main() -> None:
         parser.error("启动令牌不能为空")
     if not args.ffmpeg.is_file():
         parser.error("随包 ffmpeg 不存在")
+
+    # 已占用目录在加载模型/路由依赖前快速拒绝；lifespan 仍负责最终持锁与重验。
+    if args.data_dir.expanduser().resolve().is_dir():
+        DataDirectoryLock.acquire(args.data_dir.expanduser().resolve()).release()
+
+    import uvicorn
+
+    from app.core.logging import setup_logging
+    from app.main import create_app
 
     setup_logging(data_dir=args.data_dir)
     app = create_app(

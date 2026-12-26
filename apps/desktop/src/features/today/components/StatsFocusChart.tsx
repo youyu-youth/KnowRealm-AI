@@ -4,12 +4,8 @@ import type { TFunction } from "i18next";
 
 import { BaseChart } from "@/charts/BaseChart";
 import { chartPalette, darkTooltipStyle, hexWithAlpha } from "@/charts/token";
-import {
-  focusByHourMinutes,
-  focusHourLabels,
-} from "@/features/today/mockInsights";
 
-function buildFocusOption(t: TFunction) {
+function buildFocusOption(counts: number[], t: TFunction) {
   const palette = chartPalette();
 
   return {
@@ -18,11 +14,11 @@ function buildFocusOption(t: TFunction) {
       trigger: "axis",
       ...darkTooltipStyle(),
       valueFormatter: (value: unknown) =>
-        `${(Number(value) / 60).toFixed(1)} ${t("today.stats.insights.unitH")}`,
+        t("today.stats.insights.activityCount", { count: Number(value) }),
     },
     xAxis: {
       type: "category",
-      data: focusHourLabels(),
+      data: counts.map((_, hour) => `${hour}:00`),
       boundaryGap: false,
       axisTick: { show: false },
       axisLine: { lineStyle: { color: palette.border } },
@@ -31,13 +27,11 @@ function buildFocusOption(t: TFunction) {
         interval: (index: number) => index % 6 === 0,
       },
     },
-    // 示意形态图：y 轴不显示刻度，专注强度由面积轮廓与 tooltip 表达。
-    yAxis: { type: "value", show: false, min: 0 },
+    yAxis: { type: "value", show: false, minInterval: 1 },
     series: [
       {
         type: "line",
-        data: focusByHourMinutes,
-        smooth: true,
+        data: counts,
         showSymbol: false,
         lineStyle: { width: 1.5, color: palette.foreground },
         areaStyle: palette.foreground
@@ -62,16 +56,18 @@ function buildFocusOption(t: TFunction) {
 
 type StatsFocusChartProps = {
   ariaLabel: string;
+  counts: number[];
   className?: string;
 };
 
 export function StatsFocusChart({
   ariaLabel,
+  counts,
   className,
 }: StatsFocusChartProps) {
   const { t } = useTranslation();
   useAppearanceSnapshot();
-  const option = buildFocusOption(t);
+  const option = buildFocusOption(counts, t);
   return (
     <BaseChart option={option} ariaLabel={ariaLabel} className={className} />
   );

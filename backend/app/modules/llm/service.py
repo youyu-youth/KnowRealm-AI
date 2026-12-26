@@ -319,6 +319,12 @@ class _StructuredCallResult:
     latency_ms: int
 
 
+@dataclass(frozen=True)
+class StructuredGenerationCheckpoint:
+    output: dict[str, object] | None
+    save: Callable[[AsyncSession, dict[str, object]], Awaitable[bool]]
+
+
 async def write_llm_call_log(
     *,
     session_factory: async_sessionmaker[AsyncSession],
@@ -331,11 +337,12 @@ async def write_llm_call_log(
     retrieval_count: int | None = None,
     error_code: str | None = None,
     write_guard: Callable[[AsyncSession], Awaitable[bool]] | None = None,
+    propagate_errors: bool = False,
 ) -> None:
     """llm_call_logs 统一埋点（只记元数据，不落 prompt 与输出正文）。
 
     retrieval_count：本轮资料检索命中数（未检索=None，检索了=命中合计）。
-    埋点失败不得影响主流程：吞掉并记 error code。
+    普通埋点失败不影响主流程；同事务保存恢复结果时必须传递失败。
     """
     try:
         async with session_factory() as session, session.begin():
@@ -360,6 +367,8 @@ async def write_llm_call_log(
             )
     except Exception:
         logger.error("llm_call_log_failed", error_code="LLM_CALL_LOG_FAILED")
+        if propagate_errors:
+            raise
 
 
 async def _call_structured_model(
@@ -374,7 +383,10 @@ async def _call_structured_model(
     output_schema: type[BaseModel],
     invalid_output_code: str,
     write_guard: Callable[[AsyncSession], Awaitable[bool]] | None = None,
+    checkpoint: StructuredGenerationCheckpoint | None = None,
 ) -> _StructuredCallResult:
+    if checkpoint is not None and checkpoint.output is not None:
+        return _StructuredCallResult(output_schema.model_validate(checkpoint.output), {}, 0)
     started = perf_counter()
     token_usage: dict[str, object] = {}
     error_code: str | None = None
@@ -398,6 +410,14 @@ async def _call_structured_model(
         failure = StructuredGenerationError(error_code)
         failure.__cause__ = exc
     latency_ms = max(0, round((perf_counter() - started) * 1000))
+
+    async def persist_result(session: AsyncSession) -> bool:
+        if write_guard is not None and not await write_guard(session):
+            return False
+        if checkpoint is not None and content is not None:
+            return await checkpoint.save(session, content.model_dump(mode="json"))
+        return True
+
     await write_llm_call_log(
         session_factory=session_factory,
         graph_name=graph_name,
@@ -407,7 +427,8 @@ async def _call_structured_model(
         token_usage=token_usage,
         latency_ms=latency_ms,
         error_code=error_code,
-        write_guard=write_guard,
+        write_guard=persist_result,
+        propagate_errors=checkpoint is not None and content is not None,
     )
     if failure is not None:
         # 结构化失败此前全程无日志（错误码只进 DB）；真实校验错误内联进消息，
@@ -638,6 +659,8 @@ async def call_plan_draft_model(
     provider: LlmProviderConfig,
     prompt: str,
     prompt_version: str,
+    write_guard: Callable[[AsyncSession], Awaitable[bool]] | None = None,
+    checkpoint: StructuredGenerationCheckpoint | None = None,
 ) -> PlanDraftCallResult:
     """学习计划草案生成（第三阶段工单 02）：结构化输出 = 阶段 + 逐项参数。
 
@@ -652,6 +675,8 @@ async def call_plan_draft_model(
         prompt_version=prompt_version,
         output_schema=PlanDraft,
         invalid_output_code="LLM_OUTPUT_INVALID",
+        write_guard=write_guard,
+        checkpoint=checkpoint,
     )
     return PlanDraftCallResult(
         content=cast(PlanDraft, result.content),
@@ -667,6 +692,8 @@ async def call_plan_suggestions_model(
     provider: LlmProviderConfig,
     prompt: str,
     prompt_version: str,
+    write_guard: Callable[[AsyncSession], Awaitable[bool]] | None = None,
+    checkpoint: StructuredGenerationCheckpoint | None = None,
 ) -> PlanSuggestionsCallResult:
     """无资料路径建议生成（工单 02）：建议学习内容 + 资料缺口清单。"""
     result = await _call_structured_model(
@@ -679,6 +706,8 @@ async def call_plan_suggestions_model(
         prompt_version=prompt_version,
         output_schema=PlanSuggestions,
         invalid_output_code="LLM_OUTPUT_INVALID",
+        write_guard=write_guard,
+        checkpoint=checkpoint,
     )
     return PlanSuggestionsCallResult(
         content=cast(PlanSuggestions, result.content),

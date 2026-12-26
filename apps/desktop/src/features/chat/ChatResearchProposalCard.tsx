@@ -1,5 +1,8 @@
+import { ProposalPanel } from "./ProposalPanel";
+import { ProposalActions } from "./ProposalActions";
+import { ProposalReceipt } from "./ProposalReceipt";
 import { useState } from "react";
-import { Check, X } from "lucide-react";
+import { Globe } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   libraryApi,
@@ -76,67 +79,54 @@ export function ChatResearchProposalCard({
   };
 
   return (
-    <section
-      aria-label={t("chat.researchProposal.panelTitle")}
-      className="border-border/60 mt-2 flex flex-col gap-2 rounded-md border px-3 py-2"
+    <ProposalPanel
+      title={t("chat.researchProposal.panelTitle")}
+      icon={pending.length ? Globe : undefined}
     >
-      <p className="text-label text-muted-foreground">
-        {t("chat.researchProposal.panelTitle")}
-      </p>
-      {decided.map((proposal) => (
-        <p
-          key={proposal.proposalId}
-          className="text-label text-muted-foreground"
-        >
-          {decisions[proposal.proposalId] === "APPLIED"
-            ? t("chat.researchProposal.accepted")
-            : t("chat.researchProposal.rejected")}
-        </p>
-      ))}
-      <ul className="flex flex-col gap-1.5">
+      <ul className="divide-border divide-y empty:hidden">
         {pending.map((proposal) => (
           <li
             key={proposal.proposalId}
-            className="bg-surface-subtle flex flex-wrap items-center gap-2 rounded-md px-2.5 py-1.5"
+            className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0"
           >
-            <span className="min-w-0 flex-1">
-              <span className="text-label text-ink block truncate">
-                {proposal.title}
-              </span>
-              <span className="text-label text-muted-foreground block truncate">
+            <span className="min-w-0 flex-auto basis-48">
+              <span className="block font-medium">{proposal.title}</span>
+              <span className="text-label text-muted-foreground block">
                 {proposalDomain(proposal.url)}
               </span>
             </span>
-            <button
-              type="button"
-              className="hover:bg-surface-raised rounded p-1"
-              aria-label={t("chat.researchProposal.accept", {
+            <ProposalActions
+              accept={t("chat.researchProposal.save")}
+              reject={t("chat.operationProposal.decline")}
+              acceptLabel={t("chat.researchProposal.accept", {
                 title: proposal.title,
               })}
-              disabled={busyId !== null}
-              onClick={() => decide(proposal.proposalId, true)}
-            >
-              <Check className="size-3.5" aria-hidden />
-            </button>
-            <button
-              type="button"
-              className="hover:bg-surface-raised rounded p-1"
-              aria-label={t("chat.researchProposal.reject", {
+              rejectLabel={t("chat.researchProposal.reject", {
                 title: proposal.title,
               })}
-              disabled={busyId !== null}
-              onClick={() => decide(proposal.proposalId, false)}
-            >
-              <X className="size-3.5" aria-hidden />
-            </button>
+              busy={busyId !== null}
+              onDecide={(accept) => decide(proposal.proposalId, accept)}
+            />
           </li>
         ))}
       </ul>
+      {decided.map((proposal) => (
+        <ProposalReceipt
+          key={proposal.proposalId}
+          applied={decisions[proposal.proposalId] === "APPLIED"}
+        >
+          <p>
+            {decisions[proposal.proposalId] === "APPLIED"
+              ? t("chat.researchProposal.accepted")
+              : t("chat.researchProposal.rejected")}
+          </p>
+        </ProposalReceipt>
+      ))}
       {error ? (
         <p role="alert" className="text-destructive text-label">
           {error}
         </p>
       ) : null}
-    </section>
+    </ProposalPanel>
   );
 }

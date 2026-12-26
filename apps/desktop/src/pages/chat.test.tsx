@@ -2,6 +2,7 @@
 
 import "@testing-library/jest-dom/vitest";
 import type { components } from "@knowrealm/api-types";
+import { QueryClient } from "@tanstack/react-query";
 import {
   cleanup,
   fireEvent,
@@ -22,6 +23,8 @@ import { applyLanguage } from "@/i18n";
 import { TEST_SIDECAR_URL } from "@/mocks/handlers";
 import { server } from "@/mocks/server";
 import { useChatUiStore } from "@/features/chat/chatUiStore";
+import { useBoundInputStore } from "@/features/chat/boundInputStore";
+import { planDraftKey } from "@/features/workbench/planDraftApi";
 import { setRecordingKeepAwake } from "@/services/tauri/recording";
 import { openWebUrl } from "@/services/tauri/webLinks";
 
@@ -70,10 +73,97 @@ function chatSession(
   };
 }
 
-function renderAt(path = "/") {
+function renderAt(path = "/", queryClient?: QueryClient) {
   window.history.replaceState(null, "", path);
-  return render(<App />);
+  return render(<App queryClient={queryClient} />);
 }
+
+it.each([
+  { view: "actual", historical: true },
+  { view: "next", historical: false },
+])(
+  "当前稿保存失败不阻断历史事实，$view 视图保持独立",
+  async ({ view, historical }) => {
+    const proposalId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const turnId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    client.setQueryData([...planDraftKey(proposalId), "unsaved"], {
+      error: "当前草稿保存失败",
+    });
+    useBoundInputStore.getState().set(FIRST_SESSION_ID, {
+      proposalId,
+      persistent: false,
+      input: {
+        target: {
+          object_type: "PLAN_DRAFT",
+          object_id: proposalId,
+          revision: 1,
+        },
+      },
+    });
+    useChatUiStore.setState({
+      draftsBySession: { [FIRST_SESSION_ID]: "尚未发送的新问题" },
+    });
+    const requests: unknown[] = [];
+    server.use(
+      http.get(`${TEST_SIDECAR_URL}/api/chat-sessions`, () =>
+        HttpResponse.json([chatSession(FIRST_SESSION_ID, {})]),
+      ),
+      http.get(
+        `${TEST_SIDECAR_URL}/api/chat-sessions/${FIRST_SESSION_ID}`,
+        () => HttpResponse.json(chatSession(FIRST_SESSION_ID, {})),
+      ),
+      http.post(
+        `${TEST_SIDECAR_URL}/api/chat-sessions/${FIRST_SESSION_ID}/context/estimates`,
+        async ({ request }) => {
+          requests.push(await request.json());
+          return HttpResponse.json({
+            session_id: FIRST_SESSION_ID,
+            version: 1,
+            segment: 1,
+            actual_turn_id: turnId,
+            actual: [],
+            next_estimate: null,
+            actual_bound_input: {
+              request_id: turnId,
+              materials: [
+                {
+                  source_id: "record:original",
+                  source_version: "v1",
+                  title: "历史片段",
+                  content: "已受理的原材料",
+                },
+              ],
+            },
+          });
+        },
+      ),
+    );
+    renderAt(
+      `/chat-context/${FIRST_SESSION_ID}?view=${view}&turn=${turnId}`,
+      client,
+    );
+    if (historical) {
+      fireEvent.click(await screen.findByText("历史片段"));
+      expect(await screen.findByText("已受理的原材料")).toBeVisible();
+      expect(requests).toEqual([
+        { content: "", web_search: false, turn_id: turnId },
+      ]);
+    } else {
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "当前草稿保存失败",
+      );
+      expect(requests).toEqual([]);
+    }
+    expect(
+      client.getQueryData([...planDraftKey(proposalId), "unsaved"]),
+    ).toEqual({
+      error: "当前草稿保存失败",
+    });
+  },
+);
 
 it("上下文排除、重置和选择旧轮共用持久版本，实际快照保持原设置", async () => {
   let version = 1;
@@ -647,6 +737,7 @@ function turnFlowHandlers(
 
 afterEach(() => {
   useChatUiStore.setState({ draftsBySession: {} });
+  useBoundInputStore.setState({ sessions: {}, pending: {} });
   cleanup();
   window.history.replaceState(null, "", "/");
   vi.mocked(setRecordingKeepAwake).mockReset().mockResolvedValue(undefined);
@@ -1486,10 +1577,8 @@ describe("自由聊天流式", () => {
     expect(
       await screen.findByRole("heading", { name: "未配置 AI 服务" }),
     ).toBeVisible();
-    // 未配置时没有发送入口，也没有就地配置表单。
-    expect(
-      screen.queryByRole("textbox", { name: "提问输入框" }),
-    ).not.toBeInTheDocument();
+    // 本地历史与工作台仍可阅读，AI 输入禁用，也没有就地配置表单。
+    expect(screen.getByRole("textbox", { name: "提问输入框" })).toBeDisabled();
     expect(screen.queryByLabelText("服务地址")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("API 密钥")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "前往设置" })).toBeVisible();

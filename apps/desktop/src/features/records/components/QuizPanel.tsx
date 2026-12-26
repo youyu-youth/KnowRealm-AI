@@ -549,6 +549,8 @@ function ActiveQuizList({
           return (
             <li
               key={item.id}
+              data-learning-asset={item.id}
+              tabIndex={-1}
               className="border-border border-t py-5 first:border-t-0"
             >
               <article>
@@ -1079,7 +1081,11 @@ function QuizQuestionCard({
             .join("、");
 
   return (
-    <li className="border-border border-t py-5 first:border-t-0">
+    <li
+      data-learning-asset={item.id}
+      tabIndex={-1}
+      className="border-border border-t py-5 first:border-t-0"
+    >
       <article>
         <div className="text-label text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="font-label">

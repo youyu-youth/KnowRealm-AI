@@ -545,6 +545,8 @@ def test_second_sidecar_cannot_open_locked_data_directory(tmp_path: Path) -> Non
                 pytest.fail(f"第二个 sidecar 超过 10 秒未退出；诊断：{report}", pytrace=False)
             assert second.returncode != 0
             assert "DATA_DIRECTORY_IN_USE" in second_stderr.decode(errors="replace")
+            stages = json.loads((tmp_path / "second-startup.json").read_text("utf-8"))
+            assert any(stage["stage"] == "application_not_imported" for stage in stages)
         finally:
             if second.poll() is None:
                 stop_process_tree(second)

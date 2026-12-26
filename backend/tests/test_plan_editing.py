@@ -4,16 +4,19 @@ learning_events 与 user_concept_mastery 零写入）、重生成版本链（SUP
 user_locked 原样带入）、历史版本只读查询、确认卡编辑落库与校验、Agent 工具
 确认与授权行为。"""
 
+import asyncio
 import json
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
+from uuid import uuid4
 
 import aiosqlite
 import httpx
 import pytest
+from pydantic import ValidationError
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -29,8 +32,10 @@ from app.modules.agent.runtime import (
 )
 from app.modules.agent.tools.complete_plan_item import complete_plan_item
 from app.modules.agent.tools.confirm_plan import confirm_plan
+from app.modules.agent.tools.get_plan import get_plan
 from app.modules.agent.tools.regenerate_plan import regenerate_plan
 from app.modules.agent.tools.update_plan_item import update_plan_item
+from app.modules.learning_plan.drafts import PlanDraftService
 from app.modules.learning_plan.generation import (
     PlanGenerationOutcome,
     PlanGenerationService,
@@ -55,9 +60,11 @@ from app.modules.learning_plan.service import (
     PlanItemService,
     PlanService,
 )
+from app.modules.library.models import AgentProposal
 from app.modules.library.proposals import ProposalService
 from app.modules.settings.config import LlmProviderConfig
 from app.shared.errors import CodedHTTPException
+from tests.plan_draft_helpers import confirm_saved_plan, save_plan_edit
 
 TOKEN = "test-launch-token"
 # 时间锚与产品排期重算同源（local_today，提交日锚）：UTC 日期在本地凌晨
@@ -100,11 +107,13 @@ async def bare_db(tmp_path: Path) -> AsyncGenerator[async_sessionmaker[AsyncSess
 @asynccontextmanager
 async def plan_app(
     tmp_path: Path,
+    *,
+    import_archive: Path | None = None,
 ) -> AsyncGenerator[tuple[httpx.AsyncClient, async_sessionmaker[AsyncSession]]]:
     from app.main import create_app
 
     data_dir = tmp_path / "KnowRealm"
-    app = create_app(data_dir=data_dir, launch_token=TOKEN)
+    app = create_app(data_dir=data_dir, launch_token=TOKEN, import_archive=import_archive)
     async with app.router.lifespan_context(app):
         await app.state.course_tombstone_cleanup_task
         async with httpx.AsyncClient(
@@ -248,7 +257,7 @@ async def load_item(
             await session.execute(
                 text(
                     "SELECT content, scheduled_date, estimated_minutes, status, "
-                    "user_locked, completed_at FROM learning_plan_items WHERE id = :id"
+                    "user_locked, completed_at, title FROM learning_plan_items WHERE id = :id"
                 ),
                 {"id": item_id},
             )
@@ -260,6 +269,7 @@ async def load_item(
         "status": row[3],
         "user_locked": row[4],
         "completed_at": row[5],
+        "title": row[6],
     }
 
 
@@ -312,7 +322,7 @@ async def confirm_plan_via_tool(
     assert result["ok"] is True, result
     proposal_id = result["proposals"][0]["proposal_id"]
     async with session_factory() as session:
-        confirmed = await ProposalService.confirm(session, proposal_id)
+        confirmed = await confirm_saved_plan(session, proposal_id)
     assert confirmed.result is not None
     return cast(str, confirmed.result["plan_id"])
 
@@ -398,7 +408,7 @@ def test_pack_schedule_with_fixed_golden_samples() -> None:
 
 
 @pytest.mark.anyio
-async def test_item_update_core_sets_user_locked(tmp_path: Path) -> None:
+async def test_item_update_core_does_not_implicitly_lock(tmp_path: Path) -> None:
     async with bare_db(tmp_path) as session_factory:
         await seed_course(session_factory)
         await seed_goal(session_factory)
@@ -422,7 +432,7 @@ async def test_item_update_core_sets_user_locked(tmp_path: Path) -> None:
         assert row["scheduled_date"] == (TODAY + timedelta(days=3)).isoformat()
         assert row["estimated_minutes"] == 90
         assert row["content"] == "精读第 1 讲并做笔记"
-        assert row["user_locked"] == 1
+        assert row["user_locked"] == 0
 
 
 @pytest.mark.anyio
@@ -447,8 +457,16 @@ async def test_item_complete_and_skip_semantics(tmp_path: Path) -> None:
         async with session_factory() as session, session.begin():
             item = await PlanItemService.get_for_plan(session, PLAN_ID, ITEM_ID)
             assert item is not None
-            await PlanItemService.skip_core(session, item)
-        row = await load_item(session_factory, ITEM_ID)
+            with pytest.raises(CodedHTTPException):
+                await PlanItemService.skip_core(session, item)
+        completed = await load_item(session_factory, ITEM_ID)
+        assert completed["status"] == "DONE" and completed["completed_at"] == row["completed_at"]
+        await seed_item(session_factory, ITEM_ID_2)
+        async with session_factory() as session, session.begin():
+            pending = await PlanItemService.get_for_plan(session, PLAN_ID, ITEM_ID_2)
+            assert pending is not None
+            await PlanItemService.skip_core(session, pending)
+        row = await load_item(session_factory, ITEM_ID_2)
         assert row["status"] == "SKIPPED" and row["completed_at"] is None
         assert await table_count(session_factory, "learning_events") == 0
         assert await table_count(session_factory, "user_concept_mastery") == 0
@@ -596,10 +614,10 @@ async def test_routes_plan_history_and_item_mutation(tmp_path: Path) -> None:
         )
         assert patched.status_code == 200
         body = patched.json()
-        assert body["user_locked"] is True and body["estimated_minutes"] == 90
+        assert body["user_locked"] is False and body["estimated_minutes"] == 90
         row = await load_item(session_factory, ITEM_ID)
         assert row["scheduled_date"] == (TODAY + timedelta(days=2)).isoformat()
-        assert row["user_locked"] == 1
+        assert row["user_locked"] == 0
 
         # 完成：DONE + completed_at + 审计；零学习证据写入。
         completed = await client.post(
@@ -701,7 +719,7 @@ async def test_update_and_complete_plan_item_tools(tmp_path: Path) -> None:
         result = await invoke_tool(
             update_plan_item,
             session_factory,
-            {"item_id": ITEM_ID, "estimated_minutes": 120},
+            {"item_id": ITEM_ID, "estimated_minutes": 120, "title": "独立任务名称"},
         )
         assert result["ok"] is True
         proposal = result["proposals"][0]
@@ -711,10 +729,11 @@ async def test_update_and_complete_plan_item_tools(tmp_path: Path) -> None:
             confirmed = await ProposalService.confirm(session, proposal["proposal_id"])
         assert confirmed.status.value == "APPLIED"
         assert confirmed.result is not None
-        assert confirmed.result["after"] == {"estimated_minutes": 120}
-        assert confirmed.result["user_locked"] is True
+        assert confirmed.result["after"] == {"estimated_minutes": 120, "title": "独立任务名称"}
+        assert confirmed.result["user_locked"] is False
         row = await load_item(session_factory, ITEM_ID)
-        assert row["estimated_minutes"] == 120 and row["user_locked"] == 1
+        assert row["estimated_minutes"] == 120 and row["user_locked"] == 0
+        assert row["title"] == "独立任务名称"
         # Agent 路径同样零学习证据写入。
         assert await table_count(session_factory, "learning_events") == 0
         assert await table_count(session_factory, "user_concept_mastery") == 0
@@ -783,6 +802,11 @@ async def test_regenerate_tool_end_to_end(tmp_path: Path, monkeypatch: pytest.Mo
         # 重建生效计划（含锁定项）→ 重生成（L2 卡 → 确认 → 新版本）。
         await seed_plan(session_factory)
         await seed_item(session_factory, ITEM_ID, user_locked=True, minutes=45, content="锁定任务")
+        await run_sql(
+            "UPDATE learning_plan_items SET title = :title WHERE id = :id",
+            {"title": "需要保留的名称", "id": ITEM_ID},
+            session_factory,
+        )
         draft = PlanConfirmCore.model_validate(
             {
                 "goal_id": GOAL_ID,
@@ -818,12 +842,34 @@ async def test_regenerate_tool_end_to_end(tmp_path: Path, monkeypatch: pytest.Mo
         # 载荷：锁定项在前（原样）+ 新草案项（锁定容量感知铺排 → D2）。
         items = [item for phase in proposal["payload"]["phases"] for item in phase["items"]]
         assert items[0]["user_locked"] is True and items[0]["content"] == "锁定任务"
+        assert items[0]["title"] == "需要保留的名称"
         assert items[0]["scheduled_date"] == TODAY.isoformat()
         assert items[1]["user_locked"] is False
         assert items[1]["scheduled_date"] == (TODAY + timedelta(days=1)).isoformat()
 
         async with session_factory() as session:
-            confirmed = await ProposalService.confirm(session, proposal["proposal_id"])
+            editing_draft = await PlanDraftService.read(session, proposal["proposal_id"])
+            before = editing_draft.payload.model_dump(mode="json")
+            for change in ("minutes", "delete", "unlock", "identity"):
+                invalid = json.loads(json.dumps(before))
+                locked_item = invalid["phases"][0]["items"][0]
+                if change == "minutes":
+                    locked_item["estimated_minutes"] = 1
+                elif change == "delete":
+                    invalid["phases"].pop(0)
+                elif change == "unlock":
+                    locked_item["user_locked"] = False
+                else:
+                    locked_item["draft_item_id"] = None
+                with pytest.raises(CodedHTTPException) as invalid_edit:
+                    await save_plan_edit(session, proposal["proposal_id"], invalid)
+                assert invalid_edit.value.code == "PLAN_DRAFT_INVALID"
+            before["phases"][1]["items"][0]["estimated_minutes"] = 25
+            saved = await save_plan_edit(session, proposal["proposal_id"], before)
+            assert saved.revision == 2
+
+        async with session_factory() as session:
+            confirmed = await confirm_saved_plan(session, proposal["proposal_id"])
         assert confirmed.status.value == "APPLIED"
         assert confirmed.result is not None
         assert confirmed.result["superseded_version"] == 1
@@ -840,6 +886,7 @@ async def test_regenerate_tool_end_to_end(tmp_path: Path, monkeypatch: pytest.Mo
         locked = [row for row in items_rows if row.user_locked]
         assert len(locked) == 1
         assert locked[0].content == "锁定任务"
+        assert locked[0].title == "需要保留的名称"
         assert locked[0].scheduled_date == TODAY.isoformat()
         assert locked[0].status == "PENDING"
 
@@ -939,7 +986,7 @@ async def test_regenerate_confirm_stale_after_locked_item_edit(
 
         async with session_factory() as session:
             with pytest.raises(CodedHTTPException) as excinfo:
-                await ProposalService.confirm(session, proposal["proposal_id"])
+                await confirm_saved_plan(session, proposal["proposal_id"])
         assert excinfo.value.code == "PROPOSAL_APPLY_FAILED"
         assert excinfo.value.params == {"errorCode": "OPERATION_SNAPSHOT_STALE"}
         assert (await load_plan(session_factory, PLAN_ID))["status"] == "ACTIVE"
@@ -1057,7 +1104,7 @@ async def test_regenerate_multi_phase_locked_plan_over_schema_limit(
         assert all(item["user_locked"] is False for phase in phases[5:] for item in phase["items"])
 
         async with session_factory() as session:
-            confirmed = await ProposalService.confirm(session, proposal["proposal_id"])
+            confirmed = await confirm_saved_plan(session, proposal["proposal_id"])
         assert confirmed.status.value == "APPLIED"
         assert confirmed.result is not None
         assert confirmed.result["plan_version"] == 2
@@ -1082,6 +1129,371 @@ def edit_payload(base: dict[str, Any]) -> dict[str, Any]:
     second["estimated_minutes"] = 25
     edited["phases"][0]["items"] = [second, first] + items[2:-1]
     return edited
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("regenerate", [False, True])
+async def test_durable_draft_api_preserves_identity_and_confirms_saved_revision(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, regenerate: bool
+) -> None:
+    async with plan_app(tmp_path) as (client, factory):
+        await seed_course(factory)
+        await seed_goal(factory)
+        await seed_record(factory)
+        base = {
+            "goal_id": GOAL_ID,
+            "phases": [
+                {
+                    "title": "基础",
+                    "items": [
+                        {
+                            "action_type": "STUDY_RECORD" if name == "A" else "CUSTOM",
+                            "record_id": RECORD_ID if name == "A" else None,
+                            "content": name,
+                            "title": f"任务{name}",
+                            "estimated_minutes": 20,
+                            "reason": "基础",
+                            "scheduled_date": TODAY.isoformat(),
+                        }
+                        for name in ["A", "B", "C"]
+                    ],
+                }
+            ],
+        }
+        if regenerate:
+            await seed_plan(factory)
+            generated = PlanConfirmCore.model_validate(base)
+
+            async def generate(**kwargs: Any) -> PlanGenerationOutcome:
+                return PlanGenerationOutcome(
+                    kind="DRAFT", plan=generated, total_minutes=60, materials_used=1
+                )
+
+            monkeypatch.setattr(PlanGenerationService, "generate", staticmethod(generate))
+            result = await invoke_tool(regenerate_plan, factory, {"goal_id": GOAL_ID})
+        else:
+            result = await invoke_tool(confirm_plan, factory, base)
+        proposal_id = result["proposals"][0]["proposal_id"]
+        url = f"/api/proposals/{proposal_id}/plan-draft"
+        response = await client.get(url)
+        assert response.status_code == 200, response.text
+        original = response.json()
+        assert original["base_plan_id"] == (PLAN_ID if regenerate else None)
+        bypass = await client.post(f"/api/proposals/{proposal_id}/confirm", json={"payload": base})
+        assert bypass.status_code == 409
+        payload = original["payload"]
+        a, b, c = payload["phases"][0]["items"]
+        assert len({a["draft_item_id"], b["draft_item_id"], c["draft_item_id"]}) == 3
+        payload["phases"][0]["items"] = [c, a]
+        a["title"] = "只改 A 的名称"
+        a["estimated_minutes"] = 35
+        a["scheduled_date"] = (TODAY + timedelta(days=2)).isoformat()
+        saved = await client.put(url, json={"base_revision": 1, "payload": payload})
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["revision"] == 2
+        assert [item["title"] for item in saved.json()["payload"]["phases"][0]["items"]] == [
+            "任务C",
+            "只改 A 的名称",
+        ]
+        assert saved.json()["payload"]["phases"][0]["title"] == "基础"
+        stale = await client.put(url, json={"base_revision": 1, "payload": payload})
+        assert stale.status_code == 409
+        payload["phases"][0]["items"].append(
+            {
+                "action_type": "CUSTOM",
+                "content": "D",
+                "estimated_minutes": 10,
+                "reason": "新增",
+                "scheduled_date": TODAY.isoformat(),
+            }
+        )
+        added = await client.put(url, json={"base_revision": 2, "payload": payload})
+        assert added.status_code == 200, added.text
+        final_payload = added.json()["payload"]
+        new_id = final_payload["phases"][0]["items"][2]["draft_item_id"]
+        assert new_id not in {a["draft_item_id"], b["draft_item_id"], c["draft_item_id"]}
+        unchanged = await client.put(url, json={"base_revision": 3, "payload": final_payload})
+        assert unchanged.status_code == 200
+        assert unchanged.json()["revision"] == 3
+        queried = await invoke_tool(get_plan, factory, {"goal_id": GOAL_ID})
+        assert queried["drafts"][0]["draft_revision"] == 3
+        assert queried["drafts"][0]["payload"] == final_payload
+        assert queried["plan"] is None if not regenerate else queried["plan"]["plan_version"] == 1
+        unbound = await client.post(f"/api/proposals/{proposal_id}/confirm")
+        assert unbound.status_code == 409
+
+    async with plan_app(tmp_path) as (client, _factory):
+        loaded = (await client.get(url)).json()
+        assert loaded["id"] == original["id"]
+        assert loaded["payload"] == final_payload
+        history = await client.get(url + "/revisions/1")
+        assert history.status_code == 200
+        assert [i["content"] for i in history.json()["payload"]["phases"][0]["items"]] == [
+            "A",
+            "B",
+            "C",
+        ]
+        wrong_revision = await client.post(
+            f"/api/proposals/{proposal_id}/confirm",
+            json={
+                "draft_id": loaded["id"],
+                "draft_revision": 2,
+            },
+        )
+        assert wrong_revision.status_code == 409
+        approval = {"draft_id": loaded["id"], "draft_revision": 3}
+        first, second = await asyncio.gather(
+            *[client.post(f"/api/proposals/{proposal_id}/confirm", json=approval) for _ in range(2)]
+        )
+        assert first.status_code == second.status_code == 200
+        assert first.json()["result"] == second.json()["result"]
+        plan_id = first.json()["result"]["plan_id"]
+        plan = (await client.get(f"/api/courses/{COURSE_ID}/plans/{plan_id}")).json()
+        assert [i["content"] for i in plan["items"]] == ["C", "A", "D"]
+        assert [i["title"] for i in plan["items"]] == ["任务C", "只改 A 的名称", None]
+        assert [i["id"] for i in plan["items"]] == [c["draft_item_id"], a["draft_item_id"], new_id]
+        assert plan["items"][1]["estimated_minutes"] == 35
+        assert plan["items"][1]["scheduled_date"] == (TODAY + timedelta(days=2)).isoformat()
+        assert plan["items"][1]["record_id"] == RECORD_ID
+        assert all(not i["user_locked"] for i in plan["items"])
+        assert plan["plan_version"] == (2 if regenerate else 1)
+        renamed = await client.patch(
+            f"/api/courses/{COURSE_ID}/plans/{plan_id}/items/{a['draft_item_id']}",
+            json={"title": "生效后只改 A"},
+        )
+        assert renamed.status_code == 200, renamed.text
+        assert renamed.json()["title"] == "生效后只改 A"
+        queried = await invoke_tool(get_plan, _factory, {"goal_id": GOAL_ID})
+        assert [item["title"] for item in queried["plan"]["items"]] == [
+            "任务C",
+            "生效后只改 A",
+            None,
+        ]
+        blank = await client.patch(
+            f"/api/courses/{COURSE_ID}/plans/{plan_id}/items/{a['draft_item_id']}",
+            json={"title": "   "},
+        )
+        assert blank.status_code == 422
+        if regenerate:
+            previous = (await client.get(f"/api/courses/{COURSE_ID}/plans/{PLAN_ID}")).json()
+            assert previous["status"] == "SUPERSEDED"
+
+
+@pytest.mark.anyio
+async def test_explicit_daily_limit_survives_draft_and_enforces_actual_dates(
+    tmp_path: Path,
+) -> None:
+    async with plan_app(tmp_path) as (client, factory):
+        await seed_course(factory)
+        await seed_goal(factory)
+        payload: dict[str, Any] = {
+            "goal_id": GOAL_ID,
+            "phases": [
+                {
+                    "title": "基础",
+                    "items": [
+                        {
+                            "action_type": "CUSTOM",
+                            "content": name,
+                            "reason": "练习",
+                            "estimated_minutes": 30,
+                            "scheduled_date": TODAY.isoformat(),
+                        }
+                        for name in ["A", "B", "C"]
+                    ],
+                }
+            ],
+        }
+        payload["phases"][0]["items"][2]["scheduled_date"] = (TODAY + timedelta(days=1)).isoformat()
+        blank_phase = json.loads(json.dumps(payload))
+        blank_phase["phases"][0]["title"] = "   "
+        with pytest.raises(ValidationError, match="阶段标题不能为空白"):
+            await invoke_tool(confirm_plan, factory, blank_phase)
+        invalid_phase = await client.post(
+            "/api/proposals", json={"proposal_type": "OP_PLAN_CONFIRM", "payload": blank_phase}
+        )
+        assert invalid_phase.status_code == 422, invalid_phase.text
+        assert invalid_phase.json()["code"] == "PROPOSAL_PAYLOAD_INVALID"
+        invalid_tool_result = await invoke_tool(
+            confirm_plan, factory, {**payload, "daily_limit_minutes": 45}
+        )
+        assert invalid_tool_result["error"] == "PLAN_SCHEDULE_INFEASIBLE"
+        assert TODAY.isoformat() in invalid_tool_result["detail"]
+        assert "45" in invalid_tool_result["detail"]
+        result = await invoke_tool(confirm_plan, factory, payload)
+        proposal_id = result["proposals"][0]["proposal_id"]
+        url = f"/api/proposals/{proposal_id}/plan-draft"
+        draft = (await client.get(url)).json()
+        edited = draft["payload"]
+        a, _b, c = edited["phases"][0]["items"]
+        a["user_locked"] = True
+        edited["daily_limit_minutes"] = 45
+        saved = await client.put(url, json={"base_revision": 1, "payload": edited})
+        assert saved.status_code == 200, saved.text
+        approval = {"draft_id": draft["id"], "draft_revision": saved.json()["revision"]}
+        rejected = await client.post(f"/api/proposals/{proposal_id}/confirm", json=approval)
+        assert rejected.status_code == 422, rejected.text
+        assert rejected.json()["code"] == "PLAN_SCHEDULE_INFEASIBLE"
+        edited["phases"][0]["items"] = [c, a]
+        c["scheduled_date"] = (TODAY + timedelta(days=3)).isoformat()
+        saved = await client.put(url, json={"base_revision": 2, "payload": edited})
+        assert saved.status_code == 200, saved.text
+        approval["draft_revision"] = saved.json()["revision"]
+        accepted = await client.post(f"/api/proposals/{proposal_id}/confirm", json=approval)
+        assert accepted.status_code == 200, accepted.text
+        plan_id = accepted.json()["result"]["plan_id"]
+        plan_url = f"/api/courses/{COURSE_ID}/plans/{plan_id}"
+        plan = (await client.get(plan_url)).json()
+        assert plan["daily_limit_minutes"] == 45
+        assert [item["id"] for item in plan["items"]] == [c["draft_item_id"], a["draft_item_id"]]
+        assert plan["items"][1]["user_locked"] is True
+        changed = await client.patch(
+            plan_url + f"/items/{c['draft_item_id']}", json={"content": "新内容"}
+        )
+        assert changed.status_code == 200, changed.text
+        assert changed.json()["user_locked"] is False
+        over = await client.patch(
+            plan_url + f"/items/{c['draft_item_id']}", json={"scheduled_date": TODAY.isoformat()}
+        )
+        assert over.status_code == 422, over.text
+        assert over.json()["code"] == "PLAN_SCHEDULE_INFEASIBLE"
+        concurrent = await asyncio.gather(
+            *[
+                client.patch(
+                    plan_url + f"/items/{identity}",
+                    json={"scheduled_date": (TODAY + timedelta(days=1)).isoformat()},
+                )
+                for identity in [a["draft_item_id"], c["draft_item_id"]]
+            ]
+        )
+        assert sorted(response.status_code for response in concurrent) == [200, 422]
+
+
+@pytest.mark.anyio
+async def test_draft_restore_and_failed_saves_preserve_history(tmp_path: Path) -> None:
+    async with plan_app(tmp_path) as (client, factory):
+        await seed_course(factory)
+        await seed_goal(factory)
+        base = {
+            "goal_id": GOAL_ID,
+            "phases": [
+                {
+                    "title": "学习",
+                    "items": [
+                        {
+                            "action_type": "CUSTOM",
+                            "content": content,
+                            "reason": "学习",
+                            "estimated_minutes": 20,
+                            "scheduled_date": TODAY.isoformat(),
+                        }
+                        for content in ["A", "B"]
+                    ],
+                }
+            ],
+        }
+        result = await invoke_tool(confirm_plan, factory, base)
+        proposal_id = result["proposals"][0]["proposal_id"]
+        url = f"/api/proposals/{proposal_id}/plan-draft"
+        original = (await client.get(url)).json()
+        original_items = original["payload"]["phases"][0]["items"]
+        payload = json.loads(json.dumps(original["payload"]))
+        payload["phases"][0]["items"] = [payload["phases"][0]["items"][0]]
+        assert (
+            await client.put(url, json={"base_revision": 1, "payload": payload})
+        ).status_code == 200
+        payload["phases"][0]["items"].append(original_items[1])
+        invalid = await client.put(url, json={"base_revision": 2, "payload": payload})
+        assert invalid.status_code == 422
+        assert (await client.get(url)).json()["revision"] == 2
+        restored = await client.post(
+            url + "/restore", json={"base_revision": 2, "restore_revision": 1}
+        )
+        assert restored.status_code == 200, restored.text
+        assert restored.json()["revision"] == 3
+        a, b = restored.json()["payload"]["phases"][0]["items"]
+        assert a["draft_item_id"] == original_items[0]["draft_item_id"]
+        assert b["draft_item_id"] != original_items[1]["draft_item_id"]
+        assert (await client.get(url + "/revisions/2")).json()["payload"]["phases"][0]["items"] == [
+            original_items[0]
+        ]
+        payload = restored.json()["payload"]
+        payload["phases"][0]["items"][0]["scheduled_date"] = (TODAY - timedelta(days=1)).isoformat()
+        assert (
+            await client.put(url, json={"base_revision": 3, "payload": payload})
+        ).status_code == 422
+        assert (await client.get(url)).json()["revision"] == 3
+        forbidden = await client.get(url, headers={"X-KnowRealm-Token": "wrong"})
+        assert forbidden.status_code == 403
+        await client.post(f"/api/proposals/{proposal_id}/reject")
+        assert (await client.get(url)).json()["decision_reason"] == "DISCARDED"
+        assert (
+            await client.put(url, json={"base_revision": 3, "payload": restored.json()["payload"]})
+        ).status_code == 409
+        assert (await client.delete(f"/api/courses/{COURSE_ID}")).status_code == 204
+        state = await client.get("/api/settings/data-directory/library-state")
+        assert state.json() == {"empty_library": False}
+        exported = await client.post("/api/settings/data-directory/export", json={})
+        assert exported.status_code == 200
+        archive = tmp_path / "KnowRealm" / "exports" / exported.json()["file_name"]
+
+    async with plan_app(tmp_path / "imported", import_archive=archive) as (client, _factory):
+        imported = await client.get(url)
+        assert imported.status_code == 200
+        assert imported.json()["id"] == original["id"]
+        assert imported.json()["revision"] == 3
+        assert imported.json()["payload"] == restored.json()["payload"]
+        assert imported.json()["proposal_status"] == "REJECTED"
+
+
+@pytest.mark.anyio
+async def test_historical_applied_proposal_does_not_invent_original_suggestion(
+    tmp_path: Path,
+) -> None:
+    async with plan_app(tmp_path) as (client, factory):
+        await seed_course(factory)
+        await seed_goal(factory)
+        payload = {
+            "goal_id": GOAL_ID,
+            "phases": [
+                {
+                    "title": "学习",
+                    "items": [
+                        {
+                            "action_type": "CUSTOM",
+                            "content": "已批准内容",
+                            "reason": "学习",
+                            "estimated_minutes": 20,
+                            "scheduled_date": TODAY.isoformat(),
+                        }
+                    ],
+                }
+            ],
+        }
+        executed = (
+            await invoke_tool(confirm_plan, factory, payload, auth_mode=AuthMode.FULL_ACCESS)
+        )["executed"]
+        proposal_id = str(uuid4())
+        async with factory() as session, session.begin():
+            session.add(
+                AgentProposal(
+                    id=proposal_id,
+                    proposal_type="OP_PLAN_CONFIRM",
+                    status="APPLIED",
+                    payload_json=json.dumps(payload),
+                    result_json=json.dumps(executed["result"]),
+                )
+            )
+        historical = await client.get(f"/api/proposals/{proposal_id}/plan-draft")
+        assert historical.status_code == 200, historical.text
+        snapshot = historical.json()
+        assert snapshot["original_available"] is False
+        assert snapshot["approved_revision"] == 1
+        plan_id = executed["result"]["plan_id"]
+        plan = (await client.get(f"/api/courses/{COURSE_ID}/plans/{plan_id}")).json()
+        assert (
+            snapshot["payload"]["phases"][0]["items"][0]["draft_item_id"] == plan["items"][0]["id"]
+        )
 
 
 @pytest.mark.anyio
@@ -1115,7 +1527,11 @@ async def test_confirm_plan_with_edited_payload_applies(tmp_path: Path) -> None:
         proposal_id = result["proposals"][0]["proposal_id"]
 
         async with session_factory() as session:
-            confirmed = await ProposalService.confirm(session, proposal_id, edit_payload(base))
+            draft = await PlanDraftService.read(session, proposal_id)
+            await save_plan_edit(
+                session, proposal_id, edit_payload(draft.payload.model_dump(mode="json"))
+            )
+            confirmed = await confirm_saved_plan(session, proposal_id)
         assert confirmed.status.value == "APPLIED"
         assert confirmed.result is not None
         assert confirmed.result["item_count"] == 2
@@ -1165,7 +1581,7 @@ async def test_confirm_plan_edit_validation_rejects_out_of_bounds(tmp_path: Path
         past["phases"][0]["items"][0]["scheduled_date"] = (TODAY - timedelta(days=1)).isoformat()
         async with session_factory() as session:
             with pytest.raises(CodedHTTPException) as excinfo:
-                await ProposalService.confirm(session, proposal_id, past)
+                await save_plan_edit(session, proposal_id, past)
         assert excinfo.value.code == "PLAN_DRAFT_INVALID"
         status = await scalar(
             session_factory,
@@ -1179,13 +1595,13 @@ async def test_confirm_plan_edit_validation_rejects_out_of_bounds(tmp_path: Path
         future["phases"][0]["items"][0]["scheduled_date"] = (TODAY + timedelta(days=29)).isoformat()
         async with session_factory() as session:
             with pytest.raises(CodedHTTPException) as excinfo:
-                await ProposalService.confirm(session, proposal_id, future)
+                await save_plan_edit(session, proposal_id, future)
         assert excinfo.value.code == "PLAN_DRAFT_INVALID"
         assert await table_count(session_factory, "learning_plans") == 0
 
         # 原载荷确认不受影响（未编辑路径回归）。
         async with session_factory() as session:
-            confirmed = await ProposalService.confirm(session, proposal_id)
+            confirmed = await confirm_saved_plan(session, proposal_id)
         assert confirmed.status.value == "APPLIED"
 
 
@@ -1229,7 +1645,7 @@ async def test_confirm_plan_edit_rejects_goal_swap_and_stays_pending(
         swapped["goal_id"] = UNKNOWN_ID
         async with session_factory() as session:
             with pytest.raises(CodedHTTPException) as excinfo:
-                await ProposalService.confirm(session, proposal_id, swapped)
+                await save_plan_edit(session, proposal_id, swapped)
         assert excinfo.value.code == "PLAN_DRAFT_INVALID"
         assert "不能变更学习目标" in excinfo.value.detail
         status = await scalar(
@@ -1242,7 +1658,7 @@ async def test_confirm_plan_edit_rejects_goal_swap_and_stays_pending(
 
         # 原载荷确认不受影响（PENDING 可恢复）。
         async with session_factory() as session:
-            confirmed = await ProposalService.confirm(session, proposal_id)
+            confirmed = await confirm_saved_plan(session, proposal_id)
         assert confirmed.status.value == "APPLIED"
         assert confirmed.result is not None and confirmed.result["goal_id"] == GOAL_ID
 
@@ -1310,7 +1726,7 @@ async def test_confirm_plan_edit_rejects_invisible_record_and_stays_pending(
         edited["phases"][0]["items"][0]["record_id"] = RECORD_OTHER_COURSE
         async with session_factory() as session:
             with pytest.raises(CodedHTTPException) as excinfo:
-                await ProposalService.confirm(session, proposal_id, edited)
+                await save_plan_edit(session, proposal_id, edited)
         assert excinfo.value.code == "PLAN_DRAFT_INVALID"
         status = await scalar(
             session_factory,
@@ -1319,3 +1735,157 @@ async def test_confirm_plan_edit_rejects_invisible_record_and_stays_pending(
         )
         assert status == "PENDING"
         assert await table_count(session_factory, "learning_plans") == 0
+
+
+@pytest.mark.anyio
+async def test_new_item_queued_edits_keep_identity_and_reject_unknown_ids(tmp_path: Path) -> None:
+    async with plan_app(tmp_path) as (client, factory):
+        await seed_course(factory)
+        await seed_goal(factory)
+        await seed_record(factory)
+        result = await invoke_tool(
+            confirm_plan,
+            factory,
+            {
+                "goal_id": GOAL_ID,
+                "phases": [
+                    {
+                        "title": "基础",
+                        "items": [
+                            {
+                                "action_type": "STUDY_RECORD",
+                                "record_id": RECORD_ID,
+                                "content": "A",
+                                "reason": "学习",
+                                "estimated_minutes": 30,
+                                "scheduled_date": TODAY.isoformat(),
+                            }
+                        ],
+                    }
+                ],
+            },
+        )
+        proposal_id = result["proposals"][0]["proposal_id"]
+        url = f"/api/proposals/{proposal_id}/plan-draft"
+        references = await client.get(url + "/references")
+        assert references.status_code == 200, references.text
+        assert references.json()["records"][0]["id"] == RECORD_ID
+        draft = (await client.get(url)).json()
+        payload = draft["payload"]
+        payload["daily_limit_minutes"] = 45
+        new_item = {
+            **payload["phases"][0]["items"][0],
+            "draft_item_id": None,
+            "client_item_id": str(uuid4()),
+            "content": "B",
+        }
+        payload["phases"][0]["items"].append(new_item)
+        saved = await client.put(url, json={"base_revision": 1, "payload": payload})
+        assert saved.status_code == 200, saved.text
+        identity = saved.json()["payload"]["phases"][0]["items"][1]["draft_item_id"]
+        new_item["content"] = "B 已编辑"
+        payload.pop("daily_limit_minutes")
+        again = await client.put(url, json={"base_revision": 2, "payload": payload})
+        assert again.status_code == 200, again.text
+        assert again.json()["payload"]["daily_limit_minutes"] == 45
+        assert again.json()["payload"]["phases"][0]["items"][1]["draft_item_id"] == identity
+        current = again.json()["payload"]
+        current["phases"][0]["items"][1]["draft_item_id"] = str(uuid4())
+        bad = await client.put(url, json={"base_revision": 3, "payload": current})
+        assert bad.status_code == 422, bad.text
+        assert bad.json()["code"] == "PLAN_DRAFT_INVALID"
+        assert (await client.get(url)).json()["revision"] == 3
+        current = again.json()["payload"]
+        current["daily_limit_minutes"] = None
+        cleared = await client.put(url, json={"base_revision": 3, "payload": current})
+        assert cleared.status_code == 200, cleared.text
+        assert cleared.json()["payload"]["daily_limit_minutes"] is None
+
+
+@pytest.mark.anyio
+async def test_regenerate_inherits_limit_and_rejects_new_past_locked_item(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with plan_app(tmp_path) as (client, factory):
+        contradictory = await invoke_tool(
+            regenerate_plan,
+            factory,
+            {"goal_id": GOAL_ID, "daily_limit_minutes": 45, "clear_daily_limit": True},
+        )
+        assert contradictory["error"] == "PLAN_DRAFT_INVALID"
+        await seed_course(factory)
+        await seed_goal(factory)
+        await seed_record(factory)
+        await seed_plan(factory)
+        await seed_item(
+            factory,
+            ITEM_ID,
+            user_locked=True,
+            minutes=30,
+            scheduled_date=(TODAY - timedelta(days=1)).isoformat(),
+        )
+        await run_sql(
+            "UPDATE learning_plans SET daily_limit_minutes = 45 WHERE id = :id",
+            {"id": PLAN_ID},
+            factory,
+        )
+
+        from app.modules.llm.service import OpenAiCompatiblePlanDraftModel, StructuredModelResult
+
+        minutes = 60
+
+        async def generate(_self: object, **kwargs: Any) -> StructuredModelResult:
+            assert "每日预算：45 分钟" in kwargs["prompt"]
+            return StructuredModelResult(
+                output={
+                    "phases": [
+                        {
+                            "title": "新草案阶段",
+                            "items": [
+                                {
+                                    "action_type": "CUSTOM",
+                                    "content": "新任务",
+                                    "reason": "重排安排",
+                                    "estimated_minutes": minutes,
+                                }
+                            ],
+                        }
+                    ]
+                },
+                token_usage={},
+            )
+
+        monkeypatch.setattr(OpenAiCompatiblePlanDraftModel, "generate", generate)
+        result = await invoke_tool(regenerate_plan, factory, {"goal_id": GOAL_ID})
+        assert result["error"] == "PLAN_SCHEDULE_INFEASIBLE"
+        minutes = 20
+        result = await invoke_tool(regenerate_plan, factory, {"goal_id": GOAL_ID})
+        proposal_id = result["proposals"][0]["proposal_id"]
+        url = f"/api/proposals/{proposal_id}/plan-draft"
+        draft = (await client.get(url)).json()
+        assert draft["payload"]["daily_limit_minutes"] == 45
+        edited = draft["payload"]
+        edited["phases"][-1]["items"][0]["scheduled_date"] = (TODAY - timedelta(days=1)).isoformat()
+        edited["phases"][-1]["items"][0]["user_locked"] = True
+        bad = await client.put(url, json={"base_revision": 1, "payload": edited})
+        assert bad.status_code == 422, bad.text
+        draft = (await client.get(url)).json()
+        assert draft["revision"] == 1
+        copied = draft["payload"]
+        copied["phases"][-1]["items"][0] = {
+            **copied["phases"][0]["items"][0],
+            "draft_item_id": copied["phases"][-1]["items"][0]["draft_item_id"],
+        }
+        duplicate = await client.put(url, json={"base_revision": 1, "payload": copied})
+        assert duplicate.status_code == 422, duplicate.text
+        accepted = await client.post(
+            f"/api/proposals/{proposal_id}/confirm",
+            json={"draft_id": draft["id"], "draft_revision": 1},
+        )
+        assert accepted.status_code == 200, accepted.text
+        plan = (
+            await client.get(
+                f"/api/courses/{COURSE_ID}/plans/{accepted.json()['result']['plan_id']}"
+            )
+        ).json()
+        assert plan["daily_limit_minutes"] == 45

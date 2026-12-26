@@ -49,6 +49,7 @@ export function InboxCard({
   onCheckedChange,
   onPreview,
   onClassified,
+  dragging,
   onDragStart,
   onDragEnd,
 }: {
@@ -59,6 +60,7 @@ export function InboxCard({
   onCheckedChange: (checked: boolean) => void;
   onPreview: () => void;
   onClassified: (courseName: string) => void;
+  dragging: boolean;
   onDragStart: (event: DragEvent<HTMLElement>) => void;
   onDragEnd: () => void;
 }) {
@@ -152,15 +154,22 @@ export function InboxCard({
         render={<li />}
         className="inbox-card group"
         data-selected={checked || selected || undefined}
+        data-dragging={dragging || undefined}
         draggable={organizable && !disabled}
         onDragStart={onDragStart}
         onDragEnd={onDragEnd}
       >
         <div className="flex min-w-0 items-center gap-2">
-          <span className="text-muted-foreground flex size-6 shrink-0 items-center justify-center">
+          <span
+            data-drag-part
+            className="text-muted-foreground flex size-6 shrink-0 items-center justify-center"
+          >
             <Icon aria-hidden="true" className="size-4" />
           </span>
-          <span className="text-label text-muted-foreground min-w-0 flex-1 truncate">
+          <span
+            data-drag-part
+            className="text-label text-muted-foreground min-w-0 flex-1 truncate"
+          >
             {t(captureTypeLabelKeys[record.capture_type])}
           </span>
           <Checkbox
@@ -184,6 +193,7 @@ export function InboxCard({
           </DropdownMenu>
         </div>
         <Link
+          data-drag-part
           to="/records/$recordId"
           params={{ recordId: record.id }}
           search={{ tab: "transcript" }}
@@ -193,6 +203,7 @@ export function InboxCard({
           {title}
         </Link>
         <button
+          data-drag-part
           type="button"
           onClick={onPreview}
           className="inbox-card-preview focus-visible:ring-ring mt-2 flex min-h-16 min-w-0 flex-1 items-start gap-3 rounded-md text-left focus-visible:ring-2"

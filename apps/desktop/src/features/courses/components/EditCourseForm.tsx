@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { DialogClose, DialogFooter } from "@/components/ui/dialog";
 import {
   Field,
   FieldDescription,
@@ -27,7 +28,6 @@ import { CourseFormFields } from "@/features/courses/components/CourseFormFields
 
 type EditCourseFormProps = {
   course: CourseDetail;
-  onCancel: () => void;
   onSaved: () => void | Promise<void>;
 };
 
@@ -36,11 +36,7 @@ function parseHotWords(value: string): string[] {
   return value.split("\n").map((word) => word.trim());
 }
 
-export function EditCourseForm({
-  course,
-  onCancel,
-  onSaved,
-}: EditCourseFormProps) {
+export function EditCourseForm({ course, onSaved }: EditCourseFormProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [values, setValues] = useState<CourseFormValues>(() =>
@@ -112,59 +108,50 @@ export function EditCourseForm({
     : {};
 
   return (
-    <form onSubmit={handleSubmit} className="mt-2 flex flex-col gap-5">
-      <div>
-        <h2 className="text-section font-section text-ink">
-          {t("spaces.editForm.title")}
-        </h2>
-        <p className="max-w-reading text-body text-muted-foreground mt-1">
-          {t("spaces.editForm.description")}
-        </p>
-      </div>
-      <CourseFormFields
-        values={values}
-        onChange={handleChange}
-        errors={errors}
-      />
-
-      <Field data-invalid={hotWordsError ? "true" : undefined}>
-        <FieldLabel htmlFor="course-hot-words">
-          {t("spaces.editForm.hotWords")}
-        </FieldLabel>
-        <Textarea
-          id="course-hot-words"
-          value={hotWordsText}
-          onChange={(event) => {
-            setHotWordsText(event.target.value);
-            setHotWordsError(null);
-          }}
-          aria-invalid={hotWordsError ? true : undefined}
-          aria-describedby="course-hot-words-description"
-          className="min-h-28 resize-y"
+    <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+      <div className="min-h-0 space-y-5 overflow-y-auto px-4 pt-2 pb-5 sm:px-6">
+        <CourseFormFields
+          values={values}
+          onChange={handleChange}
+          errors={errors}
         />
-        <FieldDescription id="course-hot-words-description">
-          {t("spaces.editForm.hotWordsDescription", {
-            count: parseHotWords(hotWordsText).length,
-          })}
-        </FieldDescription>
-        <FieldError>{hotWordsError}</FieldError>
-      </Field>
 
-      {updateCourse.isError ? (
-        <Alert variant="destructive">
-          <AlertDescription>{updateCourse.error.message}</AlertDescription>
-        </Alert>
-      ) : null}
+        <Field data-invalid={hotWordsError ? "true" : undefined}>
+          <FieldLabel htmlFor="course-hot-words">
+            {t("spaces.editForm.hotWords")}
+          </FieldLabel>
+          <Textarea
+            id="course-hot-words"
+            value={hotWordsText}
+            onChange={(event) => {
+              setHotWordsText(event.target.value);
+              setHotWordsError(null);
+            }}
+            aria-invalid={hotWordsError ? true : undefined}
+            aria-describedby="course-hot-words-description"
+            className="min-h-28 resize-y"
+          />
+          <FieldDescription id="course-hot-words-description">
+            {t("spaces.editForm.hotWordsDescription", {
+              count: parseHotWords(hotWordsText).length,
+            })}
+          </FieldDescription>
+          <FieldError>{hotWordsError}</FieldError>
+        </Field>
 
-      <div className="flex items-center gap-3">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onCancel}
+        {updateCourse.isError ? (
+          <Alert variant="destructive">
+            <AlertDescription>{updateCourse.error.message}</AlertDescription>
+          </Alert>
+        ) : null}
+      </div>
+      <DialogFooter className="m-0 shrink-0 flex-row justify-end bg-transparent sm:px-6">
+        <DialogClose
+          render={<Button type="button" variant="outline" />}
           disabled={updateCourse.isPending}
         >
           {t("spaces.editForm.cancel")}
-        </Button>
+        </DialogClose>
         <Button type="submit" disabled={updateCourse.isPending}>
           {updateCourse.isPending ? (
             <Spinner
@@ -174,7 +161,7 @@ export function EditCourseForm({
           ) : null}
           {t("spaces.editForm.submit")}
         </Button>
-      </div>
+      </DialogFooter>
     </form>
   );
 }

@@ -834,5 +834,5 @@ async def test_remove_proposal_stale_after_ref_recreate(tmp_path: Path) -> None:
         assert exc_info.value.params == {"errorCode": "OPERATION_SNAPSHOT_STALE"}
         assert await current_ref_id() is not None  # 新引用行未被旧批准删除
         async with session_factory() as session:
-            stale = await ProposalService._get(session, proposal_b)  # pyright: ignore[reportPrivateUsage]
+            stale = await ProposalService.get(session, proposal_b)
         assert stale.status == "FAILED"

@@ -18,11 +18,14 @@ const inboxStatusFilters = [
 
 export type InboxStatusFilter = (typeof inboxStatusFilters)[number];
 
+export const inboxPageSizes = [5, 10, 20] as const;
+
 export type InboxSearch = {
   q?: string;
   type?: InboxTypeFilter;
   status?: InboxStatusFilter;
   page?: number;
+  pageSize?: (typeof inboxPageSizes)[number];
   record?: string;
   view?: "desk" | "list";
   sort?: "newest" | "oldest" | "title";

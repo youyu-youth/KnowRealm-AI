@@ -51,10 +51,15 @@ async def initialize_context(session: AsyncSession, session_id: str) -> ChatCont
 
 
 async def bind_context(
-    session: AsyncSession, turn_id: str, session_id: str, policy: ContextPolicy
+    session: AsyncSession,
+    turn_id: str,
+    session_id: str,
+    policy: ContextPolicy,
+    *,
+    isolated: bool = False,
 ) -> None:
     state = await initialize_context(session, session_id)
-    if state.summary_id:
+    if state.summary_id and not isolated:
         from app.modules.agent.context_budget.retrieval import validate_compaction_sources
 
         summary = await session.get(ChatCompaction, state.summary_id)
@@ -69,8 +74,8 @@ async def bind_context(
             context_version=state.version,
             policy_json=policy.model_dump_json(),
             segment=state.segment,
-            summary_id=state.summary_id,
-            pins_json=state.pins_json,
+            summary_id=None if isolated else state.summary_id,
+            pins_json="[]" if isolated else state.pins_json,
             rules_json=state.rules_json,
         )
     )
@@ -184,12 +189,23 @@ async def view_context(
                 code="CHAT_SESSION_NOT_FOUND", status_code=404, detail="对话不存在或已删除"
             )
         state = await initialize_context(session, session_id)
-        turn_id = await session.scalar(
-            select(ChatTurn.id)
-            .where(ChatTurn.session_id == session_id)
-            .order_by(ChatTurn.created_at.desc(), ChatTurn.id.desc())
-            .limit(1)
+        turn_id = (
+            str(preview.turn_id)
+            if preview.turn_id
+            else await session.scalar(
+                select(ChatTurn.id)
+                .where(ChatTurn.session_id == session_id)
+                .order_by(ChatTurn.created_at.desc(), ChatTurn.id.desc())
+                .limit(1)
+            )
         )
+        latest_turn = await session.get(ChatTurn, turn_id) if turn_id else None
+        if preview.turn_id and (latest_turn is None or latest_turn.session_id != session_id):
+            raise CodedHTTPException(
+                code="CHAT_TURN_NOT_FOUND", status_code=404, detail="轮次不存在"
+            )
+        from app.modules.agent.bound_input import freeze_input, public_snapshot_for
+
         requests = (
             list(
                 (
@@ -228,6 +244,7 @@ async def view_context(
             ],
             next_estimate=None,
             next_error_code=None,
+            actual_bound_input=public_snapshot_for(latest_turn) if latest_turn else None,
         )
         from app.modules.agent.context_budget.pins import resolve_pins
         from app.modules.agent.context_budget.schemas import ContextRules
@@ -294,12 +311,35 @@ async def view_context(
         result.next_error_code = "LLM_PROVIDER_UNCONFIGURED"
         return result
     # 局部引用打断 service ↔ graph 装配依赖；所有选材仍由既有上下文服务负责。
-    from app.modules.agent.graph import resolve_agent_config
+    from app.modules.agent.graph import DIGEST_AGENT_CONFIG, resolve_agent_config
     from app.modules.agent.message_service import session_context
 
     try:
         policy = policy_for(provider)
         _, consent = await asyncio.to_thread(llm_consent, data_dir)
+        if preview.bound_input and preview.bound_input.digest:
+            from langchain_core.messages import HumanMessage
+
+            from app.modules.agent.bound_input import bound_system
+
+            if not consent:
+                raise CodedHTTPException(
+                    code="AI_CONSENT_REQUIRED", status_code=409, detail="请先同意 AI 外发处理"
+                )
+            async with session_factory() as session:
+                result.next_bound_input = await freeze_input(
+                    session, session_id, "preview", preview.bound_input
+                )
+            result.next_estimate = estimate_input(
+                policy,
+                [
+                    bound_system(None, result.next_bound_input, "preview"),
+                    HumanMessage(content="处理已选消息。"),
+                ],
+                DIGEST_AGENT_CONFIG.tools,
+            )
+            result.next_error_code = result.next_estimate.error_code
+            return result
         allowed = consent and await asyncio.to_thread(memory_outbound_enabled, data_dir)
         web_search = (
             preview.web_search
@@ -314,6 +354,19 @@ async def view_context(
             page=preview.page,
             user_timezone=await asyncio.to_thread(resolve_user_timezone, data_dir),
         )
+        if preview.bound_input:
+            async with session_factory() as session:
+                result.next_bound_input = await freeze_input(
+                    session, session_id, "preview", preview.bound_input
+                )
+            from app.modules.agent.bound_input import bound_system
+
+            base = context.messages[0]
+            context.messages[0] = bound_system(
+                base if isinstance(base, SystemMessage) else None,
+                result.next_bound_input,
+                "00000000-0000-0000-0000-000000000000",
+            )
         config = resolve_agent_config(
             agent_id=context.agent_id,
             retrieval=context.scope != "FREE",

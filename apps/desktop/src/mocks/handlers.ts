@@ -19,6 +19,17 @@ export const preferencesPayload = {
 };
 
 export const handlers = [
+  http.get(
+    `${TEST_SIDECAR_URL}/api/workspace-documents/:documentId/digest-sources`,
+    () => HttpResponse.json([]),
+  ),
+  http.post(
+    `${TEST_SIDECAR_URL}/api/chat-sessions/workbench/documents/:id/revisions/:revision/editing`,
+    () => new HttpResponse(null, { status: 204 }),
+  ),
+  http.get(`${TEST_SIDECAR_URL}/api/chat-sessions/:id/workbench`, () =>
+    HttpResponse.json({ items: [], unavailable: false }),
+  ),
   http.get(`${TEST_SIDECAR_URL}/api/library/items`, () =>
     HttpResponse.json({ items: [], total: 0, backfill: null }),
   ),
@@ -163,6 +174,24 @@ export const handlers = [
   ),
   http.get(`${TEST_SIDECAR_URL}/api/today/stats/trend`, () =>
     HttpResponse.json([]),
+  ),
+  http.get(`${TEST_SIDECAR_URL}/api/today/learning-orbit`, () =>
+    HttpResponse.json({
+      stats: {
+        total_learning_ms: 0,
+        record_count: 0,
+        course_count: 0,
+        ai_summary_count: 0,
+        quiz_generated_count: 0,
+        quiz_answered_count: 0,
+        chat_turn_count: 0,
+      },
+      trend: [],
+      mastery: [],
+      duration_distribution: [],
+      activity_by_hour: Array<number>(24).fill(0),
+      practice_accuracy: [],
+    }),
   ),
   // 课程脑图默认态：未构建 EMPTY（详情页测试按需覆盖为 REVIEW/READY 等状态）。
   http.get(`${TEST_SIDECAR_URL}/api/courses/:courseId/brain`, ({ params }) =>

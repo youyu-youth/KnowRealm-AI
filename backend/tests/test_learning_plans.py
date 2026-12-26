@@ -54,10 +54,10 @@ from app.modules.learning_plan.schemas import (
     PlanSuggestions,
 )
 from app.modules.learning_plan.service import GoalService, PlanService
-from app.modules.library.proposals import ProposalService
-from app.modules.llm.service import StructuredModelResult
+from app.modules.llm.service import StructuredGenerationCheckpoint, StructuredModelResult
 from app.modules.settings.config import LlmProviderConfig
 from app.shared.errors import CodedHTTPException
+from tests.plan_draft_helpers import confirm_saved_plan
 
 TOKEN = "test-launch-token"
 # 时间锚与产品排期重算同源（local_today，提交日锚）：UTC 日期在本地凌晨
@@ -720,7 +720,10 @@ async def test_gather_materials_includes_shared_refs(tmp_path: Path) -> None:
 
 
 @pytest.mark.anyio
-async def test_generate_draft_packs_dates_and_writes_nothing(tmp_path: Path) -> None:
+@pytest.mark.parametrize("daily_limit", [None, 30])
+async def test_generate_draft_packs_dates_and_writes_nothing(
+    tmp_path: Path, daily_limit: int | None
+) -> None:
     """草案语义：日期由排期器铺排；生成全程零 learning_plans 落库。"""
     async with bare_db(tmp_path) as session_factory:
         await seed_course(session_factory)
@@ -741,7 +744,10 @@ async def test_generate_draft_packs_dates_and_writes_nothing(tmp_path: Path) -> 
                 )
             ],
             evidence=[],
-            draft_model=FakeDraftModel(sample_draft((60, 30, 45))),  # type: ignore[arg-type]
+            daily_limit_minutes=daily_limit,
+            draft_model=FakeDraftModel(
+                sample_draft((60, 30, 45) if daily_limit is None else (30, 30, 30))
+            ),  # type: ignore[arg-type]
         )
         assert outcome.kind == "DRAFT"
         assert outcome.plan is not None
@@ -751,10 +757,88 @@ async def test_generate_draft_packs_dates_and_writes_nothing(tmp_path: Path) -> 
             date(2026, 1, 6),
             date(2026, 1, 7),
         ]
-        assert outcome.total_minutes == 135
+        assert outcome.total_minutes == (135 if daily_limit is None else 90)
+        assert outcome.plan.daily_limit_minutes == daily_limit
         assert outcome.materials_used == 1
         # 草案零落库（spec 用户故事 11）。
         assert await plan_row_count(session_factory) == 0
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("suggestions", [False, True])
+@pytest.mark.parametrize("failure_stage", ["cache", "commit"])
+async def test_generation_checkpoint_failure_propagates_and_rolls_back(
+    tmp_path: Path, suggestions: bool, failure_stage: str
+) -> None:
+    async with bare_db(tmp_path) as session_factory:
+        await seed_course(session_factory)
+        await seed_goal(session_factory)
+        if failure_stage == "commit":
+            await run_sql(
+                "CREATE TRIGGER reject_usage BEFORE INSERT ON llm_call_logs "
+                "BEGIN SELECT RAISE(ABORT, 'usage commit rejected'); END",
+                {},
+                session_factory,
+            )
+
+        async def save_result(session: AsyncSession, output: dict[str, object]) -> bool:
+            assert ("phases" in output) is not suggestions
+            await session.execute(
+                text("UPDATE courses SET name = '未提交的缓存' WHERE id = :id"), {"id": COURSE_ID}
+            )
+            if failure_stage == "cache":
+                raise RuntimeError("checkpoint rejected")
+            return True
+
+        with pytest.raises(
+            RuntimeError if failure_stage == "cache" else SqlaIntegrityError,
+            match="checkpoint rejected" if failure_stage == "cache" else "usage commit rejected",
+        ):
+            await PlanGenerationService.generate(
+                session_factory=session_factory,
+                goal=await goal_of(session_factory),
+                provider=TEST_PROVIDER,
+                today=TODAY,
+                materials=[]
+                if suggestions
+                else [MaterialDigest(RECORD_ID, "资料", "DOCUMENT", "")],
+                evidence=[],
+                draft_model=FakeDraftModel(sample_draft()),
+                suggestions_model=FakeSuggestionsModel(sample_suggestions()),
+                checkpoint=StructuredGenerationCheckpoint(None, save_result),
+            )
+        async with session_factory() as session:
+            assert (
+                await session.scalar(
+                    text("SELECT name FROM courses WHERE id = :id"), {"id": COURSE_ID}
+                )
+                == "Agent 工程"
+            )
+            assert await session.scalar(text("SELECT COUNT(*) FROM llm_call_logs")) == 0
+
+
+@pytest.mark.anyio
+async def test_generation_without_checkpoint_keeps_log_failure_nonblocking(tmp_path: Path) -> None:
+    async with bare_db(tmp_path) as session_factory:
+        await seed_course(session_factory)
+        await seed_goal(session_factory)
+        await run_sql(
+            "CREATE TRIGGER reject_usage BEFORE INSERT ON llm_call_logs "
+            "BEGIN SELECT RAISE(ABORT, 'usage commit rejected'); END",
+            {},
+            session_factory,
+        )
+        outcome = await PlanGenerationService.generate(
+            session_factory=session_factory,
+            goal=await goal_of(session_factory),
+            provider=TEST_PROVIDER,
+            today=TODAY,
+            materials=[MaterialDigest(RECORD_ID, "资料", "DOCUMENT", "")],
+            evidence=[],
+            draft_model=FakeDraftModel(sample_draft()),
+        )
+        assert outcome.kind == "DRAFT"
+        assert outcome.plan is not None
 
 
 @pytest.mark.anyio
@@ -917,7 +1001,7 @@ async def test_confirm_plan_proposal_confirm_applies(tmp_path: Path) -> None:
         assert await plan_row_count(session_factory) == 0
 
         async with session_factory() as session:
-            confirmed = await ProposalService.confirm(session, proposal["proposal_id"])
+            confirmed = await confirm_saved_plan(session, proposal["proposal_id"])
         assert confirmed.status.value == "APPLIED"
         assert confirmed.result is not None
         assert set(confirmed.result.keys()) == {
@@ -955,7 +1039,7 @@ async def test_confirm_plan_snapshot_stale_when_goal_edited(tmp_path: Path) -> N
         )
         async with session_factory() as session:
             with pytest.raises(CodedHTTPException) as excinfo:
-                await ProposalService.confirm(session, proposal_id)
+                await confirm_saved_plan(session, proposal_id)
         assert excinfo.value.code == "PROPOSAL_APPLY_FAILED"
         assert excinfo.value.params == {"errorCode": "OPERATION_SNAPSHOT_STALE"}
         assert await plan_row_count(session_factory) == 0
@@ -1035,9 +1119,7 @@ async def test_confirm_plan_submit_rejections(tmp_path: Path) -> None:
         result = await invoke_plan_tool(confirm_plan, session_factory, payload)
         assert result["ok"] is True
         async with session_factory() as session:
-            confirmed = await ProposalService.confirm(
-                session, result["proposals"][0]["proposal_id"]
-            )
+            confirmed = await confirm_saved_plan(session, result["proposals"][0]["proposal_id"])
         assert confirmed.status.value == "APPLIED"
         await run_sql("DELETE FROM learning_plans", {}, session_factory)
 
@@ -1089,7 +1171,6 @@ async def test_confirm_plan_auth_modes_l2_semantics(tmp_path: Path) -> None:
         assert result["ok"] is True
         assert result["proposals"][0]["status"] == "PENDING"
         assert await plan_row_count(session_factory) == 0
-        await run_sql("DELETE FROM agent_proposals", {}, session_factory)
 
         result = await invoke_plan_tool(
             confirm_plan,
@@ -1206,6 +1287,48 @@ async def test_get_plan_none_then_after_confirm(tmp_path: Path) -> None:
 
 
 @pytest.mark.anyio
+async def test_workbench_catalog_keeps_scope_and_plan_identity(tmp_path: Path) -> None:
+    async with plan_app(tmp_path) as (client, session_factory):
+        await seed_course(session_factory)
+        await seed_goal(session_factory)
+        await seed_record(session_factory)
+        result = await invoke_plan_tool(
+            confirm_plan, session_factory, packed_payload(), auth_mode=AuthMode.FULL_ACCESS
+        )
+        plan_id = result["executed"]["result"]["plan_id"]
+        course_chat = await client.post(
+            "/api/chat-sessions", json={"scope": "COURSE", "course_id": COURSE_ID}
+        )
+        session_id = course_chat.json()["id"]
+        response = await client.get(f"/api/chat-sessions/{session_id}/workbench")
+        assert response.status_code == 200
+        items = response.json()["items"]
+        assert any(item["kind"] == "goal" and item["id"] == GOAL_ID for item in items)
+        assert any(
+            item["kind"] == "plan" and item["id"] == plan_id and item["version"] == 1
+            for item in items
+        )
+        await run_sql(
+            "UPDATE learning_plans SET status = 'SUPERSEDED' WHERE id = :id",
+            {"id": plan_id},
+            session_factory,
+        )
+        await seed_active_plan(session_factory, plan_version=2)
+        history = (await client.get(f"/api/chat-sessions/{session_id}/workbench")).json()["items"]
+        assert any(
+            item["id"] == plan_id and item["version"] == 1 and item["status"] == "SUPERSEDED"
+            for item in history
+        )
+        assert any(item["kind"] == "plan" and item["version"] == 2 for item in history)
+        free = await client.post("/api/chat-sessions", json={"scope": "FREE"})
+        free_catalog = await client.get(f"/api/chat-sessions/{free.json()['id']}/workbench")
+        assert free_catalog.status_code == 200
+        assert free_catalog.json()["items"] == []
+        await client.delete(f"/api/chat-sessions/{session_id}")
+        assert (await client.get(f"/api/chat-sessions/{session_id}/workbench")).status_code == 404
+
+
+@pytest.mark.anyio
 async def test_proposal_routes_confirm_and_reject_plan(tmp_path: Path) -> None:
     async with plan_app(tmp_path) as (client, session_factory):
         await seed_course(session_factory)
@@ -1216,7 +1339,11 @@ async def test_proposal_routes_confirm_and_reject_plan(tmp_path: Path) -> None:
         result = await invoke_plan_tool(confirm_plan, session_factory, packed_payload())
         proposal_id = result["proposals"][0]["proposal_id"]
 
-        confirmed = await client.post(f"/api/proposals/{proposal_id}/confirm")
+        draft = (await client.get(f"/api/proposals/{proposal_id}/plan-draft")).json()
+        confirmed = await client.post(
+            f"/api/proposals/{proposal_id}/confirm",
+            json={"draft_id": draft["id"], "draft_revision": draft["revision"]},
+        )
         assert confirmed.status_code == 200
         body = confirmed.json()
         assert body["status"] == "APPLIED"

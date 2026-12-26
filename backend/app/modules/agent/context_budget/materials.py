@@ -13,6 +13,18 @@ from app.modules.agent.runtime import AgentRuntimeContext
 from app.modules.library.retrieval import LibraryRetrievalService, RetrievalScope
 
 
+def _replace_material(system: SystemMessage, marker: str, replacement: str) -> SystemMessage:
+    if isinstance(system.content, str):
+        return system.model_copy(update={"content": system.content.replace(marker, replacement, 1)})
+    # 框架会把系统提示扩展为内容块；只替换材料所在文本块，保留其余块和元数据。
+    blocks = system.content_blocks
+    for index, block in enumerate(blocks):
+        if block["type"] == "text" and marker in block["text"]:
+            blocks[index] = {**block, "text": block["text"].replace(marker, replacement, 1)}
+            break
+    return system.model_copy(update={"content": blocks})
+
+
 async def select_material(
     runtime: AgentRuntimeContext,
     policy: ContextPolicy,
@@ -20,7 +32,7 @@ async def select_material(
     messages: list[AnyMessage],
     tools: Sequence[Any],
 ) -> SystemMessage | None:
-    if system is None or not isinstance(system.content, str):
+    if system is None:
         return system
     full = estimate_input(policy, [system, *messages], tools)
     if full.input_tokens < full.usable_budget * 0.8:
@@ -52,11 +64,9 @@ async def select_material(
             )
         else:
             return system
-        if marker not in system.content:
+        if marker not in system.text:
             return system
-        without_material = system.model_copy(
-            update={"content": system.content.replace(marker, "", 1)}
-        )
+        without_material = _replace_material(system, marker, "")
         baseline = estimate_input(policy, [without_material, *messages], tools)
         # 小材料仍保留全文；大材料先让位，避免为保留整份材料压掉历史承接。
         if (
@@ -81,4 +91,4 @@ async def select_material(
         },
         ensure_ascii=False,
     )
-    return system.model_copy(update={"content": system.content.replace(marker, replacement, 1)})
+    return _replace_material(system, marker, replacement)

@@ -36,7 +36,7 @@ from time import perf_counter
 from typing import Any, cast
 from uuid import uuid4
 
-from langchain_core.messages import AnyMessage, SystemMessage
+from langchain_core.messages import AnyMessage, HumanMessage, SystemMessage
 from langgraph.checkpoint.base import BaseCheckpointSaver  # pyright: ignore[reportMissingTypeStubs]
 from loguru import logger
 from sqlalchemy import select
@@ -45,6 +45,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.db.base import utcnow
 from app.modules.agent import message_service
 from app.modules.agent.auth_mode import clamp_resume_auth_mode
+from app.modules.agent.bound_input import snapshot_for
 from app.modules.agent.budget.policy import POLICY_VERSION
 from app.modules.agent.budget.service import restore, restore_runtime
 from app.modules.agent.citations import parse_citation_reply, parse_library_citation_reply
@@ -55,6 +56,7 @@ from app.modules.agent.context_budget.service import context_input, restore_mess
 from app.modules.agent.graph import (
     CHAT_PROMPT_VERSION,
     CHAT_RESEARCH_PROMPT_VERSION,
+    DIGEST_PROMPT_VERSION,
     ChatCommentaryEvent,
     ChatMemoryProposalEvent,
     ChatOperationExecutionEvent,
@@ -409,6 +411,14 @@ class _TurnExecutor:
                 ChatTurnWaitingKind.PROVIDER_CHANGED, "AI 服务已变更，请恢复原配置或停止后重新提问"
             )
             return
+        binding = snapshot_for(turn)
+        if (
+            binding
+            and binding.digest
+            and llm_provider_fingerprint(provider) != execution.get("provider_fingerprint")
+        ):
+            await self._wait(ChatTurnWaitingKind.PROVIDER_CHANGED, "总结任务的原 AI 服务凭据已变更")
+            return
         try:
             await self._drive(turn, execution, provider, resume=is_resume)
         except TurnCheckpointMissingError:
@@ -446,16 +456,23 @@ class _TurnExecutor:
                 status_code=409,
                 detail="原轮次缺少输入预算快照，请停止后重新提问",
             )
-        prompt_context = await session_context(
-            self._session_factory,
-            session_id,
-            web_search=web_search_provider is not None,
-            memory_allowed=bool(execution.get("memory_injection_allowed")),
-            page=page,
-            user_timezone=user_timezone,
-            input_messages=restore_messages(bound),
-            context_turn_id=turn.id,
-        )
+        binding = snapshot_for(turn)
+        is_digest = bool(binding and binding.digest)
+        if is_digest:
+            prompt_context = SessionPromptContext(
+                messages=[HumanMessage(id=turn.user_message_id, content="处理已选消息。")]
+            )
+        else:
+            prompt_context = await session_context(
+                self._session_factory,
+                session_id,
+                web_search=web_search_provider is not None,
+                memory_allowed=bool(execution.get("memory_injection_allowed")),
+                page=page,
+                user_timezone=user_timezone,
+                input_messages=restore_messages(bound),
+                context_turn_id=turn.id,
+            )
         context_messages: list[Any] = list(prompt_context.messages)
         resume_replaces: str | None = None
         if resume:
@@ -464,7 +481,7 @@ class _TurnExecutor:
             # 替换边界由流在 checkpoint 验证通过后发（ChatRevisionEvent）——不在
             # 此预发，避免 checkpoint 缺失分流被 revision 事件污染 last_seq。
             resume_replaces = await self._pending_segment()
-        else:
+        elif not is_digest:
             context_messages = await self._persist_execution_snapshot(
                 turn, execution, prompt_context
             )
@@ -504,6 +521,7 @@ class _TurnExecutor:
             memory_injected=bool(
                 execution.get("injected_memories") or prompt_context.learner_memories
             ),
+            conversation_digest=is_digest,
         )
         outcome = ChatStreamOutcome()
         await restore_runtime(runtime)
@@ -514,7 +532,9 @@ class _TurnExecutor:
             runtime=runtime,
             outcome=outcome,
             prompt_version=(
-                CHAT_RESEARCH_PROMPT_VERSION
+                DIGEST_PROMPT_VERSION
+                if is_digest
+                else CHAT_RESEARCH_PROMPT_VERSION
                 if prompt_context.mode == ChatMode.RESEARCH
                 else CHAT_PROMPT_VERSION
             ),
@@ -585,7 +605,7 @@ class _TurnExecutor:
                 raise _TurnCancelled
             self._broadcaster.publish(self._ctx.turn_id)
             return
-        await self._finalize(session_id, prompt_context, execution, outcome, provider, resume)
+        await self._finalize(session_id, prompt_context, execution, outcome, provider, runtime)
 
     async def _load_turn(self) -> ChatTurn | None:
         async with self._session_factory() as session:
@@ -643,7 +663,6 @@ class _TurnExecutor:
             (m for m in prompt_context.messages if isinstance(m, SystemMessage)), None
         )
         execution = {
-            **execution,
             "system_prompt": system_prompt.content if system_prompt is not None else None,
             "injected_memories": list(prompt_context.learner_memories),
         }
@@ -660,7 +679,11 @@ class _TurnExecutor:
             if row is None or row.claim_token != self._ctx.claim_token:
                 raise _ClaimLost
             messages = await save_messages(session, turn.id, prompt_context.messages)
-            row.execution_json = json.dumps(execution, ensure_ascii=False, separators=(",", ":"))
+            row.execution_json = json.dumps(
+                {**json.loads(row.execution_json), **execution},
+                ensure_ascii=False,
+                separators=(",", ":"),
+            )
             row.updated_at = utcnow()
             return messages
 
@@ -856,9 +879,11 @@ class _TurnExecutor:
         execution: dict[str, Any],
         outcome: ChatStreamOutcome,
         provider: LlmProviderConfig,
-        resume: bool,
+        runtime: AgentRuntimeContext,
     ) -> None:
         content = outcome.final_text if outcome.final_text is not None else self._state.joined_text
+        if outcome.digest:
+            content = runtime.instruction_excerpt or "总结对话"
         if not content:
             await self._fail("EMPTY_REPLY", "回答为空，请重试")
             return
@@ -935,6 +960,7 @@ class _TurnExecutor:
             assistant_row=assistant_row,
             done_payload=done_payload,
             citations=citations,
+            digest=(outcome.digest, runtime) if outcome.digest else None,
         )
         if completion == TurnCompletionOutcome.COMPLETED:
             # 业务终态已提交：清理本 thread checkpoint（票 02 生命周期——先业务

@@ -58,6 +58,8 @@ from app.modules.transcript import document_worker
 from app.modules.transcript.document_parser import extract_document
 from app.shared.errors import CodedHTTPException
 from app.shared.events import RecordInvalidationNotifier
+from tests.batch_plan_helpers import batch_request, confirm_saved_batch
+from tests.plan_draft_helpers import confirm_saved_plan
 
 NOW = "2026-10-04T08:00:00.000000Z"
 LATER = "2026-10-04T09:00:00.000000Z"
@@ -167,7 +169,9 @@ async def invoke_plan(
         )
     )
     try:
-        raw = await plan_batch_operations.ainvoke({"items": entries})
+        raw = await plan_batch_operations.ainvoke(
+            await batch_request(session_factory, entries, session_id)
+        )
         return dict(json.loads(raw))
     finally:
         reset_agent_runtime_context(token)
@@ -177,7 +181,7 @@ async def confirm_plan_card(
     session_factory: async_sessionmaker[AsyncSession], proposal_id: str
 ) -> str:
     async with session_factory() as session:
-        result = await ProposalService.confirm(session, proposal_id)
+        result = await confirm_saved_batch(session, proposal_id)
     applied: dict[str, Any] = result.result or {}
     return cast(str, applied["run_id"])
 
@@ -465,7 +469,7 @@ async def test_full_orchestration_chain(tmp_path: Path, draft_llm: None) -> None
 
         # 草案确认（Run 外人工闸门）→ 计划落库 ACTIVE。
         async with session_factory() as session:
-            await ProposalService.confirm(session, cast(str, proposal_row[0]))
+            await confirm_saved_plan(session, cast(str, proposal_row[0]))
         assert (
             await scalar(
                 session_factory,

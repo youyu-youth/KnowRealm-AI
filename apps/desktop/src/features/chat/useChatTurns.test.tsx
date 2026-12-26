@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { libraryKeys } from "@/features/library/api/keys";
 import { chatKeys } from "@/features/chat/api/keys";
 import { ApiError } from "@/services/http/client";
+import { useBoundInputStore } from "@/features/chat/boundInputStore";
+import { documentKey } from "@/features/documents/api";
 import type { ChatResponseProcess, ChatTurn } from "./api/types";
 import { useChatTurns } from "./useChatTurns";
 
@@ -15,6 +17,7 @@ const { chatApi } = vi.hoisted(() => ({
     submitTurn: vi.fn(),
     turnEvents: vi.fn(),
     getTurn: vi.fn(),
+    findTurnByRequest: vi.fn(),
     activeTurn: vi.fn(),
     cancelTurn: vi.fn(),
     resumeTurn: vi.fn(),
@@ -97,9 +100,42 @@ async function setup(impl: (handlers: StreamHandlers) => Promise<void>) {
 beforeEach(() => {
   // resetAllMocks 连实现一起清：对账/快照 mock 不跨用例泄漏。
   vi.resetAllMocks();
+  useBoundInputStore.setState({ sessions: {}, pending: {} });
 });
 
 describe("useChatTurns 订阅与失效", () => {
+  it("网络失败后文稿变动，重试只回查原请求", async () => {
+    const client = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    chatApi.activeTurn.mockResolvedValue(null);
+    chatApi.submitTurn.mockRejectedValueOnce(new Error("network offline"));
+    chatApi.findTurnByRequest.mockResolvedValue(undefined);
+    useBoundInputStore.getState().set("s-1", {
+      persistent: false,
+      input: { document_target: { document_id: "doc-1", revision: 2 } },
+    });
+    const { result } = renderHook(() => useChatTurns("s-1"), { wrapper });
+    await act(async () => {
+      expect(await result.current.send("精简", false)).toBe(false);
+    });
+    const request =
+      useBoundInputStore.getState().pending["s-1"]?.body.requestId;
+    client.setQueryData([...documentKey("doc-1"), "unsaved"], {
+      payload: { title: "人工修改" },
+    });
+    await act(async () => {
+      expect(await result.current.send("精简", false)).toBe(false);
+    });
+    expect(request).toBeTruthy();
+    expect(chatApi.findTurnByRequest).toHaveBeenCalledWith("s-1", request);
+    expect(chatApi.submitTurn).toHaveBeenCalledTimes(1);
+    expect(useBoundInputStore.getState().pending["s-1"]?.body.requestId).toBe(
+      request,
+    );
+  });
+
   it("等待快照迟到不能覆盖已接续的轮次", async () => {
     let handlers: StreamHandlers | undefined;
     const { result } = await setup((callbacks) => {
@@ -214,7 +250,7 @@ describe("useChatTurns 订阅与失效", () => {
     });
   });
 
-  it("done 后失效提案查询并清除在途态", async () => {
+  it("done 后失效提案和批量稿查询并清除在途态", async () => {
     const { invalidate, result } = await setup(
       (handlers) =>
         new Promise((resolve) => {
@@ -226,6 +262,9 @@ describe("useChatTurns 订阅与失效", () => {
       expect(invalidate).toHaveBeenCalledWith(
         expect.objectContaining({ queryKey: PROPOSALS_KEY }),
       );
+      expect(invalidate).toHaveBeenCalledWith({
+        queryKey: [...libraryKeys.all, "batch-draft"],
+      });
       expect(result.current.isStreaming).toBe(false);
     });
   });

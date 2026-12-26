@@ -9,6 +9,7 @@ import {
   FileText,
   Globe,
   GraduationCap,
+  Layers,
   Lightbulb,
   Library,
   List,
@@ -17,6 +18,8 @@ import {
 import { AppTooltip } from "@/components/common/AppTooltip";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { WorkbenchOutline } from "@/features/workbench/WorkbenchOutline";
 import { chatApi } from "@/features/chat/api/chatSessions";
 import { chatKeys } from "@/features/chat/api/keys";
 import type { ChatCitation, ChatSession } from "@/features/chat/api/types";
@@ -33,6 +36,8 @@ import {
 } from "@/features/chat/chatUiStore";
 import { useCourseNames } from "@/features/chat/useCourseNames";
 import { useWebSearchAvailability } from "@/features/chat/useWebSearchAvailability";
+import { useWorkbench } from "@/features/workbench/WorkbenchContext";
+import { itemTitle } from "@/features/workbench/itemLabels";
 
 const TOOL_ICONS: Record<ChatToolId, typeof Globe> = {
   webSearch: Globe,
@@ -41,10 +46,14 @@ const TOOL_ICONS: Record<ChatToolId, typeof Globe> = {
   documentParse: FileText,
 };
 
+const toolSwitchClass =
+  "data-checked:bg-chat-accent data-unchecked:bg-border-strong dark:data-unchecked:bg-border-strong h-4! w-7! [&_[data-slot=switch-thumb]]:size-3! [&_[data-slot=switch-thumb]]:data-checked:translate-x-3.5!";
+
 /** 右栏来源引用仅预览前 4 条，超出部分收进「查看全部」弹窗。 */
 const CITATION_PREVIEW_COUNT = 4;
 
 type ChatContextPanelProps = {
+  embedded?: boolean;
   agentId: ChatSession["agent_id"];
   sessionId: string;
   scope: ChatSession["scope"];
@@ -63,6 +72,7 @@ type ChatContextPanelProps = {
  * 与工具状态。联网搜索开关已接真（按会话记忆、发消息携带标志），其余三个为图 1 示意开关。
  */
 export function ChatContextPanel({
+  embedded = false,
   agentId,
   sessionId,
   scope,
@@ -75,6 +85,7 @@ export function ChatContextPanel({
   turnMemory,
 }: ChatContextPanelProps) {
   const { t } = useTranslation();
+  const focusedItem = useWorkbench()?.focusedItem;
   const knowledge = agentId === "knowledge";
   const tools = useChatUiStore((state) => state.tools);
   const toggleTool = useChatUiStore((state) => state.toggleTool);
@@ -106,11 +117,33 @@ export function ChatContextPanel({
           .length
       : recordOptions.data?.length;
 
-  return (
+  const documentId =
+    embedded && focusedItem?.kind === "document" ? focusedItem.id : null;
+  const panel = (
     <aside
-      className="border-border-subtle max-data:hidden flex w-80 shrink-0 flex-col overflow-y-auto border-l"
+      className={
+        embedded
+          ? "bg-surface-raised [&>section]:border-border-subtle flex h-full min-w-0 flex-col overflow-y-auto overscroll-contain px-4 pb-4 [&>section]:border-b [&>section]:px-0 [&>section]:py-4"
+          : "border-border-subtle max-data:hidden flex w-80 shrink-0 flex-col overflow-y-auto border-l"
+      }
       aria-label={t("chat.context.label")}
     >
+      {embedded && !documentId ? (
+        <header className="border-border-subtle bg-surface-raised sticky top-0 z-10 -mx-4 shrink-0 border-b px-4 py-3 select-none">
+          <div className="text-ink-strong flex items-center gap-2 text-sm font-semibold">
+            <Layers aria-hidden="true" className="size-4" />
+            {t("chat.context.label")}
+          </div>
+        </header>
+      ) : null}
+      {embedded && focusedItem && !documentId ? (
+        <div className="text-label text-muted-foreground border-border-subtle flex flex-col gap-1 border-b py-4">
+          <span>{t("chat.workbench.selectedItem")}</span>
+          <span className="text-ink-strong font-course-display max-w-full text-base font-semibold wrap-break-word">
+            {itemTitle(focusedItem, t)}
+          </span>
+        </div>
+      ) : null}
       <section className="px-5 pt-6">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-section font-section text-ink-strong">
@@ -128,7 +161,7 @@ export function ChatContextPanel({
           ) : null}
         </div>
         {scope === "FREE" ? (
-          <p className="border-border-subtle text-label text-muted-foreground mt-3 rounded-lg border border-dashed px-3 py-3">
+          <p className="text-label text-muted-foreground mt-2 leading-relaxed">
             {t("chat.context.free")}
           </p>
         ) : scope === "RECORD" ? (
@@ -196,15 +229,17 @@ export function ChatContextPanel({
             </div>
           </div>
         )}
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled
-          className="text-muted-foreground mt-2 w-full justify-start"
-        >
-          <Plus data-icon="inline-start" aria-hidden="true" />
-          {t("chat.context.addMore")}
-        </Button>
+        {!embedded ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled
+            className="text-muted-foreground mt-2 w-full justify-start"
+          >
+            <Plus data-icon="inline-start" aria-hidden="true" />
+            {t("chat.context.addMore")}
+          </Button>
+        ) : null}
       </section>
 
       {/* 本轮 AI 记忆（工单 06）：输入侧信息与挂载上下文相邻，先于引用产出。 */}
@@ -213,16 +248,23 @@ export function ChatContextPanel({
       {/* 会话授权档位（通用 Agent 工单 02）：临时切换仅本会话生效，重启回落
           全局默认；切换先写审计。 */}
       {knowledge ? (
-        <p className="text-label text-muted-foreground px-5 pt-6">
+        <p className="text-label text-muted-foreground px-3 py-1">
           {t("chat.agents.readOnly")}
         </p>
       ) : (
         <ChatAuthModeSection sessionId={sessionId} />
       )}
 
-      <section className="px-5 pt-6">
+      <section
+        className={documentId && citations.length ? "order-first" : "px-5 pt-6"}
+      >
         <h2 className="text-section font-section text-ink-strong">
           {t("chat.context.citations")}
+          {embedded && citations.length > 0 && (
+            <span className="text-label bg-surface-subtle ml-2 rounded-sm px-1.5 tabular-nums">
+              {citations.length}
+            </span>
+          )}
         </h2>
         {citations.length > 0 ? (
           <div className="-mx-2 mt-2">
@@ -258,7 +300,7 @@ export function ChatContextPanel({
         <h2 className="text-section font-section text-ink-strong">
           {t("chat.tools.title")}
         </h2>
-        <ul className="mt-3 flex flex-col gap-3.5">
+        <ul className="divide-border-subtle mt-1 flex flex-col divide-y">
           <ChatToolRow
             id="webSearch"
             label={t("chat.tools.webSearch.title")}
@@ -276,7 +318,7 @@ export function ChatContextPanel({
                     setWebSearchEnabled(sessionId, checked)
                   }
                   aria-label={t("chat.tools.webSearch.title")}
-                  className="data-checked:bg-chat-accent"
+                  className={toolSwitchClass}
                 />
               ) : (
                 <AppTooltip
@@ -292,7 +334,7 @@ export function ChatContextPanel({
                       size="sm"
                       disabled
                       aria-label={t("chat.tools.webSearch.title")}
-                      className="data-checked:bg-chat-accent"
+                      className={toolSwitchClass}
                     />
                   </span>
                 </AppTooltip>
@@ -313,7 +355,7 @@ export function ChatContextPanel({
                       checked={tools[id]}
                       onCheckedChange={() => toggleTool(id)}
                       aria-label={t(`chat.tools.${id}.title`)}
-                      className="data-checked:bg-chat-accent"
+                      className={toolSwitchClass}
                     />
                   }
                 />
@@ -322,17 +364,22 @@ export function ChatContextPanel({
         </ul>
       </section>
 
-      <section className="px-5 py-6">
-        <div className="bg-chat-accent-soft rounded-xl p-4">
-          <p className="text-body-dense text-ink flex items-center gap-1.5 font-medium">
-            <Lightbulb className="text-chat-accent size-4" aria-hidden="true" />
-            {t("chat.tips.title")}
-          </p>
-          <p className="text-label text-ink-neutral mt-2 leading-relaxed">
-            {t("chat.tips.body")}
-          </p>
-        </div>
-      </section>
+      {!embedded ? (
+        <section className="px-5 py-6">
+          <div className="bg-chat-accent-soft px-3 py-2.5">
+            <p className="text-body-dense text-ink flex items-center gap-1.5 font-medium">
+              <Lightbulb
+                className="text-chat-accent size-4"
+                aria-hidden="true"
+              />
+              {t("chat.tips.title")}
+            </p>
+            <p className="text-label text-ink-neutral mt-2 leading-relaxed">
+              {t("chat.tips.body")}
+            </p>
+          </div>
+        </section>
+      ) : null}
 
       <ChatCitationsDialog
         open={citationsOpen}
@@ -340,6 +387,37 @@ export function ChatContextPanel({
         citations={citations}
       />
     </aside>
+  );
+  if (!documentId) return panel;
+  return (
+    <Tabs defaultValue="context" className="bg-surface-raised h-full gap-0">
+      <TabsList
+        variant="line"
+        className="border-border-subtle w-full shrink-0 justify-start gap-3 rounded-none border-b px-3 py-0 group-data-horizontal/tabs:h-11"
+      >
+        <TabsTrigger
+          value="context"
+          className="aria-selected:border-b-workbench-accent h-full flex-none cursor-pointer rounded-none border-b-2 after:hidden aria-selected:font-semibold"
+        >
+          {t("chat.context.label")}
+        </TabsTrigger>
+        <TabsTrigger
+          value="outline"
+          className="aria-selected:border-b-workbench-accent h-full flex-none cursor-pointer rounded-none border-b-2 after:hidden aria-selected:font-semibold"
+        >
+          {t("chat.workbench.outline")}
+        </TabsTrigger>
+      </TabsList>
+      <TabsContent value="context" className="min-h-0" keepMounted>
+        {panel}
+      </TabsContent>
+      <TabsContent
+        value="outline"
+        className="min-h-0 overflow-y-auto px-3 py-4"
+      >
+        <WorkbenchOutline key={documentId} documentId={documentId} />
+      </TabsContent>
+    </Tabs>
   );
 }
 
@@ -361,12 +439,10 @@ function ChatToolRow({
 }: ChatToolRowProps) {
   const Icon = TOOL_ICONS[id];
   return (
-    <li className="flex items-center gap-3">
-      <span className="bg-surface-subtle flex size-8 shrink-0 items-center justify-center rounded-md">
-        <Icon className="text-ink-muted size-4" aria-hidden="true" />
-      </span>
+    <li className="flex items-center gap-2.5 py-2.5">
+      <Icon className="text-ink-muted size-4 shrink-0" aria-hidden="true" />
       <span className="min-w-0 flex-1">
-        <span className="text-body-dense text-ink flex items-center gap-1.5 font-medium">
+        <span className="text-body-dense text-ink flex flex-wrap items-center gap-x-1.5 font-medium">
           {label}
           {badge ? (
             <span className="bg-chat-accent-soft text-chat-accent text-label rounded-xs px-1.5 font-semibold">

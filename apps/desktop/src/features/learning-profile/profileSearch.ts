@@ -1,7 +1,13 @@
 import { isMasteryStatus } from "@/features/courses/masteryStatus";
 import type { MasteryStatus } from "@/features/courses/api/types";
 
-export const profileTabs = ["concepts", "history", "goals", "memory"] as const;
+export const profileTabs = [
+  "concepts",
+  "history",
+  "goals",
+  "insights",
+  "memory",
+] as const;
 export type ProfileTab = (typeof profileTabs)[number];
 export type ProfileSearch = {
   tab?: ProfileTab;

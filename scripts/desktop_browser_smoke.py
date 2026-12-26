@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from desktop_acceptance_checks import inspect_appearance
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -76,7 +77,22 @@ def main() -> None:
                 f"隔离 API 未允许前端 Origin {origin}；"
                 "请在测试服务 create_app(cors_origins=[...]) 中显式允许该 Origin"
             )
+            preferences_response = context.request.get(
+                args.api_url.rstrip("/") + "/api/settings/preferences",
+                headers={"X-KnowRealm-Token": token},
+            )
+            assert preferences_response.status == 200, (
+                f"偏好读取 HTTP {preferences_response.status}"
+            )
+            preferences = preferences_response.json()
+            expected = {
+                key: preferences[key]
+                for key in ("theme", "light_theme_id", "dark_theme_id", "language", "font_scale")
+            }
             page.goto(args.frontend_url.rstrip("/") + "/chat")
+            appearance = inspect_appearance(page, expected, preferences)
+            report["appearance"] = appearance
+            assert appearance["status"] == "PASS", appearance["violations"]
             sidebar = page.get_by_role(
                 "complementary",
                 name=re.compile(

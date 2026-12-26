@@ -1,3 +1,5 @@
+import { ChatPlanSummaries } from "@/features/workbench/ChatPlanSummaries";
+import { ConversationDigestTask } from "@/features/chat/ConversationDigestTask";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowDown, BookmarkPlus, RotateCcw } from "lucide-react";
@@ -8,6 +10,7 @@ import type {
   ChatResponseProcess as Process,
 } from "@/features/chat/api/types";
 import { ChatMarkdown } from "@/features/chat/ChatMarkdown";
+import { StreamingAnswer } from "@/features/chat/StreamingAnswer";
 import {
   planDraftStreamingView,
   stripPlanDraftBlocks,
@@ -16,6 +19,12 @@ import { SaveKnowledgePointDialog } from "@/features/chat/SaveKnowledgePointDial
 import { ChatResponseProcess } from "@/features/chat/ChatResponseProcess";
 import { ChatTurnPartialOutput } from "@/features/chat/ChatTurnPartialOutput";
 import { ChatTurnRevisions } from "@/features/chat/ChatTurnRevisions";
+import { Link } from "@tanstack/react-router";
+import { AnswerExcerptButton } from "@/features/documents/AnswerExcerptButton";
+import {
+  answerSourceElements,
+  type AnswerNavigation,
+} from "@/features/documents/answerExcerpts";
 
 type ChatMessageListProps = {
   messages: ChatMessage[];
@@ -30,6 +39,7 @@ type ChatMessageListProps = {
   sessionId: string;
   /** RECORD 会话的挂载记录，作为保存目标默认值；其它范围为空。 */
   defaultRecordId: string | null;
+  sourceNavigation?: AnswerNavigation;
 };
 
 const messageTimeFormatter = new Intl.DateTimeFormat("zh-CN", {
@@ -80,10 +90,12 @@ export function ChatMessageList({
   showEmptyHint = true,
   sessionId,
   defaultRecordId,
+  sourceNavigation: search,
 }: ChatMessageListProps) {
   const { t } = useTranslation();
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const locatedMessage = useRef<string | undefined>(undefined);
   const followRef = useRef(true);
   // 用户滚动意图：滚轮 / 触摸 / 滚动键 / 滚动条按下才置位，回到最新后清零。
   // 钉底回执与布局位移（内容增高、收缩夹紧 scrollTop）都不置位。
@@ -92,11 +104,14 @@ export function ChatMessageList({
   const [showJump, setShowJump] = useState(false);
   const [saveTarget, setSaveTarget] = useState<ChatMessage | null>(null);
   // SYSTEM 是会话创建时的角色快照，仅喂给模型，不渲染给用户。
-  const visible = messages.filter((message) => message.role !== "SYSTEM");
+  const visible = messages.filter(
+    (message) => message.role !== "SYSTEM" && !message.is_digest_confirmation,
+  );
   const lastVisible = visible[visible.length - 1];
   const interrupted =
     lastVisible !== undefined &&
     lastVisible.role === "USER" &&
+    !lastVisible.turn?.is_digest &&
     !isStreaming &&
     streamingText === null;
 
@@ -132,8 +147,45 @@ export function ChatMessageList({
       ? currentProcess
       : responseProcess;
 
+  useEffect(() => {
+    if (!search?.message) {
+      locatedMessage.current = undefined;
+      return;
+    }
+    if (locatedMessage.current === search.message) return;
+    const message = Array.from(
+      contentRef.current?.querySelectorAll<HTMLElement>(
+        "[data-chat-message-id]",
+      ) ?? [],
+    ).find((element) => element.dataset.chatMessageId === search.message);
+    if (!message) return;
+    locatedMessage.current = search.message;
+    followRef.current = false;
+    userScrollRef.current = true;
+    message.scrollIntoView?.({ block: "center" });
+    message.focus({ preventScroll: true });
+  }, [search?.message, messages]);
+
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
+      {search?.returnDocument ? (
+        <Link
+          to={
+            search.returnSession ? "/chat/$sessionId" : "/documents/$documentId"
+          }
+          params={
+            search.returnSession
+              ? { sessionId: search.returnSession }
+              : { documentId: search.returnDocument }
+          }
+          search={
+            search.returnSession ? { openDocument: search.returnDocument } : {}
+          }
+          className="text-primary text-label px-4 py-2 underline underline-offset-4"
+        >
+          {t("documents.excerpts.return")}
+        </Link>
+      ) : null}
       <div
         ref={scrollRef}
         className="min-h-0 flex-1 overflow-y-auto"
@@ -187,6 +239,7 @@ export function ChatMessageList({
         }}
       >
         <div ref={contentRef}>
+          <ChatPlanSummaries />
           {visible.length === 0 && streamingText === null ? (
             showEmptyHint ? (
               <p className="text-body text-muted-foreground py-8 text-center">
@@ -196,8 +249,20 @@ export function ChatMessageList({
           ) : (
             <ul className="flex flex-col gap-6 py-6">
               {visible.map((message) =>
-                message.role === "USER" ? (
-                  <li key={message.id} className="flex min-w-0 flex-col gap-1">
+                message.turn?.is_digest ? (
+                  <li key={message.id}>
+                    <ConversationDigestTask
+                      turn={message.turn}
+                      sessionId={sessionId}
+                    />
+                  </li>
+                ) : message.role === "USER" ? (
+                  <li
+                    key={message.id}
+                    data-chat-message-id={message.id}
+                    tabIndex={-1}
+                    className="flex min-w-0 flex-col gap-1"
+                  >
                     <div className="flex flex-col items-end gap-1">
                       <p className="bg-primary text-primary-foreground text-body max-w-[85%] rounded-2xl rounded-ee-md px-4 py-2.5 break-words whitespace-pre-wrap">
                         {message.content}
@@ -210,6 +275,16 @@ export function ChatMessageList({
                           new Date(message.created_at),
                         )}
                       </time>
+                      {message.turn ? (
+                        <Link
+                          to="/chat-context/$sessionId"
+                          params={{ sessionId }}
+                          search={{ turn: message.turn.id }}
+                          className="text-label text-muted-foreground underline underline-offset-2"
+                        >
+                          {t("chat.bound.inspect")}
+                        </Link>
+                      ) : null}
                     </div>
                     {(() => {
                       const processes = [...(message.response_processes ?? [])];
@@ -232,50 +307,74 @@ export function ChatMessageList({
                     <ChatTurnRevisions revisions={message.turn?.revisions} />
                   </li>
                 ) : (
-                  <li key={message.id} className="flex min-w-0 flex-col gap-3">
-                    {(() => {
-                      const stripped = stripPlanDraftBlocks(message.content);
-                      if (stripped !== null && stripped.rest !== "") {
-                        // 草案 JSON（任意位置）+ 中文复述：移除 JSON 段只渲染中文。
+                  <li
+                    key={message.id}
+                    data-answer-message-id={message.id}
+                    data-chat-message-id={message.id}
+                    tabIndex={-1}
+                    className="flex min-w-0 flex-col gap-3"
+                  >
+                    <div
+                      data-answer-body
+                      ref={(element) => {
+                        if (element)
+                          answerSourceElements.set(element, {
+                            message,
+                            sessionId,
+                          });
+                      }}
+                    >
+                      {(() => {
+                        const stripped = stripPlanDraftBlocks(message.content);
+                        if (stripped !== null && stripped.rest !== "") {
+                          // 草案 JSON（任意位置）+ 中文复述：移除 JSON 段只渲染中文。
+                          return (
+                            <ChatMarkdown
+                              content={stripped.rest}
+                              citations={message.citations}
+                            />
+                          );
+                        }
+                        if (stripped !== null) {
+                          return (
+                            <PlanDraftJsonBlock
+                              raw={stripped.blocks[0].json}
+                              itemCount={stripped.blocks.reduce(
+                                (total, block) => total + block.itemCount,
+                                0,
+                              )}
+                            />
+                          );
+                        }
                         return (
                           <ChatMarkdown
-                            content={stripped.rest}
-                            citations={message.citations ?? []}
+                            content={message.content}
+                            citations={message.citations}
                           />
                         );
-                      }
-                      if (stripped !== null) {
-                        return (
-                          <PlanDraftJsonBlock
-                            raw={stripped.blocks[0].json}
-                            itemCount={stripped.blocks.reduce(
-                              (total, block) => total + block.itemCount,
-                              0,
-                            )}
-                          />
-                        );
-                      }
-                      return (
-                        <ChatMarkdown
-                          content={message.content}
-                          citations={message.citations ?? []}
-                        />
-                      );
-                    })()}
+                      })()}
+                    </div>
+                    <ChatPlanSummaries messageId={message.id} />
                     {/* 对话转知识点（对话转学习资产 V1）：messages 里的回答均已落库，可直接保存。 */}
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-muted-foreground hover:text-ink h-auto w-fit cursor-pointer gap-1.5 px-2 py-1"
-                      onClick={() => setSaveTarget(message)}
-                    >
-                      <BookmarkPlus
-                        data-icon="inline-start"
-                        aria-hidden="true"
-                        className="size-3.5"
+                    <div className="flex flex-wrap items-center gap-1">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-muted-foreground hover:text-ink h-auto w-fit cursor-pointer gap-1.5 px-2 py-1"
+                        onClick={() => setSaveTarget(message)}
+                      >
+                        <BookmarkPlus
+                          data-icon="inline-start"
+                          aria-hidden="true"
+                          className="size-3.5"
+                        />
+                        {t("chat.saveKp.action")}
+                      </Button>
+                      <AnswerExcerptButton
+                        message={message}
+                        sessionId={sessionId}
                       />
-                      {t("chat.saveKp.action")}
-                    </Button>
+                    </div>
                   </li>
                 ),
               )}
@@ -304,10 +403,10 @@ export function ChatMessageList({
                           {t("chat.planDraftJson.streaming")}
                         </p>
                       ) : (
-                        <ChatMarkdown
+                        <StreamingAnswer
+                          key={sessionId}
                           content={view.text}
-                          citations={[]}
-                          streaming
+                          isStreaming={isStreaming}
                         />
                       );
                     })()

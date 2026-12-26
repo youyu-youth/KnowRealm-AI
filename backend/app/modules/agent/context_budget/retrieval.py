@@ -528,9 +528,14 @@ async def read_context(
     body: ContextReadRequest,
     *,
     _cache: _ReadCache | None = None,
+    explicit_material: bool = False,
 ) -> ContextReadOut:
     async with factory() as session:
         chat, segment, version = await _scope(session, session_id)
+        if explicit_material:
+            from app.modules.agent.message_service import validate_sendable_chat
+
+            await validate_sendable_chat(session, chat)
         from app.modules.agent.context_budget.rules import require_source_allowed
 
         await require_source_allowed(session, session_id, body.source_id)
@@ -563,15 +568,31 @@ async def read_context(
                 )
                 source, content = _output_source(row_output), row_output.content
         elif kind in ("record", "library"):
-            title, content, source_version = await _read_material(
-                session, chat, kind, target, _cache
-            )
+            if explicit_material:
+                title, content, source_version = await LibraryRetrievalService.read_source(
+                    session, RetrievalScope(ChatScope.ALL), kind, target
+                )
+            else:
+                title, content, source_version = await _read_material(
+                    session, chat, kind, target, _cache
+                )
             source = ContextSourceOut(
                 source_id=body.source_id,
                 kind=kind,
                 title=title[:120],
                 version=source_version,
                 locator={f"{kind}_id": target},
+            )
+        elif kind == "bound":
+            title, content, source_version = await read_pin_source(
+                session, chat, body.source_id, segment
+            )
+            source = ContextSourceOut(
+                source_id=body.source_id,
+                kind="bound",
+                title=title,
+                version=source_version,
+                turn_id=target,
             )
         if source is None and kind == "message":
             # 压缩来源中的工具消息由已计量请求重建；不存在正文时绝不伪造。
@@ -797,6 +818,7 @@ async def validate_read_results(
             "search_context",
             "search_library",
             "delegate_knowledge",
+            "read_workspace_document",
         ):
             result.append(message)
             continue
@@ -867,7 +889,7 @@ async def validate_read_results(
                         session, session_id, body, logical_call_id=message.tool_call_id
                     )
                     await validate_evidence(session, chat, body.get("citations"))
-            elif message.name == "search_library":
+            elif message.name in ("search_library", "read_workspace_document"):
                 async with factory() as session:
                     chat, segment, _ = await _scope(session, session_id)
                     await _validate_tool_sources(
@@ -904,9 +926,30 @@ async def _validate_tool_sources(
     rules: ContextRules | None = None,
     cache: _ReadCache | None = None,
 ) -> None:
-    if name not in ("search_library", "read_context", "search_context", "delegate_knowledge"):
+    if name not in (
+        "search_library",
+        "read_context",
+        "search_context",
+        "delegate_knowledge",
+        "read_workspace_document",
+    ):
         return
     raw = json.loads(content)
+    if name == "read_workspace_document":
+        if raw.get("ok"):
+            from app.modules.agent.context_budget.rules import require_source_allowed
+            from app.modules.workspace_document.service import WorkspaceDocumentService
+
+            await WorkspaceDocumentService.get(session, raw["document_id"])
+            for source_id in [f"document:{raw['document_id']}", *raw.get("source_ids", [])]:
+                await require_source_allowed(session, chat.id, source_id, rules)
+                if source_id.startswith("excerpt:"):
+                    from app.modules.workspace_document.excerpts import AnswerExcerptService
+
+                    await AnswerExcerptService.require_allowed(
+                        session, await AnswerExcerptService.get(session, source_id[8:])
+                    )
+        return
     if name == "delegate_knowledge":
         from app.modules.agent.delegations.service import validate_report
 
@@ -953,6 +996,33 @@ async def read_pin_source(
     kind, sep, target = source_id.partition(":")
     if not sep:
         kind, target = "message", source_id
+    if kind == "bound":
+        from app.modules.agent.bound_input import snapshot_for, validate_snapshot
+        from app.modules.agent.context_budget.rules import turn_allowed
+
+        turn = await session.get(ChatTurn, target)
+        bound = await session.get(ChatContextInput, target)
+        if rules is None:
+            from app.modules.agent.context_budget.rules import context_rules
+
+            _, rules = await context_rules(session, chat.id)
+        if (
+            not turn
+            or turn.session_id != chat.id
+            or not bound
+            or not turn_allowed(rules, segment, target, bound.segment)
+        ):
+            raise CodedHTTPException(
+                code="CONTEXT_SOURCE_UNAVAILABLE", status_code=404, detail="本轮材料不可用"
+            )
+        snapshot = snapshot_for(turn)
+        if snapshot is None or snapshot.digest:
+            raise CodedHTTPException(
+                code="CONTEXT_SOURCE_UNAVAILABLE", status_code=404, detail="本轮无绑定材料"
+            )
+        await validate_snapshot(session, chat.id, snapshot)
+        content = snapshot.model_dump_json()
+        return "本轮绑定材料", content, digest(content)
     if kind in ("record", "library"):
         return await LibraryRetrievalService.read_source(
             session, _material_scope(chat), kind, target
@@ -1061,6 +1131,10 @@ async def validate_compaction_sources(
                         raise CodedHTTPException(
                             code="CONTEXT_SOURCE_STALE", status_code=409, detail="摘要来源已变化"
                         )
+            elif message.name == "read_workspace_document":
+                await _validate_tool_sources(
+                    session, chat, message.name, message.text, segment, pinned=False, rules=rules
+                )
 
 
 async def validate_summary_messages(

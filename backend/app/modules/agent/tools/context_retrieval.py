@@ -82,7 +82,7 @@ async def read_context(
 ) -> str:
     """限长读取当前会话/段的原文。source_id 来自摘要 source_ids 或 search_context。
 
-    支持 message:/output: 身份，以及挂载范围内的 record:/library: 身份；传入 version
+    支持 message:/output:、本会话 bound: 冻结材料，以及挂载范围内的 record:/library:；传入 version
     校验来源未变。返回原文、定位、remaining 和 next_cursor；继续必须原样传回游标。
     quote 可定位最多80字的逐字命中。工具 JSON 片段不是业务回执，摘要不是原文或授权。
     失效/旧记录缺正文须如实反馈。不能传文件路径、SQL、会话 id 或扩大资料范围。

@@ -351,6 +351,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/chat-sessions/workbench/documents/{document_id}/revisions/{revision}/editing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Notify Document Editing */
+        post: operations["notify_document_editing_api_chat_sessions_workbench_documents__document_id__revisions__revision__editing_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/chat-sessions/{session_id}": {
         parameters: {
             query?: never;
@@ -415,6 +432,23 @@ export interface paths {
         get: operations["get_history_api_chat_sessions__session_id__context_history_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chat-sessions/{session_id}/context/materials/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read Explicit Material */
+        post: operations["read_explicit_material_api_chat_sessions__session_id__context_materials_read_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -548,6 +582,57 @@ export interface paths {
          * @description 提交回答生成：原子受理（user 消息 + 轮次 + job 同事务），立即返回实际状态。
          */
         post: operations["submit_chat_turn_api_chat_sessions__session_id__turns_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chat-sessions/{session_id}/workbench": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Chat Workbench */
+        get: operations["get_chat_workbench_api_chat_sessions__session_id__workbench_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chat-sessions/{session_id}/workbench/document-changes/{proposal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Document Change */
+        get: operations["get_document_change_api_chat_sessions__session_id__workbench_document_changes__proposal_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chat-sessions/{session_id}/workbench/plan-draft-changes/{proposal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Plan Draft Change */
+        get: operations["get_plan_draft_change_api_chat_sessions__session_id__workbench_plan_draft_changes__proposal_id__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -993,7 +1078,8 @@ export interface paths {
         get: operations["get_course_plan_api_courses__course_id__plans__plan_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete Course Plan */
+        delete: operations["delete_course_plan_api_courses__course_id__plans__plan_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1817,6 +1903,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/proposals/{proposal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Proposal */
+        get: operations["get_proposal_api_proposals__proposal_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/proposals/{proposal_id}/batch-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Batch Draft */
+        get: operations["get_batch_draft_api_proposals__proposal_id__batch_draft_get"];
+        /** Save Batch Draft */
+        put: operations["save_batch_draft_api_proposals__proposal_id__batch_draft_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/proposals/{proposal_id}/batch-repreview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Repreview Batch Plan */
+        post: operations["repreview_batch_plan_api_proposals__proposal_id__batch_repreview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/proposals/{proposal_id}/confirm": {
         parameters: {
             query?: never;
@@ -1832,6 +1970,75 @@ export interface paths {
          *     仅计划草案受理——确认卡所见即落库所写）。
          */
         post: operations["confirm_proposal_api_proposals__proposal_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/proposals/{proposal_id}/plan-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Plan Draft */
+        get: operations["get_plan_draft_api_proposals__proposal_id__plan_draft_get"];
+        /** Save Plan Draft */
+        put: operations["save_plan_draft_api_proposals__proposal_id__plan_draft_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/proposals/{proposal_id}/plan-draft/references": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Plan Draft References */
+        get: operations["plan_draft_references_api_proposals__proposal_id__plan_draft_references_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/proposals/{proposal_id}/plan-draft/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Plan Draft */
+        post: operations["restore_plan_draft_api_proposals__proposal_id__plan_draft_restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/proposals/{proposal_id}/plan-draft/revisions/{revision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Plan Draft Revision */
+        get: operations["get_plan_draft_revision_api_proposals__proposal_id__plan_draft_revisions__revision__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2943,6 +3150,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/today/learning-orbit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Learning Orbit */
+        get: operations["read_learning_orbit_api_today_learning_orbit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/today/pending-summaries": {
         parameters: {
             query?: never;
@@ -3041,6 +3265,178 @@ export interface paths {
         };
         /** Get Stats Trend */
         get: operations["get_stats_trend_api_today_stats_trend_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspace-documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Documents */
+        get: operations["list_documents_api_workspace_documents_get"];
+        put?: never;
+        /** Create Document */
+        post: operations["create_document_api_workspace_documents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspace-documents/answer-excerpts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Answer Excerpt */
+        post: operations["create_answer_excerpt_api_workspace_documents_answer_excerpts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspace-documents/answer-excerpts/{excerpt_id}/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Answer Excerpt Source */
+        get: operations["answer_excerpt_source_api_workspace_documents_answer_excerpts__excerpt_id__source_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspace-documents/object-references": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Object References */
+        get: operations["object_references_api_workspace_documents_object_references_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspace-documents/object-references/{kind}/{object_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Object Reference Preview */
+        get: operations["object_reference_preview_api_workspace_documents_object_references__kind___object_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspace-documents/{document_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Document */
+        get: operations["get_document_api_workspace_documents__document_id__get"];
+        /** Save Document */
+        put: operations["save_document_api_workspace_documents__document_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspace-documents/{document_id}/digest-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Digest Sources */
+        get: operations["digest_sources_api_workspace_documents__document_id__digest_sources_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspace-documents/{document_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Document History */
+        get: operations["document_history_api_workspace_documents__document_id__history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspace-documents/{document_id}/manage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Manage Document */
+        post: operations["manage_document_api_workspace_documents__document_id__manage_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspace-documents/{document_id}/revisions/{revision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Document Revision */
+        get: operations["document_revision_api_workspace_documents__document_id__revisions__revision__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3284,6 +3680,70 @@ export interface components {
             /** Waiting Reason */
             waiting_reason: string | null;
         };
+        /** AnswerCitationStatus */
+        AnswerCitationStatus: {
+            /** Available */
+            available: boolean;
+            citation: components["schemas"]["ChatCitationOut"];
+        };
+        /** AnswerExcerptCreate */
+        AnswerExcerptCreate: {
+            /** Expected Content */
+            expected_content: string;
+            /**
+             * Message Id
+             * Format: uuid
+             */
+            message_id: string;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /** Selection */
+            selection?: string | null;
+            /**
+             * Session Id
+             * Format: uuid
+             */
+            session_id: string;
+        };
+        /** AnswerExcerptOut */
+        AnswerExcerptOut: {
+            /** Citations */
+            citations: components["schemas"]["ChatCitationOut"][];
+            /** Content */
+            content: string;
+            /** Content Version */
+            content_version: string;
+            /** Id */
+            id: string;
+            /** Is Selection */
+            is_selection: boolean;
+            /** Message Id */
+            message_id: string;
+            /** Session Id */
+            session_id: string;
+            /** Source Ids */
+            source_ids: string[];
+            /** Turn Id */
+            turn_id: string | null;
+        };
+        /** AnswerSourceOut */
+        AnswerSourceOut: {
+            /** Available */
+            available: boolean;
+            /** Citations */
+            citations: components["schemas"]["AnswerCitationStatus"][];
+            /** Content */
+            content: string | null;
+            /** Content Version */
+            content_version: string;
+            /** Message Id */
+            message_id: string;
+            /** Session Id */
+            session_id: string;
+        };
         /** ApplyReviewRequest */
         ApplyReviewRequest: {
             /**
@@ -3318,6 +3778,246 @@ export interface components {
             progress: number;
             /** Status */
             status: string;
+        };
+        /** BatchDraftOut */
+        BatchDraftOut: {
+            /** Approved Revision */
+            approved_revision: number | null;
+            /** Error Code */
+            error_code: string | null;
+            /** Id */
+            id: string;
+            payload: components["schemas"]["BatchPlanPayload"];
+            /** Proposal Id */
+            proposal_id: string;
+            proposal_status: components["schemas"]["ProposalStatus"];
+            /** Revision */
+            revision: number;
+            /**
+             * Saved At
+             * Format: date-time
+             */
+            saved_at: string;
+            snapshot: components["schemas"]["BatchPlanSnapshot"];
+            /** Source Proposal Id */
+            source_proposal_id?: string | null;
+        };
+        /** BatchDraftSave */
+        BatchDraftSave: {
+            /** Base Revision */
+            base_revision: number;
+            /** Items */
+            items: components["schemas"]["BatchPlanItemPayload"][];
+        };
+        /**
+         * BatchPlanAction
+         * @description 计划项动作（值 = 操作注册表动作名，spec 决策 14：L2 批量归类 / 归档
+         *     编排既有 L1 动作，不另立动作类型）。
+         *
+         *     白名单枚举声明可进计划的动作；新批量能力 = 扩展本枚举 ＋ 在
+         *     plans.BATCH_PLAN_ACTIONS 建立到注册表动作的映射 ＋ 逐项参数列补字段。
+         *     工单 06 起纳入创建类动作（建课 / 资料导入——导入步骤提交后台解析 job 后
+         *     Run 转等待，供结果绑定与长任务场景消费）；工单 07 起纳入多资料建课
+         *     编排动作面（四类来源导入 + 建目标 + 共享引用 + 计划草案产出）。
+         * @enum {string}
+         */
+        BatchPlanAction: "update_library_item" | "archive_library_item" | "create_course" | "ingest_library_item" | "ingest_local_document" | "add_text_record_to_course" | "add_shared_ref" | "create_goal" | "generate_plan_draft";
+        /**
+         * BatchPlanItemPayload
+         * @description 计划项（对象集合的逐项条目，spec 决策 13）。
+         *
+         *     逐项参数以扁平列声明（各动作消费字段的并集）：可复用的无缝形状是
+         *     「各动作参数 schema 字段的并集」，真实执法在提交/确认时按动作判别
+         *     schema 校验（registry），本层只做计划结构校验。
+         *     创建类动作（create_course / ingest_* / add_text_record / create_goal /
+         *     add_shared_ref / generate_plan_draft）无既有目标，item_id 为空；
+         *     course_id 与 goal_id 允许 StepOutputRef 引用（执行时注入实际值——
+         *     建课 / 建目标步骤的输出绑定注入后续步骤，工单 06/07）。
+         */
+        BatchPlanItemPayload: {
+            action: components["schemas"]["BatchPlanAction"];
+            /**
+             * Content
+             * @description 粘贴文本正文（add_text_record_to_course）
+             */
+            content?: string | null;
+            /**
+             * Course Id
+             * @description 归类目标课程 id，或指向建课步骤输出的引用
+             */
+            course_id?: string | components["schemas"]["StepOutputRef"] | null;
+            /**
+             * Daily Limit Minutes
+             * @description 明确每日上限分钟数（generate_plan_draft 可选）
+             */
+            daily_limit_minutes?: number | null;
+            /**
+             * Daily Minutes
+             * @description 计划每日投入分钟数（create_goal 可选）
+             */
+            daily_minutes?: number | null;
+            /**
+             * Depends On
+             * @description 依赖项在本计划内的索引（0 起、必须小于自身索引）；依赖项未成功则本项跳过
+             */
+            depends_on?: number[];
+            /**
+             * Depth
+             * @description 学习深度（CAREER / INTEREST 场景必填，如 BEGINNER / INTERMEDIATE / ADVANCED）
+             */
+            depth?: string | null;
+            /**
+             * Description
+             * @description 新建课程说明（create_course 可选）
+             */
+            description?: string | null;
+            /**
+             * Education Stage
+             * @description 学业教育阶段（SCHOOL 场景必填：如 HIGH_SCHOOL / UNDERGRADUATE / GRADUATE）
+             */
+            education_stage?: string | null;
+            /**
+             * Goal Id
+             * @description 学习目标 id（generate_plan_draft），或指向建目标步骤输出的引用
+             */
+            goal_id?: string | components["schemas"]["StepOutputRef"] | null;
+            /**
+             * Goal Type
+             * @description 目标类型（create_goal 必填：SKILL / EXAM / PROJECT / READING / CUSTOM）
+             */
+            goal_type?: string | null;
+            /**
+             * Item Id
+             * @description 目标资料条目 id（update / archive 必填；创建类动作为空）
+             */
+            item_id?: string | null;
+            /**
+             * Learning Context
+             * @description 新建课程学习场景（create_course 必填：SCHOOL / CAREER / INTEREST）
+             */
+            learning_context?: string | null;
+            /**
+             * Library Item Id
+             * @description 被引用的资料条目 id（add_shared_ref；库内资料挂课的引用路径）
+             */
+            library_item_id?: string | null;
+            /**
+             * Name
+             * @description 新建课程名称（create_course）
+             */
+            name?: string | null;
+            /**
+             * Operation Id
+             * @description 延展中要复用或修订的既有步骤身份
+             */
+            operation_id?: string | null;
+            /**
+             * Path
+             * @description 本地文档绝对路径（ingest_local_document）
+             */
+            path?: string | null;
+            /**
+             * Target Date
+             * @description 目标期限 YYYY-MM-DD（create_goal 可选）
+             */
+            target_date?: string | null;
+            /**
+             * Target Score
+             * @description 目标分数（create_goal 可选）
+             */
+            target_score?: number | null;
+            /**
+             * Title
+             * @description 条目新标题（归类动作不使用）
+             */
+            title?: string | null;
+            /**
+             * Url
+             * @description 导入网页地址（ingest_library_item）
+             */
+            url?: string | null;
+        };
+        /**
+         * BatchPlanItemSnapshot
+         * @description 逐项执行前快照（spec 决策 12 的一份三用：确认卡预览 / 执行前重验 /
+         *     Undo 补偿数据）：提交时同事务读取的目标当前态。创建类步骤（item_id 空）
+         *     与含输出引用的项无快照（state 恒空，工单 06）。
+         */
+        BatchPlanItemSnapshot: {
+            action: components["schemas"]["BatchPlanAction"];
+            /**
+             * Item Id
+             * @description 目标资料条目 id（创建类步骤为空）
+             */
+            item_id?: string | null;
+            /**
+             * State
+             * @description 该动作 capture_state 的类型化快照投影
+             */
+            state: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * BatchPlanPayload
+         * @description OP_BATCH 提案判别载荷（spec 决策 13）：对象集合＋逐项参数＋计划版本。
+         *
+         *     延展显式绑定 run_id / base_plan_version，不推断会话当前任务。
+         *     plan_version 为批准后的版本，auth_mode / instruction_text 由提交路径注入。
+         */
+        BatchPlanPayload: {
+            /**
+             * @description 提交时生效档位
+             * @default REQUEST_APPROVAL
+             */
+            auth_mode: components["schemas"]["AuthMode"];
+            /** Base Plan Version */
+            base_plan_version?: number | null;
+            /**
+             * Instruction Text
+             * @description 触发指令原文（提交路径注入，Run 固化）
+             */
+            instruction_text?: string | null;
+            /**
+             * Intent
+             * @description NEW 独立新建；EXTEND 固定任务版本延展；空值只供历史读取
+             */
+            intent?: ("NEW" | "EXTEND") | null;
+            /** Items */
+            items: components["schemas"]["BatchPlanItemPayload"][];
+            /**
+             * Plan Version
+             * @description 计划版本（提交路径注入）
+             * @default 1
+             */
+            plan_version: number;
+            /** Run Id */
+            run_id?: string | null;
+        };
+        /**
+         * BatchPlanSnapshot
+         * @description OP_BATCH 提案快照：逐项快照按计划顺序对齐（索引一一对应）。
+         */
+        BatchPlanSnapshot: {
+            /** Items */
+            items?: components["schemas"]["BatchPlanItemSnapshot"][];
+            /**
+             * Plan Version
+             * @default 1
+             */
+            plan_version: number;
+        };
+        /** BatchRepreviewRequest */
+        BatchRepreviewRequest: {
+            /** Base Plan Version */
+            base_plan_version?: number | null;
+            /**
+             * Intent
+             * @enum {string}
+             */
+            intent: "NEW" | "EXTEND";
+            /** Run Id */
+            run_id?: string | null;
         };
         /** Body_append_recording_chunk_api_recording_sessions__recording_session_id__chunks_post */
         Body_append_recording_chunk_api_recording_sessions__recording_session_id__chunks_post: {
@@ -3363,6 +4063,81 @@ export interface components {
             course_id?: string | null;
             /** File */
             file: string;
+        };
+        /** BoundInputRequest */
+        BoundInputRequest: {
+            digest?: components["schemas"]["DigestRequest"] | null;
+            document_target?: components["schemas"]["DocumentEditTarget"] | null;
+            /** Documents */
+            documents?: components["schemas"]["DocumentReadSelection"][];
+            /** Materials */
+            materials?: components["schemas"]["BoundMaterial"][];
+            target?: components["schemas"]["BoundObject"] | null;
+        };
+        /** BoundInputSnapshot */
+        BoundInputSnapshot: {
+            digest?: components["schemas"]["DigestSnapshot"] | null;
+            document_target?: components["schemas"]["DocumentEditSnapshot"] | null;
+            /** Documents */
+            documents?: components["schemas"]["DocumentReadSnapshot"][];
+            /** Materials */
+            materials?: components["schemas"]["BoundMaterialSnapshot"][];
+            /** Request Id */
+            request_id: string;
+            /** Source Ids */
+            source_ids?: string[];
+            target?: components["schemas"]["BoundObject"] | null;
+            target_content?: components["schemas"]["PlanDraftContent"] | null;
+            /** Target Title */
+            target_title?: string | null;
+        };
+        /** BoundMaterial */
+        BoundMaterial: {
+            /** Content */
+            content?: string | null;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /** Source Id */
+            source_id: string;
+            /** Source Version */
+            source_version: string;
+        };
+        /** BoundMaterialSnapshot */
+        BoundMaterialSnapshot: {
+            /** Content */
+            content: string;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /** Source Id */
+            source_id: string;
+            /** Source Version */
+            source_version: string;
+            /** Title */
+            title: string;
+        };
+        /** BoundObject */
+        BoundObject: {
+            /** Item Ids */
+            item_ids?: string[];
+            /**
+             * Object Id
+             * Format: uuid
+             */
+            object_id: string;
+            /**
+             * Object Type
+             * @default PLAN_DRAFT
+             * @constant
+             */
+            object_type: "PLAN_DRAFT";
+            /** Revision */
+            revision: number;
         };
         /** BrainBuildAcceptedOut */
         BrainBuildAcceptedOut: {
@@ -3757,6 +4532,8 @@ export interface components {
             content: string;
             /** Created At */
             created_at: string;
+            /** Digest Selectable */
+            digest_selectable?: true | null;
             /**
              * Executed Operation Ids
              * @description 本轮直执行回执锚点（operation_id 列表；详情经操作历史查询）
@@ -3764,6 +4541,8 @@ export interface components {
             executed_operation_ids?: string[];
             /** Id */
             id: string;
+            /** Is Digest Confirmation */
+            is_digest_confirmation?: true | null;
             /**
              * Model
              * @description 生成该条回答的模型，user/system 行为空
@@ -3783,8 +4562,13 @@ export interface components {
          *     - result：已完成轮次的展示载荷（记忆注入与提案，跨会话恢复确认卡）。
          */
         ChatMessageTurnOut: {
+            /** Digest Error Code */
+            digest_error_code?: string | null;
+            digest_result?: components["schemas"]["DigestResult"] | null;
             /** Id */
             id: string;
+            /** Is Digest */
+            is_digest?: true | null;
             /**
              * Output Text
              * @default
@@ -4085,6 +4869,7 @@ export interface components {
             attempt: number;
             /** Background Tasks */
             background_tasks?: components["schemas"]["ChatTurnTaskOut"][];
+            bound_input?: components["schemas"]["BoundInputSnapshot"] | null;
             /** Cancel Requested */
             cancel_requested: boolean;
             /**
@@ -4094,6 +4879,7 @@ export interface components {
             compacted_seq: number;
             /** Created At */
             created_at: string;
+            digest_result?: components["schemas"]["DigestResult"] | null;
             /** Error Code */
             error_code?: string | null;
             /** Error Message */
@@ -4201,6 +4987,7 @@ export interface components {
         ChatTurnSubmitRequest: {
             /** @description 会话授权档位覆盖（前端按会话内存携带）；不携带＝全局默认档 */
             auth_mode?: components["schemas"]["AuthMode"] | null;
+            bound_input?: components["schemas"]["BoundInputRequest"] | null;
             /**
              * Content
              * @description 用户消息文本
@@ -4606,12 +5393,15 @@ export interface components {
         };
         /** ContextPreviewRequest */
         ContextPreviewRequest: {
+            bound_input?: components["schemas"]["BoundInputRequest"] | null;
             /**
              * Content
              * @default
              */
             content: string;
             page?: components["schemas"]["ChatPageSnapshot"] | null;
+            /** Turn Id */
+            turn_id?: string | null;
             /**
              * Web Search
              * @default false
@@ -4662,7 +5452,7 @@ export interface components {
             expected_version: number;
             /**
              * Source Id
-             * @description record:或library:资料身份
+             * @description record:、library:或document:材料身份
              */
             source_id?: string | null;
             /**
@@ -4725,7 +5515,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "message" | "output" | "record" | "library";
+            kind: "message" | "output" | "record" | "library" | "bound";
             /** Locator */
             locator?: {
                 [key: string]: string | number | null;
@@ -4744,6 +5534,7 @@ export interface components {
             active_summary?: components["schemas"]["CompactionOut"] | null;
             /** Actual */
             actual: components["schemas"]["ModelRequestOut"][];
+            actual_bound_input?: components["schemas"]["BoundInputSnapshot"] | null;
             /** Actual Pins */
             actual_pins?: components["schemas"]["ContextPinOut"][];
             actual_rules?: components["schemas"]["ContextRules"] | null;
@@ -4753,6 +5544,7 @@ export interface components {
             actual_turn_id: string | null;
             /** Compactions */
             compactions?: components["schemas"]["CompactionOut"][];
+            next_bound_input?: components["schemas"]["BoundInputSnapshot"] | null;
             /** Next Error Code */
             next_error_code: string | null;
             next_estimate: components["schemas"]["InputEstimate"] | null;
@@ -4970,6 +5762,89 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** DigestMessage */
+        DigestMessage: {
+            /** Citations */
+            citations: components["schemas"]["ChatCitationOut"][];
+            /** Content */
+            content: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Message Id
+             * Format: uuid
+             */
+            message_id: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "USER" | "ASSISTANT";
+            /** Version */
+            version: string;
+        };
+        /** DigestRequest */
+        DigestRequest: {
+            /**
+             * Destination
+             * @default new
+             * @enum {string}
+             */
+            destination: "new" | "append" | "organize";
+            /** Message Ids */
+            message_ids: string[];
+        };
+        /** DigestResult */
+        DigestResult: {
+            /** Document Id */
+            document_id?: string | null;
+            /** Proposal Id */
+            proposal_id?: string | null;
+            /** Revision */
+            revision?: number | null;
+        };
+        /** DigestSnapshot */
+        DigestSnapshot: {
+            /**
+             * Destination
+             * @default new
+             * @enum {string}
+             */
+            destination: "new" | "append" | "organize";
+            /** Message Ids */
+            message_ids: string[];
+            /** Messages */
+            messages: components["schemas"]["DigestMessage"][];
+        };
+        /** DigestSourceMessage */
+        DigestSourceMessage: {
+            /** Available */
+            available: boolean;
+            /** Citations */
+            citations: components["schemas"]["ChatCitationOut"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Error Code */
+            error_code?: string | null;
+            /**
+             * Message Id
+             * Format: uuid
+             */
+            message_id: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "USER" | "ASSISTANT";
+            /** Version */
+            version: string;
+        };
         /**
          * DismissDecision
          * @description 候选忽略：CANDIDATE→ARCHIVED；重建时同名概念可再次进入审核。
@@ -5002,12 +5877,224 @@ export interface components {
              */
             relation_id: string;
         };
+        /** DocumentChangeOut */
+        DocumentChangeOut: {
+            /** Cancelled */
+            cancelled: boolean;
+            change: components["schemas"]["DocumentChangePayload"];
+            /** Conflicted */
+            conflicted: boolean;
+            /** Error Code */
+            error_code: string | null;
+            result: components["schemas"]["WorkspaceDocumentCreated"] | null;
+            status: components["schemas"]["ProposalStatus"];
+        };
+        /** DocumentChangePayload */
+        DocumentChangePayload: {
+            /** Append Paragraphs */
+            append_paragraphs?: string[] | null;
+            /** Base Revision */
+            base_revision: number;
+            /** Changes */
+            changes?: components["schemas"]["DocumentEditPreview"][];
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Title */
+            title: string;
+            /**
+             * Turn Id
+             * Format: uuid
+             */
+            turn_id: string;
+        };
+        /** DocumentDigestSources */
+        DocumentDigestSources: {
+            /** Messages */
+            messages: components["schemas"]["DigestSourceMessage"][];
+            /** Revision */
+            revision: number;
+            /** Session Id */
+            session_id: string;
+            /** Turn Id */
+            turn_id: string;
+        };
+        /** DocumentEditFragment */
+        DocumentEditFragment: {
+            /**
+             * Child Index
+             * @description 元素下直接文字节点的位置
+             */
+            child_index: number;
+            /** End */
+            end?: number | null;
+            /**
+             * Node Id
+             * @description 正文元素的稳定身份
+             */
+            node_id: string;
+            /**
+             * Start
+             * @default 0
+             */
+            start: number;
+            /** Text */
+            text: string;
+        };
+        /** DocumentEditPreview */
+        DocumentEditPreview: {
+            /** Before */
+            before: string;
+            /**
+             * Child Index
+             * @description 元素下直接文字节点的位置
+             */
+            child_index: number;
+            /**
+             * Node Id
+             * @description 正文元素的稳定身份
+             */
+            node_id: string;
+            /**
+             * Text
+             * @description 替换所选文字的纯文本，空串表示删除文字
+             */
+            text: string;
+        };
+        /** DocumentEditSnapshot */
+        DocumentEditSnapshot: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Fragments */
+            fragments: components["schemas"]["DocumentEditFragment"][];
+            /** Ranges */
+            ranges?: components["schemas"]["DocumentTextRange"][];
+            /** Reference Context */
+            reference_context?: string | null;
+            /** Revision */
+            revision: number;
+            /** Source Ids */
+            source_ids: string[];
+            /** Title */
+            title: string;
+        };
+        /** DocumentEditTarget */
+        DocumentEditTarget: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Ranges */
+            ranges?: components["schemas"]["DocumentTextRange"][];
+            /** Revision */
+            revision: number;
+        };
+        /** DocumentHistorySummary */
+        DocumentHistorySummary: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Reason */
+            reason: string;
+            /** Revision */
+            revision: number;
+            /** Title */
+            title: string;
+        };
         /** DocumentImportAccepted */
         DocumentImportAccepted: {
             /** Job Id */
             job_id: string;
             /** Record Id */
             record_id: string;
+        };
+        /** DocumentListOut */
+        DocumentListOut: {
+            /** Items */
+            items: components["schemas"]["DocumentSummary"][];
+            /** Total */
+            total: number;
+        };
+        /** DocumentManagement */
+        DocumentManagement: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "copy" | "delete" | "restore" | "restore_revision" | "checkpoint" | "link" | "unlink";
+            /** Base Revision */
+            base_revision: number;
+            /** Request Id */
+            request_id: string;
+            /** Revision */
+            revision?: number | null;
+            /** Session Id */
+            session_id?: string | null;
+            /** Title */
+            title?: string | null;
+        };
+        /** DocumentManagementResult */
+        DocumentManagementResult: {
+            /** Action */
+            action: string;
+            /** Deleted */
+            deleted: boolean;
+            /** Document Id */
+            document_id: string;
+            /** Revision */
+            revision: number;
+        };
+        /** DocumentReadSelection */
+        DocumentReadSelection: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** End */
+            end?: number | null;
+            /** Node Ids */
+            node_ids?: string[];
+            /** Revision */
+            revision: number;
+            /**
+             * Start
+             * @default 0
+             */
+            start: number;
+        };
+        /** DocumentReadSnapshot */
+        DocumentReadSnapshot: {
+            /** Content */
+            content: string;
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** End */
+            end?: number | null;
+            /** Node Ids */
+            node_ids?: string[];
+            /** Revision */
+            revision: number;
+            /** Source Ids */
+            source_ids?: string[];
+            /**
+             * Start
+             * @default 0
+             */
+            start: number;
+            /** Title */
+            title: string;
         };
         /**
          * DocumentSegmentOut
@@ -5043,6 +6130,44 @@ export interface components {
              * @description 该文档全文 content 内的起始字符偏移
              */
             start_offset: number | null;
+        };
+        /** DocumentSummary */
+        DocumentSummary: {
+            /** Course Id */
+            course_id: string | null;
+            /** Deleted At */
+            deleted_at: string | null;
+            /** Id */
+            id: string;
+            /** Revision */
+            revision: number;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** DocumentTextRange */
+        DocumentTextRange: {
+            /**
+             * Child Index
+             * @description 元素下直接文字节点的位置
+             */
+            child_index: number;
+            /** End */
+            end?: number | null;
+            /**
+             * Node Id
+             * @description 正文元素的稳定身份
+             */
+            node_id: string;
+            /**
+             * Start
+             * @default 0
+             */
+            start: number;
         };
         /**
          * EducationStage
@@ -5253,6 +6378,7 @@ export interface components {
             /** Usable Budget */
             usable_budget: number;
         };
+        JsonValue: unknown;
         /**
          * KnowledgePointAction
          * @enum {string}
@@ -5390,6 +6516,23 @@ export interface components {
          * @enum {string}
          */
         LearningDepth: "BEGINNER" | "INTERMEDIATE" | "ADVANCED";
+        /** LearningOrbitOut */
+        LearningOrbitOut: {
+            /**
+             * Activity By Hour
+             * @description 本地 0 至 23 时的活动次数
+             */
+            activity_by_hour: number[];
+            /** Duration Distribution */
+            duration_distribution: components["schemas"]["OrbitDurationSliceOut"][];
+            /** Mastery */
+            mastery: components["schemas"]["OrbitCourseMasteryOut"][];
+            /** Practice Accuracy */
+            practice_accuracy: components["schemas"]["OrbitAccuracyPointOut"][];
+            stats: components["schemas"]["TodayStatsOut"];
+            /** Trend */
+            trend: components["schemas"]["OrbitDurationPointOut"][];
+        };
         /** LearningResumeOut */
         LearningResumeOut: {
             /** Answered Count */
@@ -5949,11 +7092,113 @@ export interface components {
          * @enum {string}
          */
         ModelRequestStatus: "STARTED" | "COMPLETED" | "FAILED" | "BLOCKED";
+        /** ObjectReference */
+        ObjectReference: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "knowledge_point" | "quiz";
+            /**
+             * Object Id
+             * Format: uuid
+             */
+            object_id: string;
+            /**
+             * Record Id
+             * Format: uuid
+             */
+            record_id: string;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ObjectReferenceList */
+        ObjectReferenceList: {
+            /** Items */
+            items: components["schemas"]["ObjectReference"][];
+            /** Truncated */
+            truncated: boolean;
+        };
+        /** ObjectReferencePreview */
+        ObjectReferencePreview: {
+            /** Answered */
+            answered: boolean;
+            /** Detail */
+            detail: string;
+            /**
+             * Generation Status
+             * @enum {string}
+             */
+            generation_status: "DRAFT" | "ACTIVE";
+            /** Options */
+            options: string[];
+            /** Record Title */
+            record_title: string;
+            reference: components["schemas"]["ObjectReference"];
+        };
         /**
          * OperationStatus
          * @enum {string}
          */
         OperationStatus: "PLANNED" | "SUCCEEDED" | "FAILED" | "SKIPPED" | "CANCELLED";
+        /** OrbitAccuracyPointOut */
+        OrbitAccuracyPointOut: {
+            /**
+             * Accuracy
+             * @description 正确率（0 到 1），无评分时为 null
+             */
+            accuracy: number | null;
+            /** Correct Count */
+            correct_count: number;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Graded Count */
+            graded_count: number;
+        };
+        /** OrbitCourseMasteryOut */
+        OrbitCourseMasteryOut: {
+            /** Course Id */
+            course_id: string;
+            /** Course Name */
+            course_name: string;
+            /**
+             * Score
+             * @description 已评分概念的平均掌握度（0 到 1）
+             */
+            score: number;
+        };
+        /** OrbitDurationPointOut */
+        OrbitDurationPointOut: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Total Ms */
+            total_ms: number;
+        };
+        /** OrbitDurationSliceOut */
+        OrbitDurationSliceOut: {
+            /** Course Id */
+            course_id: string | null;
+            /** Course Name */
+            course_name: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "course" | "unassigned" | "other";
+            /** Total Ms */
+            total_ms: number;
+        };
         /**
          * OrganizeDuplicateGroup
          * @description 确定性重复组：未软删且同 content_hash 的条目（≥2 才成组）。
@@ -5990,6 +7235,200 @@ export interface components {
             unclassified: components["schemas"]["LibraryItemOut"][];
         };
         /**
+         * PlanDeleteOut
+         * @description 已删除的计划版本回执，关联资料与学习成果保留。
+         */
+        PlanDeleteOut: {
+            /** Course Id */
+            course_id: string;
+            /** Goal Id */
+            goal_id: string;
+            /** Plan Id */
+            plan_id: string;
+            /** Plan Version */
+            plan_version: number;
+        };
+        /** PlanDraftChangeOut */
+        PlanDraftChangeOut: {
+            base: components["schemas"]["PlanDraftContent"];
+            /** Cancelled */
+            cancelled: boolean;
+            change: components["schemas"]["PlanDraftChangePayload"];
+            current: components["schemas"]["PlanDraftOut"] | null;
+            /** Error Code */
+            error_code: string | null;
+            /** Id */
+            id: string;
+            result: components["schemas"]["PlanDraftChangeResult"] | null;
+            status: components["schemas"]["ProposalStatus"];
+            /** Title */
+            title?: string | null;
+        };
+        /** PlanDraftChangePayload */
+        PlanDraftChangePayload: {
+            /** Base Revision */
+            base_revision: number;
+            /**
+             * Draft Id
+             * Format: uuid
+             */
+            draft_id: string;
+            /** Item Ids */
+            item_ids: string[];
+            payload: components["schemas"]["PlanDraftContent"];
+            /**
+             * Turn Id
+             * Format: uuid
+             */
+            turn_id: string;
+        };
+        /** PlanDraftChangeResult */
+        PlanDraftChangeResult: {
+            /** Base Revision */
+            base_revision: number;
+            /** Draft Id */
+            draft_id: string;
+            /** Goal Id */
+            goal_id: string;
+            /** Proposal Id */
+            proposal_id: string;
+            /** Revision */
+            revision: number;
+        };
+        /** PlanDraftContent */
+        PlanDraftContent: {
+            /**
+             * Clear Daily Limit
+             * @default false
+             */
+            clear_daily_limit: boolean;
+            /** Daily Limit Minutes */
+            daily_limit_minutes?: number | null;
+            /**
+             * Goal Id
+             * Format: uuid
+             */
+            goal_id: string;
+            /** Phases */
+            phases: components["schemas"]["PlanDraftEditPhase"][];
+        };
+        /** PlanDraftEditItem */
+        PlanDraftEditItem: {
+            /** @description 动作类型 */
+            action_type: components["schemas"]["PlanItemType"];
+            /** Client Item Id */
+            client_item_id?: string | null;
+            /**
+             * Concept Id
+             * @description 复习概念 id（仅 REVIEW_CONCEPT）
+             */
+            concept_id?: string | null;
+            /**
+             * Content
+             * @description 具体要做什么
+             */
+            content: string;
+            /** Draft Item Id */
+            draft_item_id?: string | null;
+            /**
+             * Estimated Minutes
+             * @description 预估投入分钟数（1~600）
+             */
+            estimated_minutes: number;
+            /**
+             * Reason
+             * @description 逐项生成理由
+             */
+            reason: string;
+            /**
+             * Record Id
+             * @description 学习对象记录 id（仅 STUDY_RECORD）
+             */
+            record_id?: string | null;
+            /**
+             * Scheduled Date
+             * Format: date
+             * @description 排期日期（YYYY-MM-DD，由排期器分配）
+             */
+            scheduled_date: string;
+            /**
+             * Title
+             * @description 该任务的独立名称；旧数据缺省
+             */
+            title?: string | null;
+            /**
+             * User Locked
+             * @description 用户锁定项（原样保留不被 AI 重排）
+             * @default false
+             */
+            user_locked: boolean;
+        };
+        /** PlanDraftEditPhase */
+        PlanDraftEditPhase: {
+            /** Items */
+            items: components["schemas"]["PlanDraftEditItem"][];
+            /** Title */
+            title: string;
+        };
+        /** PlanDraftOut */
+        PlanDraftOut: {
+            /** Approved Revision */
+            approved_revision: number | null;
+            /** Base Plan Id */
+            base_plan_id: string | null;
+            /** Decision Reason */
+            decision_reason: ("DISCARDED" | "REPLACED") | null;
+            /** Goal Id */
+            goal_id: string;
+            /** Id */
+            id: string;
+            /** Inherited Locked Item Ids */
+            inherited_locked_item_ids?: string[];
+            /**
+             * Original Available
+             * @default true
+             */
+            original_available: boolean;
+            payload: components["schemas"]["PlanDraftContent"];
+            /** Proposal Id */
+            proposal_id: string;
+            /** Proposal Status */
+            proposal_status: string;
+            /** Revision */
+            revision: number;
+            /** Saved At */
+            saved_at: string;
+        };
+        /** PlanDraftReference */
+        PlanDraftReference: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+        };
+        /** PlanDraftReferences */
+        PlanDraftReferences: {
+            /** Concepts */
+            concepts: components["schemas"]["PlanDraftReference"][];
+            /** Records */
+            records: components["schemas"]["PlanDraftReference"][];
+            /** Truncated */
+            truncated: boolean;
+        };
+        /** PlanDraftRestore */
+        PlanDraftRestore: {
+            /** Base Revision */
+            base_revision: number;
+            /** Restore Revision */
+            restore_revision: number;
+        };
+        /** PlanDraftSave */
+        PlanDraftSave: {
+            /** Base Revision */
+            base_revision: number;
+            payload: components["schemas"]["PlanDraftContent"];
+        };
+        /**
          * PlanItemOut
          * @description 计划项投影（get_plan 工具与计划 Tab 路由共用）。
          */
@@ -6022,6 +7461,8 @@ export interface components {
              */
             scheduled_date: string;
             status: components["schemas"]["PlanItemStatus"];
+            /** Title */
+            title?: string | null;
             /** User Locked */
             user_locked: boolean;
         };
@@ -6042,10 +7483,7 @@ export interface components {
         PlanItemType: "STUDY_RECORD" | "PRACTICE_QUIZ" | "REVIEW_CONCEPT" | "CUSTOM";
         /**
          * PlanItemUpdate
-         * @description 计划项就地编辑契约（日期 / 时长 / 内容）：至少一项，仅当前生效版本可改。
-         *
-         *     用户手动编辑过的项由 Service 置 user_locked（重生成原样保留，spec 用户
-         *     故事 15）。
+         * @description 仅当前生效版本可改；手改不自动锁定，明确保留或解除时传 user_locked。
          */
         PlanItemUpdate: {
             /**
@@ -6068,6 +7506,16 @@ export interface components {
              * @description 排期日期（按日）
              */
             scheduled_date?: string | null;
+            /**
+             * Title
+             * @description 仅该任务的独立名称
+             */
+            title?: string | null;
+            /**
+             * User Locked
+             * @description 明确保留或解除保留
+             */
+            user_locked?: boolean | null;
         };
         /**
          * PlanOut
@@ -6076,6 +7524,8 @@ export interface components {
         PlanOut: {
             /** Course Id */
             course_id: string;
+            /** Daily Limit Minutes */
+            daily_limit_minutes?: number | null;
             /**
              * Effective From
              * Format: date
@@ -6590,17 +8040,21 @@ export interface components {
          * ProposalConfirmBody
          * @description 确认请求体（工单 03，可选）：确认卡上编辑后的草案载荷。
          *
-         *     仅注册了草案编辑校验器的提案类型受理（当前 = OP_PLAN_CONFIRM 计划草案）；
-         *     省略 body = 原载荷确认（既有行为不变）。
+         *     首次计划与重排计划均绑定已保存的 draft_id / draft_revision 确认；
+         *     其他提案省略 body 时按原载荷确认。
          */
         ProposalConfirmBody: {
+            /** Draft Id */
+            draft_id?: string | null;
+            /** Draft Revision */
+            draft_revision?: number | null;
             /**
              * Payload
              * @description 编辑后的提案载荷全文
              */
-            payload: {
+            payload?: {
                 [key: string]: unknown;
-            };
+            } | null;
         };
         /**
          * ProposalCreateRequest
@@ -6621,6 +8075,14 @@ export interface components {
             /** Target Type */
             target_type?: string | null;
         };
+        /** ProposalRejectBody */
+        ProposalRejectBody: {
+            /**
+             * Replaced
+             * @default false
+             */
+            replaced: boolean;
+        };
         /**
          * ProposalStatus
          * @enum {string}
@@ -6630,7 +8092,7 @@ export interface components {
          * ProposalType
          * @enum {string}
          */
-        ProposalType: "ORGANIZE" | "MEMORY" | "RESEARCH_INGEST" | "COURSE_CREATE" | "TEXT_RECORD_ADD" | "OP_COURSE_UPDATE" | "OP_COURSE_ARCHIVE" | "OP_COURSE_RESTORE" | "OP_LIBRARY_ITEM_UPDATE" | "OP_LIBRARY_ITEM_ARCHIVE" | "OP_LIBRARY_ITEM_RESTORE" | "OP_RECORD_SOFT_DELETE" | "OP_COURSE_SOFT_DELETE" | "OP_RECORD_MOVE_COURSE" | "OP_BATCH" | "OP_UNDO" | "OP_GOAL_CREATE" | "OP_GOAL_UPDATE" | "OP_CONTEXT_PIN" | "OP_CONTEXT_RULES" | "OP_PLAN_CONFIRM" | "OP_PLAN_ITEM_UPDATE" | "OP_PLAN_ITEM_COMPLETE" | "OP_PLAN_REGENERATE" | "OP_SHARED_REF_ADD" | "OP_SHARED_REF_REMOVE" | "OP_LIBRARY_ITEM_INGEST" | "OP_LOCAL_DOCUMENT_INGEST" | "OP_PLAN_DRAFT" | "OP_PRACTICE_REQUIREMENTS" | "OP_PRACTICE_PREPARE" | "OP_PRACTICE_CANCEL" | "OP_PRACTICE_ROUND_START" | "OP_PRACTICE_GRADING_RETRY";
+        ProposalType: "OP_DOCUMENT_CREATE" | "OP_DOCUMENT_UPDATE" | "OP_DOCUMENT_APPEND" | "OP_DOCUMENT_REWRITE" | "OP_DOCUMENT_COPY" | "OP_DOCUMENT_DELETE" | "OP_DOCUMENT_RESTORE" | "OP_DOCUMENT_RESTORE_REVISION" | "OP_PLAN_DRAFT_UPDATE" | "OP_PLAN_DRAFT_REWRITE" | "ORGANIZE" | "MEMORY" | "RESEARCH_INGEST" | "COURSE_CREATE" | "TEXT_RECORD_ADD" | "OP_COURSE_UPDATE" | "OP_COURSE_ARCHIVE" | "OP_COURSE_RESTORE" | "OP_LIBRARY_ITEM_UPDATE" | "OP_LIBRARY_ITEM_ARCHIVE" | "OP_LIBRARY_ITEM_RESTORE" | "OP_RECORD_SOFT_DELETE" | "OP_COURSE_SOFT_DELETE" | "OP_RECORD_MOVE_COURSE" | "OP_BATCH" | "OP_UNDO" | "OP_GOAL_CREATE" | "OP_GOAL_UPDATE" | "OP_CONTEXT_PIN" | "OP_CONTEXT_RULES" | "OP_PLAN_CONFIRM" | "OP_PLAN_ITEM_UPDATE" | "OP_PLAN_ITEM_COMPLETE" | "OP_PLAN_DELETE" | "OP_PLAN_REGENERATE" | "OP_SHARED_REF_ADD" | "OP_SHARED_REF_REMOVE" | "OP_LIBRARY_ITEM_INGEST" | "OP_LOCAL_DOCUMENT_INGEST" | "OP_PLAN_DRAFT" | "OP_PRACTICE_REQUIREMENTS" | "OP_PRACTICE_PREPARE" | "OP_PRACTICE_CANCEL" | "OP_PRACTICE_ROUND_START" | "OP_PRACTICE_GRADING_RETRY";
         /** PurgeResultOut */
         PurgeResultOut: {
             /** Operations Deleted */
@@ -7410,6 +8872,27 @@ export interface components {
          * @enum {string}
          */
         SourceAnchorType: "AUDIO_SEGMENT" | "DOCUMENT_SEGMENT" | "USER_NOTE" | "CHAT_MESSAGE";
+        /**
+         * StepOutputRef
+         * @description 前一步骤输出的字段路径引用（工单 06 结果绑定注入）。
+         *
+         *     参数值不写死，而是指向计划内更早步骤的结果字段（如建课步骤的
+         *     ``course_id``）；执行时由推进 worker 解析为实际值并回填操作载荷。
+         *     引用即依赖：归一化后自动并入 depends_on（源步骤未成功本步骤跳过），
+         *     依赖本身仍只表达先后与成功。
+         */
+        StepOutputRef: {
+            /**
+             * Field
+             * @description 来源步骤结果的字段路径（点路径，如 course_id）
+             */
+            field: string;
+            /**
+             * Step
+             * @description 来源步骤在本计划内的索引（必须更早）
+             */
+            step: number;
+        };
         /** StudySourceOut */
         StudySourceOut: {
             /** Read Only */
@@ -7974,6 +9457,142 @@ export interface components {
             ok: boolean;
             /** Provider */
             provider: string;
+        };
+        /** WorkbenchItemOut */
+        WorkbenchItemOut: {
+            /** Course Id */
+            course_id?: string | null;
+            /** Draft Id */
+            draft_id?: string | null;
+            /** Draft Revision */
+            draft_revision?: number | null;
+            /** Error Code */
+            error_code?: string | null;
+            /** Goal Id */
+            goal_id?: string | null;
+            /** Id */
+            id: string;
+            /** Job Id */
+            job_id?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "goal" | "plan" | "proposal" | "run" | "generation" | "document";
+            /** Message Id */
+            message_id?: string | null;
+            /** Preview */
+            preview?: {
+                [key: string]: unknown;
+            } | null;
+            /** Proposal Id */
+            proposal_id?: string | null;
+            /** Proposal Type */
+            proposal_type?: string | null;
+            /** Retry Generation Id */
+            retry_generation_id?: string | null;
+            /** Run Id */
+            run_id?: string | null;
+            /** Status */
+            status: string;
+            /** Title */
+            title: string;
+            /** Turn Id */
+            turn_id?: string | null;
+            /** Version */
+            version?: number | null;
+        };
+        /** WorkbenchOut */
+        WorkbenchOut: {
+            /** Items */
+            items: components["schemas"]["WorkbenchItemOut"][];
+            /**
+             * Unavailable
+             * @default false
+             */
+            unavailable: boolean;
+        };
+        /** WorkspaceDocumentCreate */
+        WorkspaceDocumentCreate: {
+            /**
+             * Course Id
+             * @description 明确要求关联的课程，可不归课程
+             */
+            course_id?: string | null;
+            /**
+             * Request Id
+             * @description 稳定请求身份，重试保持相同值
+             */
+            request_id: string;
+            /**
+             * Session Id
+             * @description 明确要求关联的对话，可独立存在
+             */
+            session_id?: string | null;
+            /**
+             * Title
+             * @description 工作稿标题，不按标题去重
+             */
+            title: string;
+        };
+        /** WorkspaceDocumentCreated */
+        WorkspaceDocumentCreated: {
+            /** Document Id */
+            document_id: string;
+            /** Revision */
+            revision: number;
+        };
+        /** WorkspaceDocumentOut */
+        WorkspaceDocumentOut: {
+            /**
+             * Ai Edit
+             * @default false
+             */
+            ai_edit: boolean;
+            /** Body */
+            body: {
+                [key: string]: components["schemas"]["JsonValue"];
+            }[];
+            /** Course Id */
+            course_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Deleted At */
+            deleted_at?: string | null;
+            /** Format Version */
+            format_version: number;
+            /** Id */
+            id: string;
+            /** Revision */
+            revision: number;
+            /** Session Id */
+            session_id: string | null;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** WorkspaceDocumentSave */
+        WorkspaceDocumentSave: {
+            /** Base Revision */
+            base_revision: number;
+            /** Body */
+            body: {
+                [key: string]: components["schemas"]["JsonValue"];
+            }[];
+            /**
+             * Format Version
+             * @constant
+             */
+            format_version: 1;
+            /** Title */
+            title: string;
         };
     };
     responses: never;
@@ -9455,6 +11074,74 @@ export interface operations {
             };
         };
     };
+    notify_document_editing_api_chat_sessions_workbench_documents__document_id__revisions__revision__editing_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                document_id: string;
+                revision: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     get_chat_session_api_chat_sessions__session_id__get: {
         parameters: {
             query?: never;
@@ -9793,6 +11480,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContextHistoryOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_explicit_material_api_chat_sessions__session_id__context_materials_read_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContextReadRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContextReadOut"];
                 };
             };
             /** @description Forbidden */
@@ -10193,6 +11935,7 @@ export interface operations {
                 active_only?: boolean;
                 limit?: number;
                 before_seq_cursor?: string | null;
+                request_id?: string | null;
             };
             header?: {
                 "x-knowrealm-token"?: string | null;
@@ -10284,6 +12027,215 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatTurnOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_chat_workbench_api_chat_sessions__session_id__workbench_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkbenchOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_document_change_api_chat_sessions__session_id__workbench_document_changes__proposal_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                session_id: string;
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentChangeOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_plan_draft_change_api_chat_sessions__session_id__workbench_plan_draft_changes__proposal_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                session_id: string;
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDraftChangeOut"];
                 };
             };
             /** @description Forbidden */
@@ -12269,6 +14221,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlanOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_course_plan_api_courses__course_id__plans__plan_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                course_id: string;
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDeleteOut"];
                 };
             };
             /** @description Forbidden */
@@ -15518,6 +17540,182 @@ export interface operations {
             };
         };
     };
+    get_proposal_api_proposals__proposal_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentProposalOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_batch_draft_api_proposals__proposal_id__batch_draft_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchDraftOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_batch_draft_api_proposals__proposal_id__batch_draft_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchDraftSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchDraftOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    repreview_batch_plan_api_proposals__proposal_id__batch_repreview_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchRepreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentProposalOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     confirm_proposal_api_proposals__proposal_id__confirm_post: {
         parameters: {
             query?: never;
@@ -15591,7 +17789,7 @@ export interface operations {
             };
         };
     };
-    reject_proposal_api_proposals__proposal_id__reject_post: {
+    get_plan_draft_api_proposals__proposal_id__plan_draft_get: {
         parameters: {
             query?: never;
             header?: {
@@ -15603,6 +17801,366 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDraftOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    save_plan_draft_api_proposals__proposal_id__plan_draft_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanDraftSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDraftOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    plan_draft_references_api_proposals__proposal_id__plan_draft_references_get: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDraftReferences"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    restore_plan_draft_api_proposals__proposal_id__plan_draft_restore_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanDraftRestore"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDraftOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_plan_draft_revision_api_proposals__proposal_id__plan_draft_revisions__revision__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                proposal_id: string;
+                revision: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDraftOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reject_proposal_api_proposals__proposal_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ProposalRejectBody"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -20985,6 +23543,55 @@ export interface operations {
             };
         };
     };
+    read_learning_orbit_api_today_learning_orbit_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningOrbitOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     list_pending_summaries_api_today_pending_summaries_get: {
         parameters: {
             query?: never;
@@ -21287,6 +23894,426 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_documents_api_workspace_documents_get: {
+        parameters: {
+            query?: {
+                scope?: "CURRENT" | "ALL" | "DELETED";
+                session_id?: string | null;
+                query?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_document_api_workspace_documents_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceDocumentCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceDocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_answer_excerpt_api_workspace_documents_answer_excerpts_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerExcerptCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswerExcerptOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_excerpt_source_api_workspace_documents_answer_excerpts__excerpt_id__source_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                excerpt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswerSourceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    object_references_api_workspace_documents_object_references_get: {
+        parameters: {
+            query?: {
+                session_id?: string | null;
+                query?: string;
+            };
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObjectReferenceList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    object_reference_preview_api_workspace_documents_object_references__kind___object_id__get: {
+        parameters: {
+            query?: {
+                session_id?: string | null;
+            };
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                kind: "knowledge_point" | "quiz";
+                object_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObjectReferencePreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_document_api_workspace_documents__document_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceDocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_document_api_workspace_documents__document_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceDocumentSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceDocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    digest_sources_api_workspace_documents__document_id__digest_sources_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentDigestSources"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    document_history_api_workspace_documents__document_id__history_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentHistorySummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    manage_document_api_workspace_documents__document_id__manage_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentManagement"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentManagementResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    document_revision_api_workspace_documents__document_id__revisions__revision__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knowrealm-token"?: string | null;
+            };
+            path: {
+                document_id: string;
+                revision: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceDocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

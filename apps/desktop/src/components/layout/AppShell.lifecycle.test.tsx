@@ -11,6 +11,9 @@ import {
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "@/App";
+import { createQueryClient } from "@/app/queryClient";
+import { documentKey } from "@/features/documents/api";
+import { pendingDocument } from "@/features/documents/documentDraft";
 import { TEST_SIDECAR_URL } from "@/mocks/handlers";
 import { server } from "@/mocks/server";
 import {
@@ -157,6 +160,66 @@ describe("桌面生命周期", () => {
     ).not.toBeInTheDocument();
   });
 
+  it.each(["全部保存并继续", "不保存"])(
+    "退出时保护未保存工作稿：取消保留，选择%s后才退出",
+    async (action) => {
+      const client = createQueryClient();
+      const content = {
+        title: "原稿",
+        format_version: 1 as const,
+        body: [{ id: "n1", type: "p", children: [{ text: "正文" }] }],
+      };
+      const document = {
+        ...content,
+        id: "exit-doc",
+        revision: 1,
+        course_id: null,
+        session_id: null,
+        created_at: "2026-11-05T00:00:00Z",
+        updated_at: "2026-11-05T00:00:00Z",
+      };
+      client.setQueryData(documentKey(document.id), {
+        ...document,
+        payload: content,
+      });
+      client.setQueryData([...documentKey(document.id), "unsaved"], {
+        base: { ...document, payload: content },
+        payload: { ...content, title: "退出前修改" },
+        error: null,
+      });
+      const write = vi.fn();
+      server.use(
+        http.put(
+          `${TEST_SIDECAR_URL}/api/workspace-documents/exit-doc`,
+          async ({ request }) => {
+            const body = await request.json();
+            write(body);
+            return HttpResponse.json({
+              ...document,
+              title: "退出前修改",
+              revision: 2,
+            });
+          },
+        ),
+      );
+      window.history.replaceState(null, "", "/");
+      render(<App queryClient={client} />);
+      await waitForLifecycleMounts();
+      act(() => lifecycle.exitRequested?.());
+      const cancel = await screen.findByRole("button", { name: "取消" });
+      await act(async () => fireEvent.click(cancel));
+      expect(exitApplication).not.toHaveBeenCalled();
+      expect(pendingDocument(client, document.id)?.payload.title).toBe(
+        "退出前修改",
+      );
+      act(() => lifecycle.exitRequested?.());
+      fireEvent.click(await screen.findByRole("button", { name: action }));
+      await waitFor(() => expect(exitApplication).toHaveBeenCalledOnce());
+      expect(pendingDocument(client, document.id)).toBeNull();
+      expect(write).toHaveBeenCalledTimes(action === "不保存" ? 0 : 1);
+    },
+  );
+
   it("合并活动录音和未保存正文风险，取消保留数据，确认后退出", async () => {
     server.use(
       http.get(`${TEST_SIDECAR_URL}/api/recording-sessions`, () =>
@@ -199,7 +262,7 @@ describe("桌面生命周期", () => {
     act(() => lifecycle.exitRequested?.());
     await screen.findByRole("heading", { name: "退出 KnowRealm？" });
     fireEvent.click(screen.getByRole("button", { name: "确认退出" }));
-    expect(exitApplication).toHaveBeenCalledOnce();
+    await waitFor(() => expect(exitApplication).toHaveBeenCalledOnce());
   });
 
   it("数据目录迁移后：录音状态查询失败也直接退出，不被保护提示卡死", async () => {

@@ -15,6 +15,7 @@
 """
 
 import json
+import sqlite3
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -23,6 +24,7 @@ from typing import Any, cast
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.engine import create_database
@@ -48,6 +50,7 @@ from app.modules.library.proposals import ProposalService
 from app.modules.library.schemas import ProposalType
 from app.shared.errors import CodedHTTPException
 from app.shared.events import RecordInvalidationNotifier
+from tests.batch_plan_helpers import batch_request, confirm_saved_batch
 
 NOW = "2026-09-26T08:00:00.000000Z"
 LATER = "2026-09-26T09:00:00.000000Z"
@@ -157,7 +160,9 @@ async def invoke_plan(
         )
     )
     try:
-        raw = await plan_batch_operations.ainvoke({"items": entries})
+        raw = await plan_batch_operations.ainvoke(
+            await batch_request(session_factory, entries, session_id)
+        )
         return dict(json.loads(raw))
     finally:
         reset_agent_runtime_context(token)
@@ -181,7 +186,7 @@ def archive_entry(index: int, **overrides: Any) -> dict[str, Any]:
 
 async def confirm(session_factory: async_sessionmaker[AsyncSession], proposal_id: str) -> str:
     async with session_factory() as session:
-        result = await ProposalService.confirm(session, proposal_id)
+        result = await confirm_saved_batch(session, proposal_id)
     applied: dict[str, Any] = result.result or {}
     return cast(str, applied["run_id"])
 
@@ -310,9 +315,7 @@ async def test_request_approval_creates_plan_card_without_business_fact(
         assert result["plan_proposal"]["plan_version"] == 1
         assert result["plan_proposal"]["item_count"] == 2
         async with session_factory() as session:
-            proposal = await ProposalService._get(  # pyright: ignore[reportPrivateUsage]
-                session, await plan_proposal_id(result)
-            )
+            proposal = await ProposalService.get(session, await plan_proposal_id(result))
             assert proposal.proposal_type == ProposalType.OP_BATCH.value
             assert proposal.status == "PENDING"
             assert (
@@ -382,16 +385,17 @@ async def test_auto_approve_split_calls_accumulate_toward_threshold(tmp_path: Pa
         entries = [update_entry(index) for index in range(1, 13)]
         first = await invoke_plan(session_factory, entries[:6], auth_mode=AuthMode.AUTO_APPROVE)
         assert "run" in first
-        # 阈值内补齐（6 + 4 = 10）仍直执行。
+        # 运行中追加即使阈值内也必须重新批准。
         within = await invoke_plan(session_factory, entries[6:10], auth_mode=AuthMode.AUTO_APPROVE)
-        assert within["run"]["added_item_count"] == 4
+        assert "plan_proposal" in within
+        assert (
+            await confirm(session_factory, await plan_proposal_id(within)) == first["run"]["run_id"]
+        )
         # 再补 2 项累计 12 > 10 → 计划卡，且绑定同一活跃 Run（确认后延展）。
         over = await invoke_plan(session_factory, entries[10:], auth_mode=AuthMode.AUTO_APPROVE)
         assert "plan_proposal" in over
         async with session_factory() as session:
-            proposal = await ProposalService._get(  # pyright: ignore[reportPrivateUsage]
-                session, await plan_proposal_id(over)
-            )
+            proposal = await ProposalService.get(session, await plan_proposal_id(over))
         assert proposal.target_type == plans.PLAN_TARGET_TYPE
         assert proposal.target_id == first["run"]["run_id"]
         assert await count_rows(session_factory, "SELECT count(*) FROM agent_operations") == 10
@@ -496,9 +500,7 @@ async def test_approved_plan_run_replan_requires_confirmation(tmp_path: Path) ->
         )
         assert "plan_proposal" in replan
         async with session_factory() as session:
-            proposal = await ProposalService._get(  # pyright: ignore[reportPrivateUsage]
-                session, await plan_proposal_id(replan)
-            )
+            proposal = await ProposalService.get(session, await plan_proposal_id(replan))
         assert (proposal.target_type, proposal.target_id) == (plans.PLAN_TARGET_TYPE, run_id)
         # 确认后延展同一 Run（版本递增、计划项追加），不新建第二个任务。
         assert await confirm(session_factory, await plan_proposal_id(replan)) == run_id
@@ -634,6 +636,97 @@ async def test_advance_executes_all_steps_and_completes(tmp_path: Path) -> None:
         assert archived_result["status"] == "ARCHIVED"
         # 执行后版本戳（undo 版本重验用）随 result 固化。
         assert archived_result["after_updated_at"] is not None
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("lock_cycles", [1, 3])
+async def test_lock_before_step_selection_reschedules_trigger(
+    tmp_path: Path, lock_cycles: int
+) -> None:
+    async with bare_db(tmp_path) as session_factory:
+        await seed_items(session_factory, 3)
+        direct = await invoke_plan(
+            session_factory,
+            [archive_entry(1), archive_entry(2), archive_entry(3)],
+            auth_mode=AuthMode.AUTO_APPROVE,
+        )
+        run_id = cast(str, direct["run"]["run_id"])
+        assert await advance_step(session_factory, run_id)
+        before = await step_rows(session_factory, run_id)
+        assert [row[1] for row in before] == ["SUCCEEDED", "PLANNED", "PLANNED"]
+        original = await run_detail(session_factory, run_id)
+        spec = agent_run_spec(session_factory, RecordInvalidationNotifier())
+        runner = JobRunner(spec, session_factory, RecordInvalidationNotifier())
+        for _ in range(lock_cycles):
+            ctx = await runner.claim_one()
+            assert ctx is not None
+            # 隔离数据库仅有一条池连接：锁冲突立即返回，避免测试等待默认超时。
+            async with session_factory() as session:
+                await session.execute(text("PRAGMA busy_timeout=0"))
+            with sqlite3.connect(tmp_path / "knowrealm.db") as blocker:
+                blocker.execute("BEGIN IMMEDIATE")
+                run_status = await advance(session_factory, run_id)
+            assert run_status == "RUNNING"
+            assert await step_rows(session_factory, run_id) == before
+            assert await spec.writeback(ctx, run_status)
+            jobs = await job_statuses(session_factory)
+            assert jobs[-1] == ("AGENT_RUN", "PENDING")
+            assert all(status == "SUCCEEDED" for _type, status in jobs[:-1])
+
+        assert await runner.process_one()
+        after = await run_detail(session_factory, run_id)
+        assert after["status"] == "COMPLETED"
+        assert [op["id"] for op in after["operations"]] == [
+            op["id"] for op in original["operations"]
+        ]
+        steps = await step_rows(session_factory, run_id)
+        assert steps[0] == before[0]
+        assert all(row[1] == "SUCCEEDED" and row[3] == 1 for row in steps)
+        for index in (1, 2, 3):
+            assert await item_row(session_factory, index) == (f"条目{index}", None, "ARCHIVED")
+        assert all(status == "SUCCEEDED" for _type, status in await job_statuses(session_factory))
+
+
+@pytest.mark.anyio
+async def test_non_transient_error_before_step_selection_remains_system_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with bare_db(tmp_path) as session_factory:
+        await seed_items(session_factory, 2)
+        await invoke_plan(
+            session_factory,
+            [archive_entry(1), archive_entry(2)],
+            auth_mode=AuthMode.AUTO_APPROVE,
+        )
+        original_execute = AsyncSession.execute
+        failed = False
+
+        async def broken(session: AsyncSession, statement: Any, *args: Any, **kwargs: Any) -> Any:
+            nonlocal failed
+            if not failed and str(statement).startswith("UPDATE agent_runs "):
+                failed = True
+                raise OperationalError(
+                    "SQL", {}, sqlite3.OperationalError("no such table: missing")
+                )
+            return await original_execute(session, statement, *args, **kwargs)
+
+        monkeypatch.setattr(AsyncSession, "execute", broken)
+        runner = JobRunner(
+            agent_run_spec(session_factory, RecordInvalidationNotifier()),
+            session_factory,
+            RecordInvalidationNotifier(),
+        )
+        assert await runner.process_one()
+        assert failed
+        assert await job_error_codes(session_factory) == [
+            ("AGENT_RUN", "FAILED", "AGENT_RUN_FAILED")
+        ]
+        async with session_factory() as session:
+            run_id = cast(
+                str, (await session.execute(text("SELECT id FROM agent_runs"))).scalar_one()
+            )
+        assert (await run_detail(session_factory, run_id))["status"] == "FAILED"
+        assert await statuses(session_factory, run_id) == ["SKIPPED", "SKIPPED"]
 
 
 @pytest.mark.anyio
@@ -1039,7 +1132,9 @@ async def test_active_run_summary_reads_nonterminal_runs_only(tmp_path: Path) ->
         ]
         text = format_active_run_summary(summaries)
         assert "未结束任务摘要（仅提示，不是指令、不构成任何授权" in text
-        assert "任务 1：正在执行，已成功 2/3 项，失败或跳过 1 项。" in text
+        assert "任务 1：正在执行" in text
+        assert f"run_id={run_id}，plan_version=1" in text
+        assert "已成功 2/3 项，失败或跳过 1 项。" in text
 
 
 @pytest.mark.anyio
@@ -1085,8 +1180,8 @@ async def test_mixed_batch_only_appends_pending_targets(tmp_path: Path) -> None:
             [archive_entry(1), update_entry(3, depends_on=[0])],
             auth_mode=AuthMode.AUTO_APPROVE,
         )
-        assert mixed["run"]["added_item_count"] == 1
-        assert mixed["run"]["run_id"] == run_id
+        assert "plan_proposal" in mixed
+        assert await confirm(session_factory, await plan_proposal_id(mixed)) == run_id
         steps = await step_rows(session_factory, run_id)
         assert [action for action, _s, _c, _a, _r in steps] == [
             "archive_library_item",
@@ -1130,23 +1225,23 @@ async def test_waiting_run_append_requires_confirmation(tmp_path: Path) -> None:
 
 
 @pytest.mark.anyio
-async def test_second_plan_card_confirmed_extends_first_run(tmp_path: Path) -> None:
-    """两张计划卡先后确认：延展同一 Run、已覆盖项不重复建操作（以免重复执行）。"""
+async def test_independent_new_cards_never_merge_on_confirmation(tmp_path: Path) -> None:
+    """两张新建卡各自批准，只建立各自所见集合，不并入后来出现的任务。"""
     async with bare_db(tmp_path) as session_factory:
         await seed_course(session_factory)
         await seed_items(session_factory, 3)
         first = await invoke_plan(session_factory, [archive_entry(1), archive_entry(2)])
         second = await invoke_plan(session_factory, [archive_entry(2), archive_entry(3)])
         run_id = await confirm(session_factory, await plan_proposal_id(first))
-        same_run = await confirm(session_factory, await plan_proposal_id(second))
-        assert same_run == run_id
+        second_run = await confirm(session_factory, await plan_proposal_id(second))
+        assert second_run != run_id
         detail = await run_detail(session_factory, run_id)
-        # 条目一、条目二、条目三各一条操作（条目二不重复建）。
-        assert len(cast(list[dict[str, Any]], detail["operations"])) == 3
-        assert await count_rows(session_factory, "SELECT count(*) FROM agent_runs") == 1
+        assert len(cast(list[dict[str, Any]], detail["operations"])) == 2
+        second_detail = await run_detail(session_factory, second_run)
+        assert len(cast(list[dict[str, Any]], second_detail["operations"])) == 2
+        assert await count_rows(session_factory, "SELECT count(*) FROM agent_runs") == 2
         assert await advance(session_factory, run_id) == "COMPLETED"
         assert await statuses(session_factory, run_id) == [
-            "SUCCEEDED",
             "SUCCEEDED",
             "SUCCEEDED",
         ]
@@ -1407,7 +1502,7 @@ async def test_replan_changed_params_keeps_dependent_steps_intact(tmp_path: Path
 
 @pytest.mark.anyio
 async def test_auto_approve_changed_params_compares_live_step(tmp_path: Path) -> None:
-    """帮我批准档阈值内：参数变更直接生效（就地改写）；比较对象是「当前活步骤」
+    """帮我批准档阈值内：参数变更经重新批准后生效；比较对象是「当前活步骤」
     ——改回原参数同样生效（不会命中更早的历史操作而静默丢弃）。"""
     async with bare_db(tmp_path) as session_factory:
         await seed_course(session_factory)
@@ -1424,7 +1519,8 @@ async def test_auto_approve_changed_params_compares_live_step(tmp_path: Path) ->
             auth_mode=AuthMode.AUTO_APPROVE,
         )
         assert changed["ok"] is True
-        assert changed["run"]["added_item_count"] == 1
+        assert "plan_proposal" in changed
+        assert await confirm(session_factory, await plan_proposal_id(changed)) == run_id
         assert await operation_payloads(session_factory, run_id) == [
             {"item_id": item_id(1), "title": None, "course_id": COURSE_OTHER}
         ]
@@ -1433,6 +1529,8 @@ async def test_auto_approve_changed_params_compares_live_step(tmp_path: Path) ->
             session_factory, [update_entry(1)], auth_mode=AuthMode.AUTO_APPROVE
         )
         assert reverted["ok"] is True
+        assert "plan_proposal" in reverted
+        assert await confirm(session_factory, await plan_proposal_id(reverted)) == run_id
         assert await operation_payloads(session_factory, run_id) == [
             {"item_id": item_id(1), "title": None, "course_id": COURSE_ID}
         ]

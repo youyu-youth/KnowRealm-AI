@@ -29,14 +29,24 @@ from app.modules.agent.schemas import (
     PlanConfirmPayload,
     PlanConfirmResult,
     PlanConfirmStateSnapshot,
+    PlanRegeneratePayload,
 )
 from app.modules.course.service import CourseService
 from app.modules.course_brain.models import Concept
 from app.modules.course_brain.schemas import ConceptStatus
+from app.modules.learning_plan.drafts import PlanDraftService
 from app.modules.learning_plan.generation import constraints_for, shared_record_ids
 from app.modules.learning_plan.models import LearningGoal
-from app.modules.learning_plan.scheduling import ScheduleInfeasible, local_today, pack_schedule
-from app.modules.learning_plan.schemas import PlanConfirmCore, PlanRegenerateCore
+from app.modules.learning_plan.scheduling import (
+    ScheduleInfeasible,
+    local_today,
+    pack_schedule,
+    require_daily_limit,
+)
+from app.modules.learning_plan.schemas import (
+    PlanConfirmCore,
+    PlanRegenerateCore,
+)
 from app.modules.learning_plan.service import GoalService, PlanService
 from app.modules.library.models import AgentProposal
 from app.modules.library.proposals import register_draft_edit_validator
@@ -79,6 +89,14 @@ async def capture_plan_confirm_state(
     await PlanService.require_no_active(session, goal.id)
     await require_records_visible(session, goal.course_id, payload)
     await require_concepts_visible(session, goal.course_id, payload)
+    require_daily_limit(
+        [
+            (item.scheduled_date, item.estimated_minutes)
+            for phase in payload.phases
+            for item in phase.items
+        ],
+        payload.daily_limit_minutes,
+    )
     course = await CourseService.get(session, goal.course_id)
     return PlanConfirmStateSnapshot(
         updated_at=goal.updated_at,
@@ -115,8 +133,13 @@ async def validate_plan_draft_edit(
     编辑后的排期不要求与确定性铺排逐位一致（那是模型转述漂移的提交时
     防线）；每日总量与 daily_minutes 的一致性同样不强制——显式编辑即用户
     主权，边界只保「不落在区间外」。"""
+    schema = (
+        PlanRegeneratePayload
+        if proposal.proposal_type == "OP_PLAN_REGENERATE"
+        else PlanConfirmPayload
+    )
     try:
-        payload = PlanConfirmPayload.model_validate(edited_payload)
+        payload = schema.model_validate(edited_payload)
     except ValidationError as exc:
         raise CodedHTTPException(
             code="PLAN_DRAFT_INVALID",
@@ -127,7 +150,7 @@ async def validate_plan_draft_edit(
     # 排序）：换了目标时可见性与期限会按新目标误校验、审计 target 仍记原
     # 目标——下游快照比对虽拦得住落库，但提案会被污染成 FAILED＋误导性的
     # STALE（编辑非法应保持 PENDING），故在编辑校验器内直接拒绝。
-    original = parse_operation_payload(proposal.payload_json, PlanConfirmPayload)
+    original = parse_operation_payload(proposal.payload_json, schema)
     if payload.goal_id != original.goal_id:
         raise CodedHTTPException(
             code="PLAN_DRAFT_INVALID",
@@ -139,8 +162,18 @@ async def validate_plan_draft_edit(
     await require_concepts_visible(session, goal.course_id, payload)
     today = local_today()
     deadline = date.fromisoformat(goal.target_date) if goal.target_date is not None else None
+    inherited: set[str] = (
+        {
+            item.model_dump_json()
+            for phase in original.phases
+            for item in phase.items
+            if item.user_locked
+        }
+        if proposal.proposal_type == "OP_PLAN_REGENERATE"
+        else set()
+    )
     for item in (i for phase in payload.phases for i in phase.items):
-        if item.scheduled_date < today:
+        if item.scheduled_date < today and item.model_dump_json() not in inherited:
             raise CodedHTTPException(
                 code="PLAN_DRAFT_INVALID",
                 status_code=422,
@@ -251,8 +284,10 @@ def _require_schedule_matches(payload: PlanConfirmPayload, goal: LearningGoal, t
     minutes = [item.estimated_minutes for phase in payload.phases for item in phase.items]
     claimed = [item.scheduled_date for phase in payload.phases for item in phase.items]
     assert claimed, "schema 保证至少一个计划项"
+    if payload.daily_limit_minutes is not None:
+        require_daily_limit(list(zip(claimed, minutes, strict=True)), payload.daily_limit_minutes)
     try:
-        expected = pack_schedule(minutes, constraints_for(goal, today))
+        expected = pack_schedule(minutes, constraints_for(goal, today, payload.daily_limit_minutes))
     except ScheduleInfeasible as exc:
         raise CodedHTTPException(
             code="PLAN_SCHEDULE_INFEASIBLE",
@@ -296,7 +331,9 @@ async def apply_plan_confirm(
             status_code=409,
             detail="目标已完结或归档，只有进行中的目标可以制定计划",
         )
-    plan = await PlanService.confirm_core(session, goal, payload)
+    plan = await PlanService.confirm_core(
+        session, goal, payload, item_ids=await PlanDraftService.item_ids(session, _execution_id)
+    )
     dates = sorted(item.scheduled_date for phase in payload.phases for item in phase.items)
     return PlanConfirmResult(
         plan_id=plan.id,
@@ -323,4 +360,6 @@ register_operation(
         undo_reason="计划确认暂不在撤销范围；调整或重生成用 update_plan_item / regenerate_plan",
     )
 )
-register_draft_edit_validator(ProposalType.OP_PLAN_CONFIRM, validate_plan_draft_edit)
+register_draft_edit_validator(
+    ProposalType.OP_PLAN_CONFIRM, validate_plan_draft_edit, lifecycle=PlanDraftService()
+)

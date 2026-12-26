@@ -4,7 +4,7 @@ import json
 from typing import Any, cast
 
 from pydantic import BaseModel
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -22,7 +22,7 @@ from app.modules.agent.context_budget.schemas import (
 )
 from app.modules.agent.models import ChatMessage
 from app.modules.agent.runtime import current_agent_runtime
-from app.modules.agent.schemas import ChatRole
+from app.modules.agent.schemas import ChatRole, ChatScope
 from app.modules.agent.session_service import ChatSessionService
 from app.modules.agent.turns.models import ChatTurn
 from app.modules.agent.turns.schemas import ChatTurnStatus
@@ -257,9 +257,41 @@ async def capture_rule_state(
                 )
         else:
             kind, _, target = change.source_id.partition(":")
+            if kind == "document":
+                from app.modules.workspace_document.service import WorkspaceDocumentService
+
+                document = await WorkspaceDocumentService.get(session, target)
+                version = str(document.revision)
+                if version != change.source_version:
+                    raise CodedHTTPException(
+                        code="CONTEXT_SOURCE_STALE", status_code=409, detail="稿件修订已变化"
+                    )
+                return RuleStateSnapshot(
+                    version=state.version,
+                    segment=state.segment,
+                    rules=rules,
+                    source_version=version,
+                )
+            explicit = await session.scalar(
+                text(
+                    "SELECT 1 FROM chat_turns t, "
+                    "json_each(t.execution_json, '$.bound_input.materials') m "
+                    "WHERE t.session_id = :sid "
+                    "AND json_extract(m.value, '$.source_id') = :source "
+                    "UNION ALL SELECT 1 FROM chat_turns t, "
+                    "json_each(t.execution_json, '$.bound_input.documents') d, "
+                    "json_each(d.value, '$.source_ids') s "
+                    "WHERE t.session_id = :sid AND s.value = :source LIMIT 1"
+                ),
+                {"sid": session_id, "source": change.source_id},
+            )
             _, _, version = await LibraryRetrievalService.read_source(
                 session,
-                RetrievalScope(chat.scope, chat.record_id, chat.library_item_id, chat.course_id),
+                RetrievalScope(ChatScope.ALL)
+                if explicit
+                else RetrievalScope(
+                    chat.scope, chat.record_id, chat.library_item_id, chat.course_id
+                ),
                 kind,
                 target,
             )

@@ -1,5 +1,8 @@
+import { ProposalPanel } from "./ProposalPanel";
+import { ProposalActions } from "./ProposalActions";
+import { ProposalReceipt } from "./ProposalReceipt";
 import { useState } from "react";
-import { Check, X } from "lucide-react";
+import { Brain } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   libraryApi,
@@ -66,59 +69,48 @@ export function ChatMemoryProposalCard({
   };
 
   return (
-    <section
-      aria-label={t("chat.memory.panelTitle")}
-      className="border-border/60 mt-2 flex flex-col gap-2 rounded-md border px-3 py-2"
+    <ProposalPanel
+      title={t("chat.memory.proposalTitle")}
+      icon={proposals.length ? Brain : undefined}
     >
-      {decided.map((proposal) => (
-        <p
-          key={proposal.proposalId}
-          className="text-label text-muted-foreground"
-        >
-          {decisions[proposal.proposalId] === "APPLIED"
-            ? t("chat.memory.proposalAccepted")
-            : t("chat.memory.proposalRejected")}
-        </p>
-      ))}
-      <ul className="flex flex-col gap-1.5">
+      <ul className="divide-border divide-y empty:hidden">
         {proposals.map((proposal) => {
           const items = proposal.items.join(t("chat.memory.usedSeparator"));
           return (
             <li
               key={proposal.proposalId}
-              className="bg-surface-subtle flex flex-wrap items-center gap-2 rounded-md px-2.5 py-1.5"
+              className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0"
             >
-              <span className="text-label text-ink min-w-0 flex-1">
-                {t("chat.memory.proposalPrefix")}
-                {items}
-              </span>
-              <button
-                type="button"
-                className="hover:bg-surface-raised rounded p-1"
-                aria-label={t("chat.memory.accept", { items })}
-                disabled={busyId !== null}
-                onClick={() => decide(proposal.proposalId, true)}
-              >
-                <Check className="size-3.5" aria-hidden />
-              </button>
-              <button
-                type="button"
-                className="hover:bg-surface-raised rounded p-1"
-                aria-label={t("chat.memory.reject", { items })}
-                disabled={busyId !== null}
-                onClick={() => decide(proposal.proposalId, false)}
-              >
-                <X className="size-3.5" aria-hidden />
-              </button>
+              <span className="min-w-0 flex-auto basis-48">{items}</span>
+              <ProposalActions
+                accept={t("chat.memory.remember")}
+                reject={t("chat.operationProposal.decline")}
+                acceptLabel={t("chat.memory.accept", { items })}
+                rejectLabel={t("chat.memory.reject", { items })}
+                busy={busyId !== null}
+                onDecide={(accept) => decide(proposal.proposalId, accept)}
+              />
             </li>
           );
         })}
       </ul>
+      {decided.map((proposal) => (
+        <ProposalReceipt
+          key={proposal.proposalId}
+          applied={decisions[proposal.proposalId] === "APPLIED"}
+        >
+          <p>
+            {decisions[proposal.proposalId] === "APPLIED"
+              ? t("chat.memory.proposalAccepted")
+              : t("chat.memory.proposalRejected")}
+          </p>
+        </ProposalReceipt>
+      ))}
       {error ? (
         <p role="alert" className="text-destructive text-label">
           {error}
         </p>
       ) : null}
-    </section>
+    </ProposalPanel>
   );
 }

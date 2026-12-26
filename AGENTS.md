@@ -21,8 +21,6 @@ KnowRealm 是一个面向个人学习与工作的 **通用 Agent 工作台**。
 
 > **功能设计不仅要考虑“用户怎么操作”，还必须考虑“Agent 怎么自动完成”。**
 
-**一句话**：开源的个人学习工作台——把课堂录音、音频、文档、粘贴文本和闪念速记统一"捕获"，自动转化为可编辑、可追溯的学习资产（总结 / 知识点 / 习题 / 复习资料），提供基于内容的 AI 对话问答；内置通用 Agent，用户通过自然语言描述意图，指挥 Agent 自动化执行任务。
-
 - **给谁用**：一切学习知识的人（学生、程序员、上班族、终身学习者）.
 - **产品定位（本地优先）**：数据全部落在用户可见、可搬移的本地目录；零部署（.msi 即用）、无账号、桌面端永不强制登录（ADR-0014）。**新能力先过两问**：① 数据是否落在本地可见可搬移的目录？② 是否要求用户多装任何东西？
 - **通用 Agent（自动化执行）**：用户通过自然语言描述指挥 Agent 自动化完成任务（受控写路径 + 确认卡 + 回执，见扩展文档 §44 / ADR-0026）
@@ -42,15 +40,25 @@ KnowRealm 是一个面向个人学习与工作的 **通用 Agent 工作台**。
 
 > 文档惯例：评审定稿即升版并**重命名文件**；改版本号须同步全部交叉引用（PRD / 技术栈 / GLOSSARY.md / 扩展设计文档头部），历史"变更记录"行是史实、不改动。重大技术决策落 ADR（编号递增）；与既有 ADR 冲突须显式提出，不得默默覆盖。
 
+### 多 Agent 设计与协作
+
+- **先评估，再拆分**：新功能在方案或工单中说明是否需要多 Agent 协作。先查现有 Agent、Tool 和领域 Service，按上文的能力接入检查选择复用路径。现有 Agent 能处理时沿用单 Agent。新增独立 Agent 时，说明独立入口或工具、上下文、权限隔离的必要性，以及现有配置为何无法满足。
+- **明确分工与调用**：显式指定 Agent 的请求直达对应入口。需要协作时，写明谁拆解、谁执行、谁汇总，以及委派条件和调用方向。沿用 LangGraph 统一编排和共享 DeepAgents 装配，专业 Agent 的直接调用与委派复用同一套角色和工具配置。
+- **明确交接与状态**：沿用 [ADR-0030](docs/adr/0030-bounded-professional-agents-and-durable-delegation.md) 的受控一级委派。交接契约写明任务、资料范围、结构化结果及失败反馈。父子执行状态独立，只传递任务所需的冻结输入和已校验结果。图检查点负责等待与恢复，委派结果以业务库记录为准。
+- **维护系统提示词**：写清角色职责、输入范围、输出要求、工具使用条件，以及信息不足或失败时如何反馈。沿用现有系统提示词装配和版本记录，行为变更时同步更新对应版本。工具权限、参数和结构化输出由程序校验。
+- **核对架构兼容**：新增或调整 Agent 前，按 ADR-0030 核对职责、工具权限、资料范围和父子预算。涉及既有会话或任务时，说明兼容与恢复方式。超出现有委派边界的设计先走架构决策流程。
+
 <!-- CODEGRAPH_START -->
 ## CodeGraph
 
 In repositories indexed by CodeGraph (a `.codegraph/` directory exists at the repo root), reach for it BEFORE grep/find or reading files when you need to understand or locate code:
 
-- **MCP tool** (when available): `codegraph_explore` answers most code questions in one call — the relevant symbols' verbatim source plus the call paths between them, including dynamic-dispatch hops grep can't follow. Name a file or symbol in the query to read its current line-numbered source. If it's listed but deferred, load it by name via tool search.
+- **MCP tool** (when available): `codegraph_codegraph_explore` answers most code questions in one call — the relevant symbols' verbatim source plus the call paths between them, including dynamic-dispatch hops grep can't follow. Name a file or symbol in the query to read its current line-numbered source. If it's listed but deferred, load it by name via tool search.
 - **Shell** (always works): `codegraph explore "<symbol names or question>"` prints the same output.
 
 If there is no `.codegraph/` directory, skip CodeGraph entirely — indexing is the user's decision.
+
+OpenCode puts the MCP server's key in front of each tool's name, so it lists this tool as `codegraph_codegraph_explore` where other agents list `codegraph_explore`; if the server is registered under another key, that key replaces the first `codegraph_`.
 <!-- CODEGRAPH_END -->
 
 
@@ -63,6 +71,13 @@ If there is no `.codegraph/` directory, skip CodeGraph entirely — indexing is 
 - 同仓多会话并行时：pytest 各自独立 basetemp（互踩会产生伪失败）、提交点名 add、git mv 后用 `--follow` 核对
 - 启动任何测试、按改动检查、基点安装或复测前，先读 `docs/agents/validation.md`；测试使用其中统一入口与顺序约束，范围检查入口为 `scripts/check-changed.ps1`，CI 接线见 `.github/workflows/check.yml`。
 
+## 验证顺序与快速回归
+
+- 验收安装包或旧版本时，使用本次专用数据目录，保留用户原有数据；临时切换桌面配置前备份，结束后恢复并核对。配置恢复失败须明确报告。
+- 代码改动后先运行覆盖本次改动的现有关键回归和相关类型检查；相关检查通过、Code Review 修复完成且源码稳定后，再执行本任务要求的最终全量测试。全量后如再修改业务代码，补跑受影响回归，并注明全量结果对应的源码版本。
+- 校验当前提示词版本的传递或持久化时，与生产导出的版本常量比对，避免在测试中重复硬编码当前版本号；历史兼容用例保留显式历史版本。
+- 新增或调整 CI 验证接线时，优先在现有 `checks` 工作流中按变更路径运行已有关键回归；明确区分自动执行的检查与仅手动触发的全量测试。
+
 ## 按任务定位功能入口
 
 下列路径相对仓库根目录；用于定位现有实现，不代表对应功能已完成全部验收。进入前后端目录后，继续阅读该目录的 `AGENTS.md`。
@@ -70,6 +85,7 @@ If there is no `.codegraph/` directory, skip CodeGraph entirely — indexing is 
 | 任务 | 优先入口 | 职责边界 |
 | --- | --- | --- |
 | 聊天提交、订阅、停止与返回会话 | `apps/desktop/src/features/chat/useChatTurns.ts`；`backend/app/modules/agent/turns/` | ChatTurn 管一次回答生成；历史消息查询与过程投影见 `agent/message_service.py`，Agent 装配见 `agent/graph.py` |
+| 工作稿与对话总结 | [工作台规格](.scratch/chat-workbench/spec.md)及[对应工单](.scratch/chat-workbench/issues/) | 改动编辑、引用、总结或文稿转学习资产时，先读规格和对应工单，再查[桌面端](apps/desktop/AGENTS.md#文稿与工作台入口)与[后端](backend/AGENTS.md#文稿与工作台入口)的「文稿与工作台入口」 |
 | Agent 身份与知识委派 | `backend/app/modules/agent/agents.py`、`graph.py`、`delegations/`；`apps/desktop/src/features/chat/api/agents.ts` | 固定身份、共享装配与持久委派分别在此定位；修改能力边界或协作流程前读 ADR-0030，具体入口见前后端 AGENTS.md |
 | Agent 工具与受控写操作 | `backend/app/modules/agent/tools/`、`middleware/`、`operations/registry.py`；`backend/app/modules/library/proposals.py` | Tool 表达能力，Middleware 拦截调用，注册表与提案框架连接受控执行；业务规则复用领域 Service |
 | 多步业务执行、等待、取消与恢复 | `backend/app/modules/agent/runs/worker.py`；`backend/app/modules/jobs/runner.py`；`backend/app/main.py` | Run 管业务执行，ProcessingJob 管调度；启动装配与恢复接线在 lifespan，不能只检查执行体 |
@@ -111,7 +127,7 @@ If there is no `.codegraph/` directory, skip CodeGraph entirely — indexing is 
 7. desktop端界面的修改都需要考虑到多主题的适配和兼容
 8. 新增 HTTP 错误码时，同步登记 `docs/后端错误码清单.md` 与 `zh.json`、`en.json` 的 `errors`；三方登记防线见 `backend/tests/test_error_code_guard.py`
 9. 实现工单产生的临时测试文件或者日志文件不要git commit 或者 git add
-
+10. **设计或创建对应的桌面端ui时，使用 impeccable skill 进行设计 的并遵循相关的规范要求**
 
 
 ## 项目交接原则(遵循)
@@ -133,25 +149,14 @@ If there is no `.codegraph/` directory, skip CodeGraph entirely — indexing is 
 - `.claude/rules/data-layer.md` 要求迁移只写 DDL，但 `backend/migrations/0040_web_fetch_plan_draft_recovery_budget.sql` 已使用 UPDATE 回填存量任务。此处仅登记冲突；涉及同类迁移时明确提出处理方案，不自行扩大例外范围。
 
 
-
 ## DESIGN.md
 
 遵循 DESIGN.md 文件 的ui产品风格设计
 
 
-
-## 约束
-- 有关前端的操作必须放到前端来实现，即tauri原生已经支持的实现，不要重复造轮子
-
-
 ## 工具(tools)使用习惯，重要原则
-
 - 代码定位按上方 CodeGraph 节执行；工具输出预算与桌面浏览器预检见 `docs/agents/validation.md`“工具输出与浏览器预检”。
-- 当需要爬取网页数据的时候，你可以使用firecrawl 相关工具来进行爬取
 - 技术文档查询时，使用 context7 mcp 来查询 文档
-- 如果使用 lsp 工具更为高效，如 pyright-lsp，则使用它
-- 涉及到浏览器交互的操作，优先使用 browser-use mcp 工具.或者 playwright 插件
-
 
 
 ## git 规范

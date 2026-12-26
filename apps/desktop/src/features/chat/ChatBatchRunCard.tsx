@@ -1,3 +1,5 @@
+import { ProposalPanel } from "./ProposalPanel";
+import { ListChecks } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -39,16 +41,10 @@ export function ChatBatchRunCard({ sessionId }: { sessionId: string }) {
     return null;
   }
   return (
-    <section
-      aria-label={t("agent.run.panelTitle")}
-      className="border-border/60 mt-2 flex flex-col gap-2 rounded-md border px-3 py-2"
-    >
-      <p className="text-label text-muted-foreground">
-        {t("agent.run.panelTitle")}
-      </p>
+    <ProposalPanel title={t("agent.run.panelTitle")} icon={ListChecks}>
       {runs.map((run) => (
         <AgentRunProgress key={run.id} runId={run.id} />
       ))}
-    </section>
+    </ProposalPanel>
   );
 }

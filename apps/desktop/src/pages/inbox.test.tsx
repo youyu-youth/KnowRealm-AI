@@ -378,6 +378,22 @@ describe("收件箱", () => {
     expect(next).toBeDisabled();
     fireEvent.click(previous);
     expect(next).toBeEnabled();
+    const toggle = within(tray).getByRole("button", { name: "展开课程列表" });
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveAccessibleName("收起课程列表");
+    expect(next).not.toBeInTheDocument();
+    fireEvent.click(within(tray).getByRole("button", { name: "隐藏归类栏" }));
+    expect(
+      within(tray).queryByRole("group", { name: "归类到课程" }),
+    ).toBeNull();
+    fireEvent.click(within(tray).getByRole("button", { name: "显示归类栏" }));
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(
+      within(tray).getByRole("button", { name: "查看下一组课程" }),
+    ).toBeEnabled();
     fireEvent.click(screen.getByRole("checkbox", { name: "选择 速记标题" }));
     fireEvent.click(
       within(tray).getByRole("button", { name: "归类所选内容到 课程 7" }),
@@ -599,6 +615,7 @@ describe("收件箱桌面交互", () => {
     const data = new Map<string, string>();
     return {
       types: ["application/x-knowrealm-inbox"],
+      setDragImage: vi.fn(),
       setData: (type: string, value: string) => data.set(type, value),
       getData: (type: string) => data.get(type) ?? "",
       effectAllowed: "",
@@ -656,6 +673,44 @@ describe("收件箱桌面交互", () => {
         value: oldWidth,
       });
     }
+  });
+
+  it("翻页后可调整每页条数，保留勾选并从地址恢复", async () => {
+    server.use(
+      http.get(`${TEST_SIDECAR_URL}/api/inbox`, () =>
+        HttpResponse.json(
+          Array.from({ length: 7 }, (_, i) =>
+            inboxRecord(`note-${i}`, { title: `笔记${i}` }),
+          ),
+        ),
+      ),
+    );
+    renderAt("/inbox?sort=title");
+    const rows = () => screen.getAllByRole("checkbox", { name: /^选择 笔记/ });
+    await screen.findByText("第 1 / 2 页");
+    expect(rows()).toHaveLength(5);
+    fireEvent.click(screen.getByRole("checkbox", { name: "选择本页全部内容" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+    await screen.findByText("第 2 / 2 页");
+    expect(rows()).toHaveLength(2);
+    expect(rows()[0]).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(screen.getByRole("combobox", { name: "每页条数" }));
+    const option = await screen.findByRole("option", { name: "每页 10 条" });
+    fireEvent.pointerDown(option);
+    fireEvent.pointerUp(option);
+    fireEvent.click(option);
+    await screen.findByText("第 1 / 1 页");
+    expect(rows()).toHaveLength(7);
+    expect(rows()[0]).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("button", { name: "下一页" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("tab", { name: "列表" }));
+    await waitFor(() => expect(window.location.search).toContain("view=list"));
+    const address = window.location.pathname + window.location.search;
+    expect(address).toContain("pageSize=10");
+    cleanup();
+    renderAt(address);
+    await screen.findByText("第 1 / 1 页");
+    expect(rows()).toHaveLength(7);
   });
 
   it("桌面与列表切换保留选择、筛选和排序，刷新 URL 可恢复", async () => {
@@ -767,11 +822,20 @@ describe("收件箱桌面交互", () => {
     expect(card).not.toBeNull();
     const dataTransfer = transfer();
     fireEvent.dragStart(card as HTMLElement, { dataTransfer });
+    expect(dataTransfer.setDragImage).toHaveBeenCalledOnce();
+    const preview = dataTransfer.setDragImage.mock.calls[0][0];
+    expect(preview).toHaveTextContent("较早速记");
+    expect(preview).toHaveTextContent("已选择 2 项");
+    expect(preview.querySelector(".inbox-card-preview")).not.toBeNull();
+    expect(card).toHaveAttribute("data-dragging");
     const target = screen.getByRole("button", {
       name: "归类所选内容到 操作系统",
     });
     fireEvent.dragOver(target, { dataTransfer });
+    expect(target).toHaveAttribute("data-drop-active");
     fireEvent.drop(target, { dataTransfer });
+    expect(card).not.toHaveAttribute("data-dragging");
+    expect(preview).toBeEmptyDOMElement();
     const dialog = await screen.findByRole("dialog", { name: "归类 2 项内容" });
     expect(
       within(dialog).getByRole("combobox", { name: "所属课程" }),

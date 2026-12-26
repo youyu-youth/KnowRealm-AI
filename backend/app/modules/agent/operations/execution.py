@@ -130,9 +130,11 @@ async def execute_confirmed_operation(
     return result.model_dump(mode="json")
 
 
-def _run_operation_authorized(run: AgentRun, spec: OperationSpec[Any, Any]) -> bool:
+def _run_operation_authorized(
+    run: AgentRun, operation: AgentOperation, spec: OperationSpec[Any, Any]
+) -> bool:
     """显式批准计划保留批准依据；档位授权只允许取更严格的会话覆盖。"""
-    if run.proposal_id is not None:
+    if run.proposal_id is not None or operation.proposal_id is not None:
         return True
     mode = AuthMode(run.auth_mode)
     if run.session_id is not None:
@@ -166,7 +168,7 @@ class _RunExecution:
     execution_id: str
 
     async def prepare(self, session: AsyncSession, spec: OperationSpec[Any, Any]) -> BaseModel:
-        if not _run_operation_authorized(self.run, spec):
+        if not _run_operation_authorized(self.run, self.operation, spec):
             raise RunOperationBlocked("OPERATION_APPROVAL_REQUIRED")
         operation = self.operation
         params = operation_params(operation)

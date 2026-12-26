@@ -1,4 +1,7 @@
 :root {
+  --workbench-canvas: var(--canvas);
+  --workbench-accent: light-dark(#28665e, #9ad4c4);
+  --workbench-accent-soft: light-dark(#e0ede6, #2b443a);
   --course-accent: light-dark(#68734e, #bccb99);
   --course-soft: color-mix(in oklch, var(--course-accent) 8%, var(--paper));
   --library-ink: light-dark(#111b49, #e3e8ff);
@@ -517,6 +520,8 @@
 :root[data-theme="DARK_INK"],
 :root[data-theme="LIGHT_RETRO_WARM"],
 :root[data-theme="DARK_TOKYO_NIGHT"] {
+  --workbench-accent: var(--learning);
+  --workbench-accent-soft: var(--learning-soft);
   --filter-active-background: var(--primary);
   --filter-active-foreground: var(--primary-foreground);
   --color-blue-50: var(--chat-accent-soft);

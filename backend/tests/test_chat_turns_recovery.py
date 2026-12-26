@@ -27,6 +27,7 @@ from langgraph.types import Send
 from app.db.engine import create_database
 from app.db.migrations import run_migrations
 from app.main import create_app
+from app.modules.agent.graph import CHAT_GRAPH_VERSION
 from app.modules.agent.runtime import (
     AgentRuntimeContext,
     bind_agent_runtime_context,
@@ -875,8 +876,12 @@ async def test_t09_multi_effect_third_committed_only_completes_rest(
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize(
+    "stored_graph_version",
+    [CHAT_GRAPH_VERSION, "chat-graph-v22", "chat-graph-v21", "chat-graph-v20"],
+)
 async def test_t10_graph_done_assistant_missing_backfills_without_model(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stored_graph_version: str | None
 ) -> None:
     def _keep_checkpoint(mp: pytest.MonkeyPatch) -> None:
         async def _noop_delete_thread(self: Any, _thread_id: str) -> None:
@@ -909,6 +914,12 @@ async def test_t10_graph_done_assistant_missing_backfills_without_model(
                 (turn_id,),
             )
             await connection.execute("DELETE FROM chat_turn_events WHERE turn_id = ?", (turn_id,))
+            if stored_graph_version is not None:
+                await connection.execute(
+                    "UPDATE chat_turns SET execution_json = "
+                    "json_set(execution_json, '$.graph_version', ?) WHERE id = ?",
+                    (stored_graph_version, turn_id),
+                )
             await connection.execute(
                 "INSERT INTO processing_jobs (id, job_type, status, progress, attempts,"
                 " max_attempts, input_json, created_at, updated_at)"
@@ -921,6 +932,11 @@ async def test_t10_graph_done_assistant_missing_backfills_without_model(
     async with recovery_app(tmp_path, monkeypatch) as (_app2, client2, captured2):
         resumed = await client2.post(f"/api/chat-turns/{turn_id}/resume", json={})
         assert resumed.status_code == 200
+        if stored_graph_version != CHAT_GRAPH_VERSION:
+            waiting = await wait_stable_status(client2, turn_id, ("WAITING_USER",))
+            assert waiting["waiting_reason"]["kind"] == "GRAPH_INCOMPATIBLE"
+            assert captured2 == []
+            return
         final = await wait_terminal(client2, turn_id)
         assert final["status"] == "COMPLETED"
         assert final["output_text"] == "回答完成了"

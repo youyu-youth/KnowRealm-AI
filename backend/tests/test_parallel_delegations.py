@@ -515,7 +515,12 @@ async def test_reverse_completion_rejects_third_child_and_nested_delegation(
                 "RUNNING",
             }
             assert len(captured) == 4
-            nested = next(m for m in captured[-1] if isinstance(m, ToolMessage))
+            nested = next(
+                m
+                for request in captured
+                for m in request
+                if isinstance(m, ToolMessage) and m.tool_call_id == "nested"
+            )
             assert nested.status == "error" and nested.name == "delegate_knowledge"
             assert not state["output_text"]
             from app.modules.agent.turns.service import ChatTurnService
@@ -709,7 +714,7 @@ async def test_parent_input_validates_report_contract_and_branch_binding(
 async def test_long_reports_remain_readable_after_budget_projection(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from test_conversation_compaction import configure
+    from test_conversation_compaction import configure_for_input
     from test_shared_refs import COURSE_ML, REC_ML_PAPER, seed_full_corpus
 
     from app.modules.agent.context_budget.retrieval import validate_read_results
@@ -726,7 +731,7 @@ async def test_long_reports_remain_readable_after_budget_projection(
         await seed_full_corpus(factory)
         route_model(monkeypatch, routes)
         sid = await create_session(client, scope="COURSE", course_id=COURSE_ML)
-        await configure(client, 60000)
+        await configure_for_input(client, sid, "root:long", headroom=4000)
         tid = (await submit(client, sid, "root:long", request_id="parallel-long")).json()["id"]
         result = await wait_terminal(client, tid)
         assert result["status"] == "COMPLETED", result

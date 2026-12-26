@@ -734,6 +734,185 @@
         "title": "AgentRunOut",
         "type": "object"
       },
+      "AnswerCitationStatus": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "citation": {
+            "$ref": "#/components/schemas/ChatCitationOut"
+          }
+        },
+        "required": [
+          "citation",
+          "available"
+        ],
+        "title": "AnswerCitationStatus",
+        "type": "object"
+      },
+      "AnswerExcerptCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_content": {
+            "maxLength": 2000000,
+            "minLength": 1,
+            "title": "Expected Content",
+            "type": "string"
+          },
+          "message_id": {
+            "format": "uuid",
+            "title": "Message Id",
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "selection": {
+            "anyOf": [
+              {
+                "maxLength": 100000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selection"
+          },
+          "session_id": {
+            "format": "uuid",
+            "title": "Session Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "session_id",
+          "message_id",
+          "expected_content"
+        ],
+        "title": "AnswerExcerptCreate",
+        "type": "object"
+      },
+      "AnswerExcerptOut": {
+        "additionalProperties": false,
+        "properties": {
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/ChatCitationOut"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "content_version": {
+            "title": "Content Version",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_selection": {
+            "title": "Is Selection",
+            "type": "boolean"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "source_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Source Ids",
+            "type": "array"
+          },
+          "turn_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turn Id"
+          }
+        },
+        "required": [
+          "id",
+          "session_id",
+          "message_id",
+          "turn_id",
+          "content_version",
+          "content",
+          "is_selection",
+          "citations",
+          "source_ids"
+        ],
+        "title": "AnswerExcerptOut",
+        "type": "object"
+      },
+      "AnswerSourceOut": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/AnswerCitationStatus"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content"
+          },
+          "content_version": {
+            "title": "Content Version",
+            "type": "string"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "message_id",
+          "content_version",
+          "available",
+          "content",
+          "citations"
+        ],
+        "title": "AnswerSourceOut",
+        "type": "object"
+      },
       "ApplyReviewRequest": {
         "properties": {
           "decisions": {
@@ -840,6 +1019,572 @@
           "progress"
         ],
         "title": "BackfillStatusOut",
+        "type": "object"
+      },
+      "BatchDraftOut": {
+        "properties": {
+          "approved_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved Revision"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/BatchPlanPayload"
+          },
+          "proposal_id": {
+            "title": "Proposal Id",
+            "type": "string"
+          },
+          "proposal_status": {
+            "$ref": "#/components/schemas/ProposalStatus"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "saved_at": {
+            "format": "date-time",
+            "title": "Saved At",
+            "type": "string"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/BatchPlanSnapshot"
+          },
+          "source_proposal_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Proposal Id"
+          }
+        },
+        "required": [
+          "id",
+          "proposal_id",
+          "revision",
+          "approved_revision",
+          "proposal_status",
+          "error_code",
+          "payload",
+          "snapshot",
+          "saved_at"
+        ],
+        "title": "BatchDraftOut",
+        "type": "object"
+      },
+      "BatchDraftSave": {
+        "additionalProperties": false,
+        "properties": {
+          "base_revision": {
+            "minimum": 1.0,
+            "title": "Base Revision",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BatchPlanItemPayload"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "base_revision",
+          "items"
+        ],
+        "title": "BatchDraftSave",
+        "type": "object"
+      },
+      "BatchPlanAction": {
+        "description": "计划项动作（值 = 操作注册表动作名，spec 决策 14：L2 批量归类 / 归档\n编排既有 L1 动作，不另立动作类型）。\n\n白名单枚举声明可进计划的动作；新批量能力 = 扩展本枚举 ＋ 在\nplans.BATCH_PLAN_ACTIONS 建立到注册表动作的映射 ＋ 逐项参数列补字段。\n工单 06 起纳入创建类动作（建课 / 资料导入——导入步骤提交后台解析 job 后\nRun 转等待，供结果绑定与长任务场景消费）；工单 07 起纳入多资料建课\n编排动作面（四类来源导入 + 建目标 + 共享引用 + 计划草案产出）。",
+        "enum": [
+          "update_library_item",
+          "archive_library_item",
+          "create_course",
+          "ingest_library_item",
+          "ingest_local_document",
+          "add_text_record_to_course",
+          "add_shared_ref",
+          "create_goal",
+          "generate_plan_draft"
+        ],
+        "title": "BatchPlanAction",
+        "type": "string"
+      },
+      "BatchPlanItemPayload": {
+        "additionalProperties": false,
+        "description": "计划项（对象集合的逐项条目，spec 决策 13）。\n\n逐项参数以扁平列声明（各动作消费字段的并集）：可复用的无缝形状是\n「各动作参数 schema 字段的并集」，真实执法在提交/确认时按动作判别\nschema 校验（registry），本层只做计划结构校验。\n创建类动作（create_course / ingest_* / add_text_record / create_goal /\nadd_shared_ref / generate_plan_draft）无既有目标，item_id 为空；\ncourse_id 与 goal_id 允许 StepOutputRef 引用（执行时注入实际值——\n建课 / 建目标步骤的输出绑定注入后续步骤，工单 06/07）。",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/BatchPlanAction"
+          },
+          "content": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "粘贴文本正文（add_text_record_to_course）",
+            "title": "Content"
+          },
+          "course_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/StepOutputRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "归类目标课程 id，或指向建课步骤输出的引用",
+            "title": "Course Id"
+          },
+          "daily_limit_minutes": {
+            "anyOf": [
+              {
+                "maximum": 1440.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "明确每日上限分钟数（generate_plan_draft 可选）",
+            "title": "Daily Limit Minutes"
+          },
+          "daily_minutes": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1440.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "计划每日投入分钟数（create_goal 可选）",
+            "title": "Daily Minutes"
+          },
+          "depends_on": {
+            "description": "依赖项在本计划内的索引（0 起、必须小于自身索引）；依赖项未成功则本项跳过",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Depends On",
+            "type": "array"
+          },
+          "depth": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "学习深度（CAREER / INTEREST 场景必填，如 BEGINNER / INTERMEDIATE / ADVANCED）",
+            "title": "Depth"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "新建课程说明（create_course 可选）",
+            "title": "Description"
+          },
+          "education_stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "学业教育阶段（SCHOOL 场景必填：如 HIGH_SCHOOL / UNDERGRADUATE / GRADUATE）",
+            "title": "Education Stage"
+          },
+          "goal_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/StepOutputRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "学习目标 id（generate_plan_draft），或指向建目标步骤输出的引用",
+            "title": "Goal Id"
+          },
+          "goal_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "目标类型（create_goal 必填：SKILL / EXAM / PROJECT / READING / CUSTOM）",
+            "title": "Goal Type"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "目标资料条目 id（update / archive 必填；创建类动作为空）",
+            "title": "Item Id"
+          },
+          "learning_context": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "新建课程学习场景（create_course 必填：SCHOOL / CAREER / INTEREST）",
+            "title": "Learning Context"
+          },
+          "library_item_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "被引用的资料条目 id（add_shared_ref；库内资料挂课的引用路径）",
+            "title": "Library Item Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "新建课程名称（create_course）",
+            "title": "Name"
+          },
+          "operation_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "延展中要复用或修订的既有步骤身份",
+            "title": "Operation Id"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "本地文档绝对路径（ingest_local_document）",
+            "title": "Path"
+          },
+          "target_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "目标期限 YYYY-MM-DD（create_goal 可选）",
+            "title": "Target Date"
+          },
+          "target_score": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "目标分数（create_goal 可选）",
+            "title": "Target Score"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "条目新标题（归类动作不使用）",
+            "title": "Title"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "导入网页地址（ingest_library_item）",
+            "title": "Url"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "BatchPlanItemPayload",
+        "type": "object"
+      },
+      "BatchPlanItemSnapshot": {
+        "additionalProperties": false,
+        "description": "逐项执行前快照（spec 决策 12 的一份三用：确认卡预览 / 执行前重验 /\nUndo 补偿数据）：提交时同事务读取的目标当前态。创建类步骤（item_id 空）\n与含输出引用的项无快照（state 恒空，工单 06）。",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/BatchPlanAction"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "目标资料条目 id（创建类步骤为空）",
+            "title": "Item Id"
+          },
+          "state": {
+            "additionalProperties": true,
+            "description": "该动作 capture_state 的类型化快照投影",
+            "title": "State",
+            "type": "object"
+          }
+        },
+        "required": [
+          "action",
+          "state"
+        ],
+        "title": "BatchPlanItemSnapshot",
+        "type": "object"
+      },
+      "BatchPlanPayload": {
+        "additionalProperties": false,
+        "description": "OP_BATCH 提案判别载荷（spec 决策 13）：对象集合＋逐项参数＋计划版本。\n\n延展显式绑定 run_id / base_plan_version，不推断会话当前任务。\nplan_version 为批准后的版本，auth_mode / instruction_text 由提交路径注入。",
+        "properties": {
+          "auth_mode": {
+            "$ref": "#/components/schemas/AuthMode",
+            "default": "REQUEST_APPROVAL",
+            "description": "提交时生效档位"
+          },
+          "base_plan_version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Plan Version"
+          },
+          "instruction_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "触发指令原文（提交路径注入，Run 固化）",
+            "title": "Instruction Text"
+          },
+          "intent": {
+            "anyOf": [
+              {
+                "enum": [
+                  "NEW",
+                  "EXTEND"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "NEW 独立新建；EXTEND 固定任务版本延展；空值只供历史读取",
+            "title": "Intent"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BatchPlanItemPayload"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "plan_version": {
+            "default": 1,
+            "description": "计划版本（提交路径注入）",
+            "minimum": 1.0,
+            "title": "Plan Version",
+            "type": "integer"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "BatchPlanPayload",
+        "type": "object"
+      },
+      "BatchPlanSnapshot": {
+        "additionalProperties": false,
+        "description": "OP_BATCH 提案快照：逐项快照按计划顺序对齐（索引一一对应）。",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BatchPlanItemSnapshot"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "plan_version": {
+            "default": 1,
+            "title": "Plan Version",
+            "type": "integer"
+          }
+        },
+        "title": "BatchPlanSnapshot",
+        "type": "object"
+      },
+      "BatchRepreviewRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "base_plan_version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Plan Version"
+          },
+          "intent": {
+            "enum": [
+              "NEW",
+              "EXTEND"
+            ],
+            "title": "Intent",
+            "type": "string"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-fA-F-]{36}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          }
+        },
+        "required": [
+          "intent"
+        ],
+        "title": "BatchRepreviewRequest",
         "type": "object"
       },
       "Body_append_recording_chunk_api_recording_sessions__recording_session_id__chunks_post": {
@@ -999,6 +1744,255 @@
           "file"
         ],
         "title": "Body_ingest_library_file_api_library_ingest_file_post",
+        "type": "object"
+      },
+      "BoundInputRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "digest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DigestRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "document_target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentEditTarget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentReadSelection"
+            },
+            "maxItems": 8,
+            "title": "Documents",
+            "type": "array"
+          },
+          "materials": {
+            "items": {
+              "$ref": "#/components/schemas/BoundMaterial"
+            },
+            "maxItems": 8,
+            "title": "Materials",
+            "type": "array"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoundObject"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "BoundInputRequest",
+        "type": "object"
+      },
+      "BoundInputSnapshot": {
+        "properties": {
+          "digest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DigestSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "document_target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentEditSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentReadSnapshot"
+            },
+            "title": "Documents",
+            "type": "array"
+          },
+          "materials": {
+            "items": {
+              "$ref": "#/components/schemas/BoundMaterialSnapshot"
+            },
+            "title": "Materials",
+            "type": "array"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "source_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Source Ids",
+            "type": "array"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoundObject"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target_content": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanDraftContent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Title"
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "title": "BoundInputSnapshot",
+        "type": "object"
+      },
+      "BoundMaterial": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "anyOf": [
+              {
+                "maxLength": 16000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "source_id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Source Id",
+            "type": "string"
+          },
+          "source_version": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Source Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_id",
+          "source_version"
+        ],
+        "title": "BoundMaterial",
+        "type": "object"
+      },
+      "BoundMaterialSnapshot": {
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "offset": {
+            "default": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "string"
+          },
+          "source_version": {
+            "title": "Source Version",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_id",
+          "source_version",
+          "title",
+          "content"
+        ],
+        "title": "BoundMaterialSnapshot",
+        "type": "object"
+      },
+      "BoundObject": {
+        "additionalProperties": false,
+        "properties": {
+          "item_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 240,
+            "title": "Item Ids",
+            "type": "array"
+          },
+          "object_id": {
+            "format": "uuid",
+            "title": "Object Id",
+            "type": "string"
+          },
+          "object_type": {
+            "const": "PLAN_DRAFT",
+            "default": "PLAN_DRAFT",
+            "title": "Object Type",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "object_id",
+          "revision"
+        ],
+        "title": "BoundObject",
         "type": "object"
       },
       "BrainBuildAcceptedOut": {
@@ -1748,6 +2742,18 @@
             "title": "Created At",
             "type": "string"
           },
+          "digest_selectable": {
+            "anyOf": [
+              {
+                "const": true,
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digest Selectable"
+          },
           "executed_operation_ids": {
             "description": "本轮直执行回执锚点（operation_id 列表；详情经操作历史查询）",
             "items": {
@@ -1759,6 +2765,18 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "is_digest_confirmation": {
+            "anyOf": [
+              {
+                "const": true,
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Digest Confirmation"
           },
           "model": {
             "anyOf": [
@@ -1806,9 +2824,42 @@
         "additionalProperties": false,
         "description": "消息所属轮次的引用（规格 §15「以轮次引用合并」）。\n\n- status：轮次状态（取值同 ChatTurnStatus；终态据此展示原因）；\n- output_text：无最终消息（取消 / 失败 / 中断）时的已持久化部分输出；\n- result：已完成轮次的展示载荷（记忆注入与提案，跨会话恢复确认卡）。",
         "properties": {
+          "digest_error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digest Error Code"
+          },
+          "digest_result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DigestResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "is_digest": {
+            "anyOf": [
+              {
+                "const": true,
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Digest"
           },
           "output_text": {
             "default": "",
@@ -2444,6 +3495,16 @@
             "title": "Background Tasks",
             "type": "array"
           },
+          "bound_input": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoundInputSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "cancel_requested": {
             "title": "Cancel Requested",
             "type": "boolean"
@@ -2457,6 +3518,16 @@
           "created_at": {
             "title": "Created At",
             "type": "string"
+          },
+          "digest_result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DigestResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "error_code": {
             "anyOf": [
@@ -2748,6 +3819,16 @@
               }
             ],
             "description": "会话授权档位覆盖（前端按会话内存携带）；不携带＝全局默认档"
+          },
+          "bound_input": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoundInputRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "content": {
             "description": "用户消息文本",
@@ -3745,6 +4826,16 @@
       },
       "ContextPreviewRequest": {
         "properties": {
+          "bound_input": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoundInputRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "content": {
             "default": "",
             "maxLength": 8000,
@@ -3760,6 +4851,18 @@
                 "type": "null"
               }
             ]
+          },
+          "turn_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turn Id"
           },
           "web_search": {
             "default": false,
@@ -3911,7 +5014,7 @@
                 "type": "null"
               }
             ],
-            "description": "record:或library:资料身份",
+            "description": "record:、library:或document:材料身份",
             "title": "Source Id"
           },
           "source_version": {
@@ -4073,7 +5176,8 @@
               "message",
               "output",
               "record",
-              "library"
+              "library",
+              "bound"
             ],
             "title": "Kind",
             "type": "string"
@@ -4147,6 +5251,16 @@
             "title": "Actual",
             "type": "array"
           },
+          "actual_bound_input": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoundInputSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "actual_pins": {
             "items": {
               "$ref": "#/components/schemas/ContextPinOut"
@@ -4192,6 +5306,16 @@
             },
             "title": "Compactions",
             "type": "array"
+          },
+          "next_bound_input": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoundInputSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "next_error_code": {
             "anyOf": [
@@ -4806,6 +5930,218 @@
         "title": "DerivedRecordOut",
         "type": "object"
       },
+      "DigestMessage": {
+        "properties": {
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/ChatCitationOut"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "message_id": {
+            "format": "uuid",
+            "title": "Message Id",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "USER",
+              "ASSISTANT"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message_id",
+          "version",
+          "role",
+          "content",
+          "created_at",
+          "citations"
+        ],
+        "title": "DigestMessage",
+        "type": "object"
+      },
+      "DigestRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "destination": {
+            "default": "new",
+            "enum": [
+              "new",
+              "append",
+              "organize"
+            ],
+            "title": "Destination",
+            "type": "string"
+          },
+          "message_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Message Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "message_ids"
+        ],
+        "title": "DigestRequest",
+        "type": "object"
+      },
+      "DigestResult": {
+        "properties": {
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
+          },
+          "proposal_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal Id"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          }
+        },
+        "title": "DigestResult",
+        "type": "object"
+      },
+      "DigestSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "destination": {
+            "default": "new",
+            "enum": [
+              "new",
+              "append",
+              "organize"
+            ],
+            "title": "Destination",
+            "type": "string"
+          },
+          "message_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Message Ids",
+            "type": "array"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/DigestMessage"
+            },
+            "title": "Messages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "message_ids",
+          "messages"
+        ],
+        "title": "DigestSnapshot",
+        "type": "object"
+      },
+      "DigestSourceMessage": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/ChatCitationOut"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "message_id": {
+            "format": "uuid",
+            "title": "Message Id",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "USER",
+              "ASSISTANT"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message_id",
+          "version",
+          "role",
+          "created_at",
+          "available",
+          "citations"
+        ],
+        "title": "DigestSourceMessage",
+        "type": "object"
+      },
       "DismissDecision": {
         "description": "候选忽略：CANDIDATE→ARCHIVED；重建时同名概念可再次进入审核。",
         "properties": {
@@ -4850,6 +6186,341 @@
         "title": "DismissRelationDecision",
         "type": "object"
       },
+      "DocumentChangeOut": {
+        "properties": {
+          "cancelled": {
+            "title": "Cancelled",
+            "type": "boolean"
+          },
+          "change": {
+            "$ref": "#/components/schemas/DocumentChangePayload"
+          },
+          "conflicted": {
+            "title": "Conflicted",
+            "type": "boolean"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkspaceDocumentCreated"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProposalStatus"
+          }
+        },
+        "required": [
+          "change",
+          "status",
+          "error_code",
+          "cancelled",
+          "conflicted",
+          "result"
+        ],
+        "title": "DocumentChangeOut",
+        "type": "object"
+      },
+      "DocumentChangePayload": {
+        "additionalProperties": false,
+        "properties": {
+          "append_paragraphs": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Append Paragraphs"
+          },
+          "base_revision": {
+            "minimum": 1.0,
+            "title": "Base Revision",
+            "type": "integer"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentEditPreview"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "turn_id": {
+            "format": "uuid",
+            "title": "Turn Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "turn_id",
+          "document_id",
+          "base_revision",
+          "title"
+        ],
+        "title": "DocumentChangePayload",
+        "type": "object"
+      },
+      "DocumentDigestSources": {
+        "properties": {
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/DigestSourceMessage"
+            },
+            "title": "Messages",
+            "type": "array"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "turn_id": {
+            "title": "Turn Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "turn_id",
+          "session_id",
+          "revision",
+          "messages"
+        ],
+        "title": "DocumentDigestSources",
+        "type": "object"
+      },
+      "DocumentEditFragment": {
+        "additionalProperties": false,
+        "properties": {
+          "child_index": {
+            "description": "元素下直接文字节点的位置",
+            "minimum": 0.0,
+            "title": "Child Index",
+            "type": "integer"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "node_id": {
+            "description": "正文元素的稳定身份",
+            "minLength": 1,
+            "title": "Node Id",
+            "type": "string"
+          },
+          "start": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Start",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_id",
+          "child_index",
+          "text"
+        ],
+        "title": "DocumentEditFragment",
+        "type": "object"
+      },
+      "DocumentEditPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "before": {
+            "title": "Before",
+            "type": "string"
+          },
+          "child_index": {
+            "description": "元素下直接文字节点的位置",
+            "minimum": 0.0,
+            "title": "Child Index",
+            "type": "integer"
+          },
+          "node_id": {
+            "description": "正文元素的稳定身份",
+            "minLength": 1,
+            "title": "Node Id",
+            "type": "string"
+          },
+          "text": {
+            "description": "替换所选文字的纯文本，空串表示删除文字",
+            "maxLength": 2000000,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_id",
+          "child_index",
+          "text",
+          "before"
+        ],
+        "title": "DocumentEditPreview",
+        "type": "object"
+      },
+      "DocumentEditSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "fragments": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentEditFragment"
+            },
+            "title": "Fragments",
+            "type": "array"
+          },
+          "ranges": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentTextRange"
+            },
+            "maxItems": 100,
+            "title": "Ranges",
+            "type": "array"
+          },
+          "reference_context": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Context"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "source_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Source Ids",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "document_id",
+          "revision",
+          "title",
+          "fragments",
+          "source_ids"
+        ],
+        "title": "DocumentEditSnapshot",
+        "type": "object"
+      },
+      "DocumentEditTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "ranges": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentTextRange"
+            },
+            "maxItems": 100,
+            "title": "Ranges",
+            "type": "array"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "document_id",
+          "revision"
+        ],
+        "title": "DocumentEditTarget",
+        "type": "object"
+      },
+      "DocumentHistorySummary": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "title",
+          "reason",
+          "created_at"
+        ],
+        "title": "DocumentHistorySummary",
+        "type": "object"
+      },
       "DocumentImportAccepted": {
         "properties": {
           "job_id": {
@@ -4866,6 +6537,239 @@
           "job_id"
         ],
         "title": "DocumentImportAccepted",
+        "type": "object"
+      },
+      "DocumentListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "DocumentListOut",
+        "type": "object"
+      },
+      "DocumentManagement": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "copy",
+              "delete",
+              "restore",
+              "restore_revision",
+              "checkpoint",
+              "link",
+              "unlink"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "base_revision": {
+            "minimum": 1.0,
+            "title": "Base Revision",
+            "type": "integer"
+          },
+          "request_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "request_id",
+          "base_revision",
+          "action"
+        ],
+        "title": "DocumentManagement",
+        "type": "object"
+      },
+      "DocumentManagementResult": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "deleted": {
+            "title": "Deleted",
+            "type": "boolean"
+          },
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "document_id",
+          "revision",
+          "action",
+          "deleted"
+        ],
+        "title": "DocumentManagementResult",
+        "type": "object"
+      },
+      "DocumentReadSelection": {
+        "additionalProperties": false,
+        "properties": {
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "node_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Node Ids",
+            "type": "array"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "start": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "document_id",
+          "revision"
+        ],
+        "title": "DocumentReadSelection",
+        "type": "object"
+      },
+      "DocumentReadSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "node_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Node Ids",
+            "type": "array"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "source_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Source Ids",
+            "type": "array"
+          },
+          "start": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Start",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "document_id",
+          "revision",
+          "title",
+          "content"
+        ],
+        "title": "DocumentReadSnapshot",
         "type": "object"
       },
       "DocumentSegmentOut": {
@@ -4943,6 +6847,101 @@
           "end_offset"
         ],
         "title": "DocumentSegmentOut",
+        "type": "object"
+      },
+      "DocumentSummary": {
+        "properties": {
+          "course_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Course Id"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "revision",
+          "course_id",
+          "updated_at",
+          "deleted_at"
+        ],
+        "title": "DocumentSummary",
+        "type": "object"
+      },
+      "DocumentTextRange": {
+        "additionalProperties": false,
+        "properties": {
+          "child_index": {
+            "description": "元素下直接文字节点的位置",
+            "minimum": 0.0,
+            "title": "Child Index",
+            "type": "integer"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "node_id": {
+            "description": "正文元素的稳定身份",
+            "minLength": 1,
+            "title": "Node Id",
+            "type": "string"
+          },
+          "start": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "node_id",
+          "child_index"
+        ],
+        "title": "DocumentTextRange",
         "type": "object"
       },
       "EducationStage": {
@@ -5443,6 +7442,7 @@
         "title": "InputEstimate",
         "type": "object"
       },
+      "JsonValue": {},
       "KnowledgePointAction": {
         "enum": [
           "NONE",
@@ -5802,6 +7802,59 @@
         ],
         "title": "LearningDepth",
         "type": "string"
+      },
+      "LearningOrbitOut": {
+        "properties": {
+          "activity_by_hour": {
+            "description": "本地 0 至 23 时的活动次数",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Activity By Hour",
+            "type": "array"
+          },
+          "duration_distribution": {
+            "items": {
+              "$ref": "#/components/schemas/OrbitDurationSliceOut"
+            },
+            "title": "Duration Distribution",
+            "type": "array"
+          },
+          "mastery": {
+            "items": {
+              "$ref": "#/components/schemas/OrbitCourseMasteryOut"
+            },
+            "title": "Mastery",
+            "type": "array"
+          },
+          "practice_accuracy": {
+            "items": {
+              "$ref": "#/components/schemas/OrbitAccuracyPointOut"
+            },
+            "title": "Practice Accuracy",
+            "type": "array"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/TodayStatsOut"
+          },
+          "trend": {
+            "items": {
+              "$ref": "#/components/schemas/OrbitDurationPointOut"
+            },
+            "title": "Trend",
+            "type": "array"
+          }
+        },
+        "required": [
+          "stats",
+          "trend",
+          "mastery",
+          "duration_distribution",
+          "activity_by_hour",
+          "practice_accuracy"
+        ],
+        "title": "LearningOrbitOut",
+        "type": "object"
       },
       "LearningResumeOut": {
         "properties": {
@@ -7382,6 +9435,113 @@
         "title": "ModelRequestStatus",
         "type": "string"
       },
+      "ObjectReference": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "knowledge_point",
+              "quiz"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "object_id": {
+            "format": "uuid",
+            "title": "Object Id",
+            "type": "string"
+          },
+          "record_id": {
+            "format": "uuid",
+            "title": "Record Id",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 500,
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "object_id",
+          "record_id",
+          "title",
+          "updated_at"
+        ],
+        "title": "ObjectReference",
+        "type": "object"
+      },
+      "ObjectReferenceList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectReference"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "truncated"
+        ],
+        "title": "ObjectReferenceList",
+        "type": "object"
+      },
+      "ObjectReferencePreview": {
+        "properties": {
+          "answered": {
+            "title": "Answered",
+            "type": "boolean"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "generation_status": {
+            "enum": [
+              "DRAFT",
+              "ACTIVE"
+            ],
+            "title": "Generation Status",
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "record_title": {
+            "title": "Record Title",
+            "type": "string"
+          },
+          "reference": {
+            "$ref": "#/components/schemas/ObjectReference"
+          }
+        },
+        "required": [
+          "reference",
+          "record_title",
+          "generation_status",
+          "detail",
+          "options",
+          "answered"
+        ],
+        "title": "ObjectReferencePreview",
+        "type": "object"
+      },
       "OperationStatus": {
         "enum": [
           "PLANNED",
@@ -7392,6 +9552,133 @@
         ],
         "title": "OperationStatus",
         "type": "string"
+      },
+      "OrbitAccuracyPointOut": {
+        "properties": {
+          "accuracy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "正确率（0 到 1），无评分时为 null",
+            "title": "Accuracy"
+          },
+          "correct_count": {
+            "title": "Correct Count",
+            "type": "integer"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "graded_count": {
+            "title": "Graded Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "date",
+          "graded_count",
+          "correct_count",
+          "accuracy"
+        ],
+        "title": "OrbitAccuracyPointOut",
+        "type": "object"
+      },
+      "OrbitCourseMasteryOut": {
+        "properties": {
+          "course_id": {
+            "title": "Course Id",
+            "type": "string"
+          },
+          "course_name": {
+            "title": "Course Name",
+            "type": "string"
+          },
+          "score": {
+            "description": "已评分概念的平均掌握度（0 到 1）",
+            "title": "Score",
+            "type": "number"
+          }
+        },
+        "required": [
+          "course_id",
+          "course_name",
+          "score"
+        ],
+        "title": "OrbitCourseMasteryOut",
+        "type": "object"
+      },
+      "OrbitDurationPointOut": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "total_ms": {
+            "title": "Total Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "date",
+          "total_ms"
+        ],
+        "title": "OrbitDurationPointOut",
+        "type": "object"
+      },
+      "OrbitDurationSliceOut": {
+        "properties": {
+          "course_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Course Id"
+          },
+          "course_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Course Name"
+          },
+          "kind": {
+            "enum": [
+              "course",
+              "unassigned",
+              "other"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "total_ms": {
+            "title": "Total Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "course_id",
+          "course_name",
+          "total_ms"
+        ],
+        "title": "OrbitDurationSliceOut",
+        "type": "object"
       },
       "OrganizeDuplicateGroup": {
         "description": "确定性重复组：未软删且同 content_hash 的条目（≥2 才成组）。",
@@ -7471,6 +9758,548 @@
           "unclassified"
         ],
         "title": "OrganizeScanOut",
+        "type": "object"
+      },
+      "PlanDeleteOut": {
+        "description": "已删除的计划版本回执，关联资料与学习成果保留。",
+        "properties": {
+          "course_id": {
+            "title": "Course Id",
+            "type": "string"
+          },
+          "goal_id": {
+            "title": "Goal Id",
+            "type": "string"
+          },
+          "plan_id": {
+            "title": "Plan Id",
+            "type": "string"
+          },
+          "plan_version": {
+            "title": "Plan Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "plan_id",
+          "goal_id",
+          "course_id",
+          "plan_version"
+        ],
+        "title": "PlanDeleteOut",
+        "type": "object"
+      },
+      "PlanDraftChangeOut": {
+        "properties": {
+          "base": {
+            "$ref": "#/components/schemas/PlanDraftContent"
+          },
+          "cancelled": {
+            "title": "Cancelled",
+            "type": "boolean"
+          },
+          "change": {
+            "$ref": "#/components/schemas/PlanDraftChangePayload"
+          },
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanDraftOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanDraftChangeResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProposalStatus"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "error_code",
+          "change",
+          "base",
+          "current",
+          "cancelled",
+          "result"
+        ],
+        "title": "PlanDraftChangeOut",
+        "type": "object"
+      },
+      "PlanDraftChangePayload": {
+        "additionalProperties": false,
+        "properties": {
+          "base_revision": {
+            "minimum": 1.0,
+            "title": "Base Revision",
+            "type": "integer"
+          },
+          "draft_id": {
+            "format": "uuid",
+            "title": "Draft Id",
+            "type": "string"
+          },
+          "item_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Item Ids",
+            "type": "array"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/PlanDraftContent"
+          },
+          "turn_id": {
+            "format": "uuid",
+            "title": "Turn Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "turn_id",
+          "draft_id",
+          "base_revision",
+          "item_ids",
+          "payload"
+        ],
+        "title": "PlanDraftChangePayload",
+        "type": "object"
+      },
+      "PlanDraftChangeResult": {
+        "properties": {
+          "base_revision": {
+            "title": "Base Revision",
+            "type": "integer"
+          },
+          "draft_id": {
+            "title": "Draft Id",
+            "type": "string"
+          },
+          "goal_id": {
+            "title": "Goal Id",
+            "type": "string"
+          },
+          "proposal_id": {
+            "title": "Proposal Id",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "draft_id",
+          "proposal_id",
+          "goal_id",
+          "base_revision",
+          "revision"
+        ],
+        "title": "PlanDraftChangeResult",
+        "type": "object"
+      },
+      "PlanDraftContent": {
+        "additionalProperties": false,
+        "properties": {
+          "clear_daily_limit": {
+            "default": false,
+            "title": "Clear Daily Limit",
+            "type": "boolean"
+          },
+          "daily_limit_minutes": {
+            "anyOf": [
+              {
+                "maximum": 1440.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Limit Minutes"
+          },
+          "goal_id": {
+            "format": "uuid",
+            "title": "Goal Id",
+            "type": "string"
+          },
+          "phases": {
+            "items": {
+              "$ref": "#/components/schemas/PlanDraftEditPhase"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "title": "Phases",
+            "type": "array"
+          }
+        },
+        "required": [
+          "goal_id",
+          "phases"
+        ],
+        "title": "PlanDraftContent",
+        "type": "object"
+      },
+      "PlanDraftEditItem": {
+        "additionalProperties": false,
+        "properties": {
+          "action_type": {
+            "$ref": "#/components/schemas/PlanItemType",
+            "description": "动作类型"
+          },
+          "client_item_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Item Id"
+          },
+          "concept_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "复习概念 id（仅 REVIEW_CONCEPT）",
+            "title": "Concept Id"
+          },
+          "content": {
+            "description": "具体要做什么",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Content",
+            "type": "string"
+          },
+          "draft_item_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Item Id"
+          },
+          "estimated_minutes": {
+            "description": "预估投入分钟数（1~600）",
+            "exclusiveMinimum": 0.0,
+            "maximum": 600.0,
+            "title": "Estimated Minutes",
+            "type": "integer"
+          },
+          "reason": {
+            "description": "逐项生成理由",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "record_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "学习对象记录 id（仅 STUDY_RECORD）",
+            "title": "Record Id"
+          },
+          "scheduled_date": {
+            "description": "排期日期（YYYY-MM-DD，由排期器分配）",
+            "format": "date",
+            "title": "Scheduled Date",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "该任务的独立名称；旧数据缺省",
+            "title": "Title"
+          },
+          "user_locked": {
+            "default": false,
+            "description": "用户锁定项（原样保留不被 AI 重排）",
+            "title": "User Locked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action_type",
+          "content",
+          "estimated_minutes",
+          "reason",
+          "scheduled_date"
+        ],
+        "title": "PlanDraftEditItem",
+        "type": "object"
+      },
+      "PlanDraftEditPhase": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlanDraftEditItem"
+            },
+            "maxItems": 15,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "title": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "items"
+        ],
+        "title": "PlanDraftEditPhase",
+        "type": "object"
+      },
+      "PlanDraftOut": {
+        "properties": {
+          "approved_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved Revision"
+          },
+          "base_plan_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Plan Id"
+          },
+          "decision_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "DISCARDED",
+                  "REPLACED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Reason"
+          },
+          "goal_id": {
+            "title": "Goal Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "inherited_locked_item_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Inherited Locked Item Ids",
+            "type": "array"
+          },
+          "original_available": {
+            "default": true,
+            "title": "Original Available",
+            "type": "boolean"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/PlanDraftContent"
+          },
+          "proposal_id": {
+            "title": "Proposal Id",
+            "type": "string"
+          },
+          "proposal_status": {
+            "title": "Proposal Status",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "saved_at": {
+            "title": "Saved At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "proposal_id",
+          "goal_id",
+          "base_plan_id",
+          "revision",
+          "approved_revision",
+          "decision_reason",
+          "proposal_status",
+          "payload",
+          "saved_at"
+        ],
+        "title": "PlanDraftOut",
+        "type": "object"
+      },
+      "PlanDraftReference": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "PlanDraftReference",
+        "type": "object"
+      },
+      "PlanDraftReferences": {
+        "properties": {
+          "concepts": {
+            "items": {
+              "$ref": "#/components/schemas/PlanDraftReference"
+            },
+            "title": "Concepts",
+            "type": "array"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/PlanDraftReference"
+            },
+            "title": "Records",
+            "type": "array"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "records",
+          "concepts",
+          "truncated"
+        ],
+        "title": "PlanDraftReferences",
+        "type": "object"
+      },
+      "PlanDraftRestore": {
+        "additionalProperties": false,
+        "properties": {
+          "base_revision": {
+            "minimum": 1.0,
+            "title": "Base Revision",
+            "type": "integer"
+          },
+          "restore_revision": {
+            "minimum": 1.0,
+            "title": "Restore Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "base_revision",
+          "restore_revision"
+        ],
+        "title": "PlanDraftRestore",
+        "type": "object"
+      },
+      "PlanDraftSave": {
+        "additionalProperties": false,
+        "properties": {
+          "base_revision": {
+            "minimum": 1.0,
+            "title": "Base Revision",
+            "type": "integer"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/PlanDraftContent"
+          }
+        },
+        "required": [
+          "base_revision",
+          "payload"
+        ],
+        "title": "PlanDraftSave",
         "type": "object"
       },
       "PlanItemOut": {
@@ -7559,6 +10388,17 @@
           "status": {
             "$ref": "#/components/schemas/PlanItemStatus"
           },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
           "user_locked": {
             "title": "User Locked",
             "type": "boolean"
@@ -7600,7 +10440,7 @@
       },
       "PlanItemUpdate": {
         "additionalProperties": false,
-        "description": "计划项就地编辑契约（日期 / 时长 / 内容）：至少一项，仅当前生效版本可改。\n\n用户手动编辑过的项由 Service 置 user_locked（重生成原样保留，spec 用户\n故事 15）。",
+        "description": "仅当前生效版本可改；手改不自动锁定，明确保留或解除时传 user_locked。",
         "properties": {
           "content": {
             "anyOf": [
@@ -7655,6 +10495,32 @@
             ],
             "description": "排期日期（按日）",
             "title": "Scheduled Date"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "仅该任务的独立名称",
+            "title": "Title"
+          },
+          "user_locked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "明确保留或解除保留",
+            "title": "User Locked"
           }
         },
         "title": "PlanItemUpdate",
@@ -7666,6 +10532,17 @@
           "course_id": {
             "title": "Course Id",
             "type": "string"
+          },
+          "daily_limit_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Limit Minutes"
           },
           "effective_from": {
             "format": "date",
@@ -9056,18 +11933,46 @@
       },
       "ProposalConfirmBody": {
         "additionalProperties": false,
-        "description": "确认请求体（工单 03，可选）：确认卡上编辑后的草案载荷。\n\n仅注册了草案编辑校验器的提案类型受理（当前 = OP_PLAN_CONFIRM 计划草案）；\n省略 body = 原载荷确认（既有行为不变）。",
+        "description": "确认请求体（工单 03，可选）：确认卡上编辑后的草案载荷。\n\n首次计划与重排计划均绑定已保存的 draft_id / draft_revision 确认；\n其他提案省略 body 时按原载荷确认。",
         "properties": {
+          "draft_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Id"
+          },
+          "draft_revision": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Revision"
+          },
           "payload": {
-            "additionalProperties": true,
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "description": "编辑后的提案载荷全文",
-            "title": "Payload",
-            "type": "object"
+            "title": "Payload"
           }
         },
-        "required": [
-          "payload"
-        ],
         "title": "ProposalConfirmBody",
         "type": "object"
       },
@@ -9134,6 +12039,18 @@
         "title": "ProposalCreateRequest",
         "type": "object"
       },
+      "ProposalRejectBody": {
+        "additionalProperties": false,
+        "properties": {
+          "replaced": {
+            "default": false,
+            "title": "Replaced",
+            "type": "boolean"
+          }
+        },
+        "title": "ProposalRejectBody",
+        "type": "object"
+      },
       "ProposalStatus": {
         "enum": [
           "PENDING",
@@ -9146,6 +12063,16 @@
       },
       "ProposalType": {
         "enum": [
+          "OP_DOCUMENT_CREATE",
+          "OP_DOCUMENT_UPDATE",
+          "OP_DOCUMENT_APPEND",
+          "OP_DOCUMENT_REWRITE",
+          "OP_DOCUMENT_COPY",
+          "OP_DOCUMENT_DELETE",
+          "OP_DOCUMENT_RESTORE",
+          "OP_DOCUMENT_RESTORE_REVISION",
+          "OP_PLAN_DRAFT_UPDATE",
+          "OP_PLAN_DRAFT_REWRITE",
           "ORGANIZE",
           "MEMORY",
           "RESEARCH_INGEST",
@@ -9169,6 +12096,7 @@
           "OP_PLAN_CONFIRM",
           "OP_PLAN_ITEM_UPDATE",
           "OP_PLAN_ITEM_COMPLETE",
+          "OP_PLAN_DELETE",
           "OP_PLAN_REGENERATE",
           "OP_SHARED_REF_ADD",
           "OP_SHARED_REF_REMOVE",
@@ -11590,6 +14518,30 @@
         "title": "SourceAnchorType",
         "type": "string"
       },
+      "StepOutputRef": {
+        "additionalProperties": false,
+        "description": "前一步骤输出的字段路径引用（工单 06 结果绑定注入）。\n\n参数值不写死，而是指向计划内更早步骤的结果字段（如建课步骤的\n``course_id``）；执行时由推进 worker 解析为实际值并回填操作载荷。\n引用即依赖：归一化后自动并入 depends_on（源步骤未成功本步骤跳过），\n依赖本身仍只表达先后与成功。",
+        "properties": {
+          "field": {
+            "description": "来源步骤结果的字段路径（点路径，如 course_id）",
+            "minLength": 1,
+            "title": "Field",
+            "type": "string"
+          },
+          "step": {
+            "description": "来源步骤在本计划内的索引（必须更早）",
+            "minimum": 0.0,
+            "title": "Step",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "step",
+          "field"
+        ],
+        "title": "StepOutputRef",
+        "type": "object"
+      },
       "StudySourceOut": {
         "properties": {
           "read_only": {
@@ -12936,6 +15888,420 @@
           "provider"
         ],
         "title": "WebSearchTestOut",
+        "type": "object"
+      },
+      "WorkbenchItemOut": {
+        "properties": {
+          "course_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Course Id"
+          },
+          "draft_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Id"
+          },
+          "draft_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Revision"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "goal_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "kind": {
+            "enum": [
+              "goal",
+              "plan",
+              "proposal",
+              "run",
+              "generation",
+              "document"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "message_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Id"
+          },
+          "preview": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview"
+          },
+          "proposal_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal Id"
+          },
+          "proposal_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal Type"
+          },
+          "retry_generation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry Generation Id"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "turn_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turn Id"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "title",
+          "status"
+        ],
+        "title": "WorkbenchItemOut",
+        "type": "object"
+      },
+      "WorkbenchOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WorkbenchItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "unavailable": {
+            "default": false,
+            "title": "Unavailable",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "WorkbenchOut",
+        "type": "object"
+      },
+      "WorkspaceDocumentCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "course_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "明确要求关联的课程，可不归课程",
+            "title": "Course Id"
+          },
+          "request_id": {
+            "description": "稳定请求身份，重试保持相同值",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "明确要求关联的对话，可独立存在",
+            "title": "Session Id"
+          },
+          "title": {
+            "description": "工作稿标题，不按标题去重",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "title"
+        ],
+        "title": "WorkspaceDocumentCreate",
+        "type": "object"
+      },
+      "WorkspaceDocumentCreated": {
+        "properties": {
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "document_id",
+          "revision"
+        ],
+        "title": "WorkspaceDocumentCreated",
+        "type": "object"
+      },
+      "WorkspaceDocumentOut": {
+        "properties": {
+          "ai_edit": {
+            "default": false,
+            "title": "Ai Edit",
+            "type": "boolean"
+          },
+          "body": {
+            "items": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "type": "object"
+            },
+            "title": "Body",
+            "type": "array"
+          },
+          "course_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Course Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At"
+          },
+          "format_version": {
+            "title": "Format Version",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "body",
+          "format_version",
+          "revision",
+          "course_id",
+          "session_id",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "WorkspaceDocumentOut",
+        "type": "object"
+      },
+      "WorkspaceDocumentSave": {
+        "additionalProperties": false,
+        "properties": {
+          "base_revision": {
+            "minimum": 1.0,
+            "title": "Base Revision",
+            "type": "integer"
+          },
+          "body": {
+            "items": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "type": "object"
+            },
+            "maxItems": 10000,
+            "minItems": 1,
+            "title": "Body",
+            "type": "array"
+          },
+          "format_version": {
+            "const": 1,
+            "title": "Format Version",
+            "type": "integer"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "base_revision",
+          "title",
+          "format_version",
+          "body"
+        ],
+        "title": "WorkspaceDocumentSave",
         "type": "object"
       }
     }
@@ -15121,6 +18487,107 @@
         ]
       }
     },
+    "/api/chat-sessions/workbench/documents/{document_id}/revisions/{revision}/editing": {
+      "post": {
+        "operationId": "notify_document_editing_api_chat_sessions_workbench_documents__document_id__revisions__revision__editing_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "title": "Revision",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Notify Document Editing",
+        "tags": [
+          "chat-sessions"
+        ]
+      }
+    },
     "/api/chat-sessions/{session_id}": {
       "delete": {
         "operationId": "delete_chat_session_api_chat_sessions__session_id__delete",
@@ -15687,6 +19154,95 @@
           }
         },
         "summary": "Get History",
+        "tags": [
+          "chat-context"
+        ]
+      }
+    },
+    "/api/chat-sessions/{session_id}/context/materials/read": {
+      "post": {
+        "operationId": "read_explicit_material_api_chat_sessions__session_id__context_materials_read_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContextReadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContextReadOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Read Explicit Material",
         "tags": [
           "chat-context"
         ]
@@ -16325,6 +19881,23 @@
             }
           },
           {
+            "in": "query",
+            "name": "request_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Request Id"
+            }
+          },
+          {
             "in": "header",
             "name": "x-knowrealm-token",
             "required": false,
@@ -16514,6 +20087,323 @@
         "summary": "Submit Chat Turn",
         "tags": [
           "chat-turns"
+        ]
+      }
+    },
+    "/api/chat-sessions/{session_id}/workbench": {
+      "get": {
+        "operationId": "get_chat_workbench_api_chat_sessions__session_id__workbench_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkbenchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Chat Workbench",
+        "tags": [
+          "chat-sessions"
+        ]
+      }
+    },
+    "/api/chat-sessions/{session_id}/workbench/document-changes/{proposal_id}": {
+      "get": {
+        "operationId": "get_document_change_api_chat_sessions__session_id__workbench_document_changes__proposal_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentChangeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Document Change",
+        "tags": [
+          "chat-sessions"
+        ]
+      }
+    },
+    "/api/chat-sessions/{session_id}/workbench/plan-draft-changes/{proposal_id}": {
+      "get": {
+        "operationId": "get_plan_draft_change_api_chat_sessions__session_id__workbench_plan_draft_changes__proposal_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDraftChangeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Plan Draft Change",
+        "tags": [
+          "chat-sessions"
         ]
       }
     },
@@ -19475,6 +23365,113 @@
       }
     },
     "/api/courses/{course_id}/plans/{plan_id}": {
+      "delete": {
+        "operationId": "delete_course_plan_api_courses__course_id__plans__plan_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Course Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDeleteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Delete Course Plan",
+        "tags": [
+          "goals"
+        ]
+      },
       "get": {
         "description": "计划版本详情（含全部计划项与进度状态，任意版本只读）。",
         "operationId": "get_course_plan_api_courses__course_id__plans__plan_id__get",
@@ -24565,6 +28562,300 @@
         ]
       }
     },
+    "/api/proposals/{proposal_id}": {
+      "get": {
+        "operationId": "get_proposal_api_proposals__proposal_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentProposalOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Proposal",
+        "tags": [
+          "proposals"
+        ]
+      }
+    },
+    "/api/proposals/{proposal_id}/batch-draft": {
+      "get": {
+        "operationId": "get_batch_draft_api_proposals__proposal_id__batch_draft_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchDraftOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Batch Draft",
+        "tags": [
+          "batch-drafts"
+        ]
+      },
+      "put": {
+        "operationId": "save_batch_draft_api_proposals__proposal_id__batch_draft_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchDraftSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchDraftOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Batch Draft",
+        "tags": [
+          "batch-drafts"
+        ]
+      }
+    },
+    "/api/proposals/{proposal_id}/batch-repreview": {
+      "post": {
+        "operationId": "repreview_batch_plan_api_proposals__proposal_id__batch_repreview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchRepreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentProposalOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Repreview Batch Plan",
+        "tags": [
+          "batch-drafts"
+        ]
+      }
+    },
     "/api/proposals/{proposal_id}/confirm": {
       "post": {
         "description": "确认提案；body.payload 可携带确认卡上编辑后的草案载荷（工单 03，\n仅计划草案受理——确认卡所见即落库所写）。",
@@ -24682,6 +28973,539 @@
         ]
       }
     },
+    "/api/proposals/{proposal_id}/plan-draft": {
+      "get": {
+        "operationId": "get_plan_draft_api_proposals__proposal_id__plan_draft_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDraftOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Plan Draft",
+        "tags": [
+          "proposals"
+        ]
+      },
+      "put": {
+        "operationId": "save_plan_draft_api_proposals__proposal_id__plan_draft_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanDraftSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDraftOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Save Plan Draft",
+        "tags": [
+          "proposals"
+        ]
+      }
+    },
+    "/api/proposals/{proposal_id}/plan-draft/references": {
+      "get": {
+        "operationId": "plan_draft_references_api_proposals__proposal_id__plan_draft_references_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDraftReferences"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Plan Draft References",
+        "tags": [
+          "proposals"
+        ]
+      }
+    },
+    "/api/proposals/{proposal_id}/plan-draft/restore": {
+      "post": {
+        "operationId": "restore_plan_draft_api_proposals__proposal_id__plan_draft_restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanDraftRestore"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDraftOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Restore Plan Draft",
+        "tags": [
+          "proposals"
+        ]
+      }
+    },
+    "/api/proposals/{proposal_id}/plan-draft/revisions/{revision}": {
+      "get": {
+        "operationId": "get_plan_draft_revision_api_proposals__proposal_id__plan_draft_revisions__revision__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Revision",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDraftOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Plan Draft Revision",
+        "tags": [
+          "proposals"
+        ]
+      }
+    },
     "/api/proposals/{proposal_id}/reject": {
       "post": {
         "operationId": "reject_proposal_api_proposals__proposal_id__reject_post",
@@ -24713,6 +29537,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ProposalRejectBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -32672,6 +37513,75 @@
         ]
       }
     },
+    "/api/today/learning-orbit": {
+      "get": {
+        "operationId": "read_learning_orbit_api_today_learning_orbit_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningOrbitOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Read Learning Orbit",
+        "tags": [
+          "today"
+        ]
+      }
+    },
     "/api/today/pending-summaries": {
       "get": {
         "operationId": "list_pending_summaries_api_today_pending_summaries_get",
@@ -33221,6 +38131,874 @@
         "summary": "Get Stats Trend",
         "tags": [
           "today"
+        ]
+      }
+    },
+    "/api/workspace-documents": {
+      "get": {
+        "operationId": "list_documents_api_workspace_documents_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "CURRENT",
+              "enum": [
+                "CURRENT",
+                "ALL",
+                "DELETED"
+              ],
+              "title": "Scope",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "session_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "query",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 200,
+              "title": "Query",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Documents",
+        "tags": [
+          "workspace-documents"
+        ]
+      },
+      "post": {
+        "operationId": "create_document_api_workspace_documents_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceDocumentCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceDocumentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Document",
+        "tags": [
+          "workspace-documents"
+        ]
+      }
+    },
+    "/api/workspace-documents/answer-excerpts": {
+      "post": {
+        "operationId": "create_answer_excerpt_api_workspace_documents_answer_excerpts_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerExcerptCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerExcerptOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Answer Excerpt",
+        "tags": [
+          "workspace-documents"
+        ]
+      }
+    },
+    "/api/workspace-documents/answer-excerpts/{excerpt_id}/source": {
+      "get": {
+        "operationId": "answer_excerpt_source_api_workspace_documents_answer_excerpts__excerpt_id__source_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "excerpt_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Excerpt Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerSourceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Answer Excerpt Source",
+        "tags": [
+          "workspace-documents"
+        ]
+      }
+    },
+    "/api/workspace-documents/object-references": {
+      "get": {
+        "operationId": "object_references_api_workspace_documents_object_references_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "session_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "query",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 200,
+              "title": "Query",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObjectReferenceList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Object References",
+        "tags": [
+          "workspace-documents"
+        ]
+      }
+    },
+    "/api/workspace-documents/object-references/{kind}/{object_id}": {
+      "get": {
+        "operationId": "object_reference_preview_api_workspace_documents_object_references__kind___object_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "knowledge_point",
+                "quiz"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "object_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Object Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "session_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Id"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObjectReferencePreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Object Reference Preview",
+        "tags": [
+          "workspace-documents"
+        ]
+      }
+    },
+    "/api/workspace-documents/{document_id}": {
+      "get": {
+        "operationId": "get_document_api_workspace_documents__document_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceDocumentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Document",
+        "tags": [
+          "workspace-documents"
+        ]
+      },
+      "put": {
+        "operationId": "save_document_api_workspace_documents__document_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceDocumentSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceDocumentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Document",
+        "tags": [
+          "workspace-documents"
+        ]
+      }
+    },
+    "/api/workspace-documents/{document_id}/digest-sources": {
+      "get": {
+        "operationId": "digest_sources_api_workspace_documents__document_id__digest_sources_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DocumentDigestSources"
+                  },
+                  "title": "Response Digest Sources Api Workspace Documents  Document Id  Digest Sources Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Digest Sources",
+        "tags": [
+          "workspace-documents"
+        ]
+      }
+    },
+    "/api/workspace-documents/{document_id}/history": {
+      "get": {
+        "operationId": "document_history_api_workspace_documents__document_id__history_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DocumentHistorySummary"
+                  },
+                  "title": "Response Document History Api Workspace Documents  Document Id  History Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Document History",
+        "tags": [
+          "workspace-documents"
+        ]
+      }
+    },
+    "/api/workspace-documents/{document_id}/manage": {
+      "post": {
+        "operationId": "manage_document_api_workspace_documents__document_id__manage_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentManagement"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentManagementResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Manage Document",
+        "tags": [
+          "workspace-documents"
+        ]
+      }
+    },
+    "/api/workspace-documents/{document_id}/revisions/{revision}": {
+      "get": {
+        "operationId": "document_revision_api_workspace_documents__document_id__revisions__revision__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "title": "Revision",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knowrealm-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knowrealm-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceDocumentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Document Revision",
+        "tags": [
+          "workspace-documents"
         ]
       }
     }

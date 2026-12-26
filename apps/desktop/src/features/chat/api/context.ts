@@ -2,6 +2,14 @@ import type { components } from "@knowrealm/api-types";
 import { apiFetch } from "@/services/http/client";
 
 export const contextApi = {
+  readMaterial: (
+    sessionId: string,
+    body: components["schemas"]["ContextReadRequest"],
+  ) =>
+    apiFetch<components["schemas"]["ContextReadOut"]>(
+      `/api/chat-sessions/${sessionId}/context/materials/read`,
+      { method: "POST", body: JSON.stringify(body) },
+    ),
   changeRules: (
     sessionId: string,
     body: components["schemas"]["ContextRuleChange"],

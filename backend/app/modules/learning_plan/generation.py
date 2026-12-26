@@ -12,6 +12,7 @@ StructuredGenerationError 稳定错误码；铺不开抛 ScheduleInfeasible，�
 Agent 工具转结构化载荷交模型如实转述。
 """
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import date
 
@@ -43,6 +44,7 @@ from app.modules.llm.service import (
     OpenAiCompatiblePlanSuggestionsModel,
     PlanDraftModel,
     PlanSuggestionsModel,
+    StructuredGenerationCheckpoint,
     call_plan_draft_model,
     call_plan_suggestions_model,
 )
@@ -106,10 +108,14 @@ class PlanGenerationOutcome:
     materials_used: int = 0
 
 
-def constraints_for(goal: LearningGoal, today: date) -> ScheduleConstraints:
+def constraints_for(
+    goal: LearningGoal, today: date, daily_limit_minutes: int | None = None
+) -> ScheduleConstraints:
     """目标 → 排期约束：期限与每日投入缺省时无界 / 用默认日预算。"""
     deadline = date.fromisoformat(goal.target_date) if goal.target_date is not None else None
     daily = goal.daily_minutes if goal.daily_minutes is not None else DEFAULT_DAILY_MINUTES
+    if daily_limit_minutes is not None:
+        daily = min(daily, daily_limit_minutes)
     return ScheduleConstraints(start_date=today, deadline=deadline, daily_minutes=daily)
 
 
@@ -267,7 +273,8 @@ class PlanGenerationService:
             "",
             "【输出要求】",
             "1. 分 2~5 个阶段（阶段标题简短），每阶段 1~8 个计划项，按学习顺序排列；",
-            f"2. 每个计划项给出：action_type（{_ACTION_TYPE_GUIDE}）、content"
+            f"2. 每个计划项给出：action_type（{_ACTION_TYPE_GUIDE}）、"
+            "title（简短任务名称）、content"
             "（具体做什么，80 字内）、estimated_minutes（预估分钟）、reason"
             "（为什么这样安排，60 字内）；",
             "3. action_type=STUDY_RECORD 且【课程资料】中有对应资料时，"
@@ -333,6 +340,9 @@ class PlanGenerationService:
         draft_model: PlanDraftModel | None = None,
         suggestions_model: PlanSuggestionsModel | None = None,
         locked_items: list[LockedDigest] | None = None,
+        daily_limit_minutes: int | None = None,
+        write_guard: Callable[[AsyncSession], Awaitable[bool]] | None = None,
+        checkpoint: StructuredGenerationCheckpoint | None = None,
     ) -> PlanGenerationOutcome:
         """按资料有无分流的生成入口（调用方不持 DB 会话，LLM 调用期间零连接占用）。
 
@@ -342,7 +352,8 @@ class PlanGenerationService:
         StructuredGenerationError（稳定错误码），总量铺不开抛
         ScheduleInfeasible，均由 Agent 工具转结构化载荷。
         """
-        if not materials:
+        cached = checkpoint.output if checkpoint is not None else None
+        if (cached is not None and "phases" not in cached) or (cached is None and not materials):
             result = await call_plan_suggestions_model(
                 session_factory=session_factory,
                 plan_suggestions_model=(
@@ -351,9 +362,11 @@ class PlanGenerationService:
                 provider=provider,
                 prompt=PlanGenerationService.build_suggestions_prompt(goal),
                 prompt_version=PLAN_PROMPT_VERSION,
+                write_guard=write_guard,
+                checkpoint=checkpoint,
             )
             return PlanGenerationOutcome(kind="SUGGESTIONS", suggestions=result.content)
-        constraints = constraints_for(goal, today)
+        constraints = constraints_for(goal, today, daily_limit_minutes)
         result = await call_plan_draft_model(
             session_factory=session_factory,
             plan_draft_model=draft_model or OpenAiCompatiblePlanDraftModel(),
@@ -362,8 +375,11 @@ class PlanGenerationService:
                 goal, today, materials, evidence, constraints, locked_items
             ),
             prompt_version=PLAN_PROMPT_VERSION,
+            write_guard=write_guard,
+            checkpoint=checkpoint,
         )
         plan = PlanGenerationService._pack_draft(result.content, goal.id, constraints)
+        plan.daily_limit_minutes = daily_limit_minutes
         total = sum(item.estimated_minutes for phase in plan.phases for item in phase.items)
         return PlanGenerationOutcome(
             kind="DRAFT",

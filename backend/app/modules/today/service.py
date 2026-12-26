@@ -49,6 +49,7 @@ def _due_plan_conditions(day: date) -> tuple[ColumnElement[bool], ...]:
         LearningPlanItem.status == PlanItemStatus.PENDING,
         LearningPlanItem.scheduled_date <= day.isoformat(),
         LearningPlan.status == PlanStatus.ACTIVE,
+        LearningPlan.deleted_at.is_(None),
         LearningGoal.status == GoalStatus.ACTIVE,
     )
 
@@ -150,6 +151,7 @@ class TodayService:
                 .join(Course, Course.id == LearningGoal.course_id)
                 .where(
                     Course.deleted_at.is_(None),
+                    LearningPlan.deleted_at.is_(None),
                     or_(
                         and_(*_due_plan_conditions(day)),
                         and_(
@@ -206,17 +208,20 @@ class TodayService:
         )
 
     @staticmethod
-    async def stats(session: AsyncSession) -> TodayStatsOut:
+    async def stats(
+        session: AsyncSession, *, total_learning_ms: int | None = None
+    ) -> TodayStatsOut:
         # 双重软删过滤：record 域指标 JOIN records（删记录/课程即回落，不依赖子表级联），
         # 子表自身 deleted_at 按 data-layer 规则同样过滤。
-        total_learning_ms = cast(
-            "int",
-            await session.scalar(
-                select(func.coalesce(func.sum(Record.duration_ms), 0)).where(
-                    Record.deleted_at.is_(None)
-                )
-            ),
-        )
+        if total_learning_ms is None:
+            total_learning_ms = cast(
+                "int",
+                await session.scalar(
+                    select(func.coalesce(func.sum(Record.duration_ms), 0)).where(
+                        Record.deleted_at.is_(None)
+                    )
+                ),
+            )
         record_count = cast(
             "int",
             await session.scalar(
@@ -323,7 +328,7 @@ class TodayService:
         ).all()
         for day, minutes in plan_rows:
             # 历史版本里的 DONE 项也是真实发生的学习（completed_at 每次完成只写
-            # 一次），跨版本求和即逐日学习事实；课程软删即回落（同记录口径）。
+            # 一次），跨版本求和即逐日学习事实；计划删除保留时长，课程软删即回落。
             totals_by_day[str(day)] = totals_by_day.get(str(day), 0) + int(minutes) * 60_000
         points: list[TodayTrendPointOut] = []
         for offset in range(days):

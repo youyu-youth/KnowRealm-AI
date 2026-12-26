@@ -1,12 +1,13 @@
 """使用已安装的 Playwright/Chromium 验收固定 HTML，无 API 或模型调用。"""
 
 import unittest
-from typing import ClassVar
+from typing import ClassVar, Literal
 
 from desktop_acceptance_checks import (
     GeometryCheck,
     Status,
     assert_keyboard_order,
+    inspect_appearance,
     inspect_geometry,
     summarize_checks,
 )
@@ -53,6 +54,115 @@ class DesktopAcceptanceChecksTest(unittest.TestCase):
     def test_normal_button_passes(self) -> None:
         self.fixture()
         self.assertEqual(self.geometry()["status"], "PASS")
+
+    def test_ignored_appearance_request_does_not_pass(self) -> None:
+        requested = {
+            "theme": "LIGHT",
+            "light_theme_id": "LIGHT_SAGE",
+            "dark_theme_id": "DARK_DEFAULT",
+            "language": "zh",
+            "font_scale": "L",
+        }
+        persisted = {**requested, "light_theme_id": "LIGHT_DEFAULT", "font_scale": "M"}
+        result = inspect_appearance(self.page, requested, persisted)
+        self.assertEqual(result["status"], "FAIL")
+        self.assertIn("api:light_theme_id", result["violations"])
+        self.assertIn("api:font_scale", result["violations"])
+        self.assertEqual(summarize_checks([result["status"], "PASS"]), "FAIL")
+
+    def appearance_fixture(self) -> dict[str, object]:
+        self.page.set_content("""<html lang="zh-CN" data-theme="LIGHT_DEFAULT"
+            class="light" style="font-size:16px"><body>外观检查</body></html>""")
+        return {
+            "theme": "LIGHT",
+            "light_theme_id": "LIGHT_DEFAULT",
+            "dark_theme_id": "DARK_INK",
+            "language": "zh",
+            "font_scale": "M",
+        }
+
+    def test_actual_appearance_matches_saved_preferences(self) -> None:
+        cases = [
+            ("LIGHT", "light", "LIGHT_DEFAULT", "zh", "zh-CN", "M", 16),
+            ("DARK", "dark", "DARK_INK", "en", "en-US", "L", 18),
+            ("LIGHT", "light", "LIGHT_SAGE", "zh", "zh-CN", "S", 15),
+        ]
+        for mode, css_class, theme_id, language, html_lang, scale, pixels in cases:
+            with self.subTest(mode=mode, scale=scale):
+                requested = self.appearance_fixture()
+                requested.update(theme=mode, language=language, font_scale=scale)
+                requested["dark_theme_id" if mode == "DARK" else "light_theme_id"] = theme_id
+                self.page.set_content(
+                    f'<html lang="{html_lang}" data-theme="{theme_id}" '
+                    f'class="{css_class}" style="font-size:{pixels}px"><body>Test</body></html>'
+                )
+                before = self.page.content()
+                result = inspect_appearance(self.page, requested, requested)
+                self.assertEqual(result["status"], "PASS", result)
+                self.assertEqual(result["observed"]["font_px"], pixels)
+                self.assertEqual(self.page.content(), before)
+
+    def test_invalid_or_misspelled_request_fails(self) -> None:
+        requested = self.appearance_fixture()
+        cases: list[dict[str, object]] = [
+            {"light_theme": "LIGHT_SAGE", "font_size": "L"},
+            {**requested, "light_theme": "LIGHT_SAGE"},
+            {**requested, "font_scale": "XL"},
+            {**requested, "language": None},
+            {**requested, "theme": "UNKNOWN"},
+        ]
+        for invalid in cases:
+            with self.subTest(request=invalid):
+                result = inspect_appearance(self.page, invalid, requested)
+                self.assertEqual(result["status"], "FAIL")
+                self.assertTrue(any(value.startswith("request:") for value in result["violations"]))
+        result = inspect_appearance(self.page, requested, {})
+        self.assertIn("api:font_scale", result["violations"])
+
+    def test_correct_api_with_wrong_dom_fails(self) -> None:
+        cases = [
+            ("document.documentElement.dataset.theme = 'LIGHT_SAGE'", "theme"),
+            ("document.documentElement.lang = 'zh'", "language"),
+            ("document.documentElement.style.fontSize = '18px'", "font_px"),
+            ("document.documentElement.classList.add('dark')", "dark"),
+            ("document.documentElement.classList.remove('light')", "light"),
+        ]
+        for mutation, field in cases:
+            with self.subTest(field=field):
+                requested = self.appearance_fixture()
+                self.page.evaluate(mutation)
+                result = inspect_appearance(self.page, requested, requested)
+                self.assertEqual(result["status"], "FAIL")
+                self.assertIn(f"dom:{field}", result["violations"])
+                self.assertIn("appearance_timeout", result["violations"])
+
+    def test_delayed_appearance_application_is_awaited(self) -> None:
+        requested = self.appearance_fixture()
+        requested["font_scale"] = "L"
+        self.page.evaluate(
+            "setTimeout(() => document.documentElement.style.fontSize = '18px', 100)"
+        )
+        result = inspect_appearance(self.page, requested, requested)
+        self.assertEqual(result["status"], "PASS", result)
+
+    def test_system_mode_uses_actual_browser_color_scheme(self) -> None:
+        cases: list[tuple[Literal["dark", "light"], str, str]] = [
+            ("dark", "DARK_INK", "dark"),
+            ("light", "LIGHT_DEFAULT", "light"),
+        ]
+        for color_scheme, theme_id, css_class in cases:
+            with self.subTest(color_scheme=color_scheme):
+                requested = self.appearance_fixture()
+                requested["theme"] = "SYSTEM"
+                self.page.emulate_media(color_scheme=color_scheme)
+                self.page.evaluate(
+                    "([theme, css]) => { document.documentElement.dataset.theme = theme; "
+                    "document.documentElement.className = css; }",
+                    [theme_id, css_class],
+                )
+                result = inspect_appearance(self.page, requested, requested)
+                self.assertEqual(result["status"], "PASS", result)
+                self.assertEqual(result["observed"]["system_dark"], color_scheme == "dark")
 
     def test_horizontal_viewport_clipping_fails(self) -> None:
         self.fixture("left:680px")

@@ -24,11 +24,12 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from langgraph.checkpoint.base import BaseCheckpointSaver  # pyright: ignore[reportMissingTypeStubs]
-from sqlalchemy import CursorResult, delete, select, text, update
+from sqlalchemy import CursorResult, delete, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.base import utcnow
+from app.modules.agent.bound_input import public_snapshot_for
 from app.modules.agent.budget.policy import POLICY_VERSION
 from app.modules.agent.budget.service import cleanup
 from app.modules.agent.context_budget.policy import policy_for
@@ -36,8 +37,10 @@ from app.modules.agent.context_budget.service import bind_context
 from app.modules.agent.graph import CHAT_GRAPH_VERSION
 from app.modules.agent.message_service import validate_sendable_chat
 from app.modules.agent.models import ChatMessage, ChatSession
+from app.modules.agent.operations.conversation_digest import finish_digest
 from app.modules.agent.runs.schemas import AuthMode
-from app.modules.agent.schemas import AgentId, ChatRole
+from app.modules.agent.runtime import AgentRuntimeContext
+from app.modules.agent.schemas import AgentId, ChatRole, DigestResult
 from app.modules.agent.turns.models import ChatTurn, ChatTurnEvent, ChatTurnRun
 from app.modules.agent.turns.projection import build_output_text, process_out_for, project_revisions
 from app.modules.agent.turns.runtime import ActiveTurnRegistry, TurnEventBroadcaster
@@ -52,7 +55,6 @@ from app.modules.agent.turns.schemas import (
 from app.modules.jobs.models import ProcessingJob
 from app.modules.jobs.runner import recover_running_to_failed
 from app.modules.jobs.schemas import ProcessingJobStatus, ProcessingJobType
-from app.modules.library.proposals import ProposalService
 from app.modules.settings.config import (
     LlmProviderConfig,
     agent_default_auth_mode,
@@ -63,6 +65,7 @@ from app.modules.settings.config import (
     memory_outbound_enabled,
     resolve_user_timezone,
 )
+from app.modules.workspace_document.digest_schemas import DigestOutput
 from app.shared.errors import CodedHTTPException
 from app.shared.events import RecordInvalidationNotifier
 
@@ -106,6 +109,12 @@ def request_fingerprint(payload: ChatTurnSubmitRequest) -> str:
         "page": payload.page.model_dump(mode="json") if payload.page is not None else None,
         "auth_mode": payload.auth_mode.value if payload.auth_mode is not None else None,
     }
+    if payload.bound_input:
+        binding = payload.bound_input.model_dump(mode="json")
+        # 保持升级前已受理轮次的请求指纹。
+        if payload.bound_input.document_target is None:
+            binding.pop("document_target")
+        normalized["bound_input"] = binding
     return sha256(
         json.dumps(normalized, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode(
             "utf-8"
@@ -207,11 +216,14 @@ async def _begin_read_snapshot(session: AsyncSession) -> None:
 
 
 def turn_out(turn: ChatTurn, events: list[ChatTurnEvent] | None = None) -> ChatTurnOut:
+    digest_result = json.loads(turn.execution_json).get("digest_result")
     """轮次快照投影；events 提供时一并投影正文与过程（同一一致视图读取）。"""
     if turn.snapshot_json is not None:
         return ChatTurnOut.model_validate(json.loads(turn.snapshot_json)["turn"])
     return ChatTurnOut(
         id=turn.id,
+        bound_input=public_snapshot_for(turn),
+        digest_result=DigestResult.model_validate(digest_result) if digest_result else None,
         session_id=turn.session_id,
         user_message_id=turn.user_message_id,
         final_message_id=turn.final_message_id,
@@ -262,11 +274,25 @@ async def _submit_in_transaction(
     now: datetime,
 ) -> None:
     chat = await session.get(ChatSession, session_id)
-    if chat is None:
+    if chat is None or chat.deleted_at is not None:
         raise CodedHTTPException(
             code="CHAT_SESSION_NOT_FOUND", status_code=404, detail="对话不存在或已删除"
         )
     await validate_sendable_chat(session, chat)
+    if payload.bound_input:
+        if (
+            payload.bound_input.document_target or payload.bound_input.digest
+        ) and chat.agent_id != AgentId.GENERAL:
+            raise CodedHTTPException(
+                code="WORKSPACE_DOCUMENT_SELECTION_INVALID",
+                status_code=422,
+                detail="当前助手仅可读取文稿",
+            )
+        from app.modules.agent.bound_input import freeze_input
+
+        execution["bound_input"] = (
+            await freeze_input(session, session_id, payload.request_id, payload.bound_input)
+        ).model_dump(mode="json")
     execution["agent_id"] = chat.agent_id
     if chat.agent_id == AgentId.KNOWLEDGE:
         execution["web_search"] = False
@@ -279,7 +305,20 @@ async def _submit_in_transaction(
         .order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc())
         .limit(1)
     )
-    if last is not None and last.role == ChatRole.USER:
+    is_digest = bool(payload.bound_input and payload.bound_input.digest)
+    digest_message = (
+        await session.scalar(
+            select(ChatTurn.id)
+            .where(
+                ChatTurn.user_message_id == last.id,
+                func.json_type(ChatTurn.execution_json, "$.bound_input.digest") == "object",
+            )
+            .limit(1)
+        )
+        if not is_digest and last is not None and last.role == ChatRole.USER
+        else None
+    )
+    if last is not None and last.role == ChatRole.USER and not is_digest and not digest_message:
         # 补答：会话末尾是无回复的 user 消息，复用原行重新生成，不重复落库。
         last.content = content
         user_row_id = last.id
@@ -297,8 +336,6 @@ async def _submit_in_transaction(
                 created_at=now,
             )
         )
-        # 新消息 = 话题翻篇：本会话待确认计划草案提案批量弃置（补答复用不弃置）。
-        await ProposalService.discard_session_plan_drafts(session, session_id)
     if chat.title is None:
         chat.title = content[:CHAT_TITLE_MAX_CHARS]
     chat.updated_at = now
@@ -407,6 +444,11 @@ async def resume_blocked_reason(
     if (
         execution.get("provider_base_url") != provider.base_url
         or execution.get("provider_model") != provider.model
+        or (
+            isinstance(bound := execution.get("bound_input"), dict)
+            and cast(dict[str, Any], bound).get("digest")
+            and execution.get("provider_fingerprint") != llm_provider_fingerprint(provider)
+        )
     ):
         return (
             ChatTurnWaitingKind.PROVIDER_CHANGED,
@@ -542,6 +584,14 @@ class ChatTurnService:
         内容/联网/页面/授权档不同 → 409；同会话已有非终态轮次 → 409，
         不建隐藏队列、不覆盖已有 USER 消息。
         """
+        fingerprint = request_fingerprint(payload)
+        async with session_factory() as session:
+            existing = await session.scalar(
+                select(ChatTurn).where(ChatTurn.request_id == payload.request_id)
+            )
+            if existing is not None:
+                _assert_request_identity(existing, session_id, fingerprint)
+                return turn_out(existing), False
         provider = await asyncio.to_thread(_load_provider_or_raise, data_dir)
         effective_auth_mode = payload.auth_mode or AuthMode(
             await asyncio.to_thread(agent_default_auth_mode, data_dir)
@@ -549,13 +599,15 @@ class ChatTurnService:
         user_timezone = serialize_timezone(await asyncio.to_thread(resolve_user_timezone, data_dir))
         memory_allowed = await asyncio.to_thread(_memory_outbound_allowed, data_dir)
         _, consent_current = await asyncio.to_thread(llm_consent, data_dir)
-        fingerprint = request_fingerprint(payload)
+        is_digest = bool(payload.bound_input and payload.bound_input.digest)
         execution: dict[str, Any] = {
-            "web_search": payload.web_search,
-            "memory_injection_allowed": memory_allowed,
+            "web_search": payload.web_search and not is_digest,
+            "memory_injection_allowed": memory_allowed and not is_digest,
             "auth_mode": effective_auth_mode.value,
             "user_timezone": user_timezone,
-            "page": payload.page.model_dump(mode="json") if payload.page is not None else None,
+            "page": payload.page.model_dump(mode="json")
+            if payload.page and not is_digest
+            else None,
             "provider_model": provider.model,
             "provider_fingerprint": llm_provider_fingerprint(provider),
             "outbound_consent_required": consent_current,
@@ -577,6 +629,12 @@ class ChatTurnService:
                 if existing is not None:
                     _assert_request_identity(existing, session_id, fingerprint)
                     return turn_out(existing), False
+                if payload.bound_input and not consent_current:
+                    raise CodedHTTPException(
+                        code="AI_CONSENT_REQUIRED",
+                        status_code=409,
+                        detail="请先同意 AI 外发处理后发送本轮材料",
+                    )
                 await _submit_in_transaction(
                     session,
                     session_id=session_id,
@@ -586,7 +644,9 @@ class ChatTurnService:
                     execution=execution,
                     now=now,
                 )
-                await bind_context(session, turn_id, session_id, policy_for(provider))
+                await bind_context(
+                    session, turn_id, session_id, policy_for(provider), isolated=is_digest
+                )
         except IntegrityError:
             # 并发重复提交（同 request_id 或同会话抢占）按库内事实分流。
             turn = await _resolve_submit_race(session_factory, payload, session_id, fingerprint)
@@ -621,9 +681,12 @@ class ChatTurnService:
         active_only: bool = False,
         limit: int = 20,
         before: tuple[datetime, str] | None = None,
+        request_id: str | None = None,
     ) -> list[ChatTurn]:
         """会话轮次列表（新到旧游标分页）；active_only 只取非终态（至多一条）。"""
         stmt = select(ChatTurn).where(ChatTurn.session_id == session_id)
+        if request_id is not None:
+            stmt = stmt.where(ChatTurn.request_id == request_id)
         if active_only:
             stmt = stmt.where(_ACTIVE_TURN_FILTER)
         if before is not None:
@@ -643,6 +706,7 @@ class ChatTurnService:
         active_only: bool = False,
         limit: int = 20,
         before: tuple[datetime, str] | None = None,
+        request_id: str | None = None,
     ) -> list[ChatTurnOut]:
         """轮次列表投影：active_only（至多一条）带事件投影（返回会话时
         部分输出与过程可见，规格 §15）；其余列表不带事件（轻量元数据）。"""
@@ -655,6 +719,7 @@ class ChatTurnService:
             active_only=active_only,
             limit=limit,
             before=before,
+            request_id=request_id,
         )
         if not active_only:
             return [turn_out(row) for row in rows]
@@ -1017,6 +1082,7 @@ class ChatTurnService:
         assistant_row: ChatMessage,
         done_payload: dict[str, Any],
         citations: list[dict[str, int | str]] | None = None,
+        digest: tuple[DigestOutput, AgentRuntimeContext] | None = None,
     ) -> TurnCompletionOutcome:
         """最终 assistant、引用、终态与完成事件原子提交（轮次唯一最终消息）。
 
@@ -1058,6 +1124,29 @@ class ChatTurnService:
                     return TurnCompletionOutcome.CANCELLED
                 return TurnCompletionOutcome.LOST
             now = utcnow()
+            if digest:
+                _, runtime = digest
+                assert runtime.data_dir is not None
+                data_dir = runtime.data_dir
+                current = await asyncio.to_thread(load_llm_provider, data_dir)
+                _, consent = await asyncio.to_thread(llm_consent, data_dir)
+                if (
+                    current is None
+                    or llm_provider_fingerprint(current) != runtime.provider_fingerprint
+                    or not consent
+                ):
+                    raise CodedHTTPException(
+                        code="AI_CONSENT_REQUIRED",
+                        status_code=409,
+                        detail="AI 服务或外发同意已变更，请重新确认",
+                    )
+                digest_result = await finish_digest(session, turn, *digest)
+                execution = json.loads(turn.execution_json)
+                execution["digest_result"] = digest_result.model_dump(mode="json")
+                turn.execution_json = json.dumps(
+                    execution, ensure_ascii=False, separators=(",", ":")
+                )
+                done_payload["digest_result"] = digest_result.model_dump(mode="json")
             session.add(assistant_row)
             await session.flush()
             turn.status = ChatTurnStatus.COMPLETED.value

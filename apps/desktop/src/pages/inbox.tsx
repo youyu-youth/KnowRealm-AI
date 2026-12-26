@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { InboxPage } from "@/features/inbox/InboxPage";
 import {
+  inboxPageSizes,
   isInboxStatusFilter,
   isInboxTypeFilter,
   type InboxSearch,
@@ -11,6 +12,7 @@ export const Route = createFileRoute("/inbox")({
     q: typeof search.q === "string" && search.q.trim() ? search.q : undefined,
     type: isInboxTypeFilter(search.type) ? search.type : undefined,
     status: isInboxStatusFilter(search.status) ? search.status : undefined,
+    pageSize: inboxPageSizes.find((size) => size === search.pageSize),
     page:
       typeof search.page === "number" &&
       Number.isInteger(search.page) &&

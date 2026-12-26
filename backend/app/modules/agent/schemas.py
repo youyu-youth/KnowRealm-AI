@@ -409,6 +409,12 @@ class ChatTurnRevisionOut(BaseModel):
     regenerated_text: str
 
 
+class DigestResult(BaseModel):
+    document_id: str | None = None
+    revision: int | None = None
+    proposal_id: str | None = None
+
+
 class ChatMessageTurnOut(BaseModel):
     """消息所属轮次的引用（规格 §15「以轮次引用合并」）。
 
@@ -423,6 +429,9 @@ class ChatMessageTurnOut(BaseModel):
     status: str
     output_text: str = ""
     result: ChatTurnResultOut | None = None
+    is_digest: Literal[True] | None = None
+    digest_result: DigestResult | None = None
+    digest_error_code: str | None = None
     revisions: list[ChatTurnRevisionOut] = Field(default_factory=list[ChatTurnRevisionOut])
 
 
@@ -449,6 +458,8 @@ class ChatMessageOut(BaseModel):
     # 轮次引用（规格 §15）：取消 / 失败 / 中断的部分输出与完成载荷的恢复入口；
     # 非轮次历史行（旧数据）为 None。
     turn: ChatMessageTurnOut | None = None
+    digest_selectable: Literal[True] | None = None
+    is_digest_confirmation: Literal[True] | None = None
 
     @model_validator(mode="after")
     def load_message_payloads(self) -> "ChatMessageOut":
@@ -992,6 +1003,7 @@ class PlanItemStateSnapshot(BaseModel):
     goal_status: str
     phase_title: str
     content: str
+    title: str | None = Field(default=None, exclude_if=lambda value: value is None)
     scheduled_date: date
     estimated_minutes: int | None = None
     status: str
@@ -1010,8 +1022,33 @@ class PlanItemUpdateResult(BaseModel):
     goal_id: str
     before: dict[str, Any]
     after: dict[str, Any]
-    user_locked: bool = Field(description="手动编辑后置位（重生成原样保留）")
+    user_locked: bool = Field(description="当前明确保留状态，手动编辑不会自动锁定")
     entry_path: str | None = Field(default=None, description="资料关联修改后的计划项学习入口")
+
+
+class PlanDeletePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    plan_id: str = Field(
+        pattern=_UUID_PATTERN, description="要删除的计划版本 id，由 get_plan 查询取得"
+    )
+
+
+class PlanDeleteSnapshot(BaseModel):
+    """删除批准绑定具体版本及项修订，预览后变更须重新授权。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    plan_id: str
+    goal_id: str
+    course_id: str
+    course_name: str
+    title: str
+    plan_version: int
+    status: str
+    updated_at: datetime
+    goal_updated_at: datetime
+    item_versions: dict[str, datetime]
 
 
 class PlanItemCompletePayload(BaseModel):
@@ -1223,6 +1260,7 @@ class PlanDraftGeneratePayload(BaseModel):
         pattern=_UUID_PATTERN,
         description="学习目标 id（既有目标，或指向建目标步骤输出的引用注入值）",
     )
+    daily_limit_minutes: int | None = Field(default=None, ge=1, le=1440)
 
 
 class PlanDraftGenerateResult(BaseModel):

@@ -3,6 +3,7 @@
 import asyncio
 import json
 from collections.abc import AsyncIterator
+from math import ceil
 from pathlib import Path
 from typing import Any, cast
 
@@ -108,7 +109,7 @@ async def seed_history(app: Any, session_id: str, count: int, size: int) -> list
 
 
 # 夹具窗口须容纳当前完整工具定义与系统提示，再由历史消息触发压缩。
-async def configure(client: Any, window: int = 60000) -> None:
+async def configure(client: Any, window: int = 65000) -> None:
     response = await client.put(
         "/api/settings/providers/llm",
         json={
@@ -118,6 +119,33 @@ async def configure(client: Any, window: int = 60000) -> None:
         },
     )
     assert response.status_code == 200
+
+
+async def configure_for_input(
+    client: Any, session_id: str, content: str, *, headroom: int, compact: bool = False
+) -> dict[str, int]:
+    """以生产完整输入计量准备测试容量，额外空间仅留给本场景的消息/工具结果。"""
+    response = await client.post(
+        f"/api/chat-sessions/{session_id}/context/estimates", json={"content": content}
+    )
+    assert response.status_code == 200, response.text
+    estimate = response.json()["next_estimate"]
+    assert estimate is not None and estimate["tool_count"] > 0, response.text
+    target = estimate["input_tokens"] + headroom
+    if not compact:
+        # 非摘要场景要低于80%压缩触发线，避免替身被意外当作摘要模型调用。
+        target = ceil(target / 0.8)
+    budget = {"context_window": 128000, "input_limit": ceil(target / 0.8)}
+    configured = await client.put(
+        "/api/settings/providers/llm",
+        json={
+            "base_url": "https://stub.example.com/v1",
+            "model": "stub-chat-model",
+            "model_budget": budget,
+        },
+    )
+    assert configured.status_code == 200, configured.text
+    return budget
 
 
 async def assert_compaction_fixture(client: Any, session_id: str, *, fits: bool) -> None:
@@ -265,7 +293,7 @@ async def test_summary_sdk_json_mode_compatibility(
         ):
             sid = await create_session(client)
             await seed_history(_app, sid, 45 if case == "resume" else 16, 1000)
-            await configure(client, 65000 if case == "transient" else 60000)
+            await configure(client)
             if base_url == "https://api.deepseek.com":
                 from app.modules.settings.config import grant_llm_consent
 
@@ -274,7 +302,7 @@ async def test_summary_sdk_json_mode_compatibility(
                     json={
                         "base_url": base_url,
                         "model": "stub-chat-model",
-                        "model_budget": {"context_window": 65000 if case == "transient" else 60000},
+                        "model_budget": {"context_window": 65000},
                     },
                 )
                 assert changed.status_code == 200
@@ -476,6 +504,10 @@ async def test_provider_overflow_retries_model_once_without_replaying_business_t
         ) -> AsyncIterator[ChatGenerationChunk]:
             nonlocal attempts
             attempts += 1
+            if len(overflow_attempts) > 1 and attempts == overflow_attempts[0] + 1:
+                assert sum(isinstance(m, HumanMessage) for m in messages) > 1, (
+                    "首次超限重试后须保留历史，以验收下一模型请求的独立重试"
+                )
             if attempts >= 3:
                 runtime = current_agent_runtime()
                 assert runtime is not None
@@ -517,8 +549,16 @@ async def test_provider_overflow_retries_model_once_without_replaying_business_t
 
         monkeypatch.setattr("app.modules.agent.graph.build_chat_model", build)
         sid = await create_session(client)
-        await seed_history(app, sid, 16, 1000)
+        # 保持窗口不变，以较细历史粒度给两次独立超限留下可压缩的完整往返。
+        await seed_history(app, sid, 16, 200)
         await configure(client, 128000)
+        preview = await client.post(
+            f"/api/chat-sessions/{sid}/context/estimates", json={"content": "创建压缩课程"}
+        )
+        assert preview.status_code == 200, preview.text
+        estimate = preview.json()["next_estimate"]
+        assert estimate["tool_count"] > 0, estimate
+        assert estimate["input_tokens"] < estimate["usable_budget"] * 0.8, estimate
         turn_id = (
             await submit(
                 client,
@@ -590,7 +630,7 @@ async def test_restart_cannot_re_admit_consumed_overflow_retry(
     async with recovery_app(tmp_path, monkeypatch) as (app, client, _captured):
         sid = await create_session(client)
         await seed_history(app, sid, 16, 1000)
-        await configure(client, window + 4000 if window == 60000 else window)
+        await configure(client, window + 8000 if window == 60000 else window)
         turn_id = (await submit(client, sid, "继续", request_id="overflow-retry-restart")).json()[
             "id"
         ]
@@ -725,8 +765,8 @@ async def test_invalid_summary_never_activates_and_only_safe_input_falls_back(
     summary_model(monkeypatch, calls, invalid=True)
     async with turns_app(tmp_path, monkeypatch) as (app, client, captured):
         sid = await create_session(client)
+        await configure_for_input(client, sid, "继续", headroom=8000, compact=True)
         ids = await seed_history(app, sid, 8, size)
-        await configure(client, 60000)
         await assert_compaction_fixture(client, sid, fits=expected == "COMPLETED")
         turn_id = (
             await submit(client, sid, "继续", request_id=f"compaction-invalid-{size}")

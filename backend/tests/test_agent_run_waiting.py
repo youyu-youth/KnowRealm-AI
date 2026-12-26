@@ -45,8 +45,8 @@ from app.modules.capture.web_clip import ClipContent
 from app.modules.capture.web_fetch_worker import web_fetch_spec
 from app.modules.jobs.models import ProcessingJob
 from app.modules.jobs.runner import CancelClaim, JobRunner, Ready, WaitingClaim
-from app.modules.library.proposals import ProposalService
 from app.shared.events import RecordInvalidationNotifier
+from tests.batch_plan_helpers import batch_request, confirm_saved_batch
 
 NOW = "2026-09-30T08:00:00.000000Z"
 LATER = "2026-09-30T09:00:00.000000Z"
@@ -130,7 +130,9 @@ async def invoke_plan(
         )
     )
     try:
-        raw = await plan_batch_operations.ainvoke({"items": entries})
+        raw = await plan_batch_operations.ainvoke(
+            await batch_request(session_factory, entries, session_id)
+        )
         return dict(json.loads(raw))
     finally:
         reset_agent_runtime_context(token)
@@ -138,7 +140,7 @@ async def invoke_plan(
 
 async def confirm_plan(session_factory: async_sessionmaker[AsyncSession], proposal_id: str) -> str:
     async with session_factory() as session:
-        result = await ProposalService.confirm(session, proposal_id)
+        result = await confirm_saved_batch(session, proposal_id)
     applied: dict[str, Any] = result.result or {}
     return cast(str, applied["run_id"])
 
@@ -385,9 +387,8 @@ async def test_reference_must_point_to_earlier_step(tmp_path: Path) -> None:
 
 
 @pytest.mark.anyio
-async def test_unresolvable_reference_skips_step(tmp_path: Path) -> None:
-    """防御路径：来源步骤成功但其结果无引用字段（模型错配引用目标）→ 本步骤
-    SKIPPED（依赖失败码），不执行领域写入。"""
+async def test_unresolvable_reference_rejected_before_run(tmp_path: Path) -> None:
+    """新建计划在受理时拒绝无法产出目标身份的引用，不启动无效批次。"""
     async with bare_db(tmp_path) as session_factory:
         await seed_item(session_factory, 1)
         direct = await invoke_plan(
@@ -398,14 +399,8 @@ async def test_unresolvable_reference_skips_step(tmp_path: Path) -> None:
             ],
             auth_mode=AuthMode.FULL_ACCESS,
         )
-        run_id = cast(str, direct["run"]["run_id"])
-
-        assert await advance(session_factory, run_id) == "PARTIAL_COMPLETED"
-        steps = await step_rows(session_factory, run_id)
-        assert [(status, code) for _a, status, code, _attempts in steps] == [
-            ("SUCCEEDED", None),
-            ("SKIPPED", "OPERATION_DEPENDENCY_FAILED"),
-        ]
+        assert direct["ok"] is False
+        assert direct["error"] == "PROPOSAL_PAYLOAD_INVALID"
         # 未执行领域写入：资料未导入。
         assert await ingested_item_row(session_factory) is None
 

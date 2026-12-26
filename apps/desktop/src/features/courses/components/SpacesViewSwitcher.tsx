@@ -16,7 +16,7 @@ export function SpacesViewSwitcher({
     <div
       role="group"
       aria-label={t("spaces.grid.viewLabel")}
-      className="border-border bg-background flex items-center gap-0.5 rounded-lg border p-0.5"
+      className="border-border bg-background flex h-9 items-center gap-0.5 rounded-lg border p-0.5"
     >
       {(
         [

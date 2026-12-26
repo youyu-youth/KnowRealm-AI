@@ -4,6 +4,8 @@ from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.agent.message_service import ChatMessageService
+from app.modules.agent.operations.document_changes import mark_document_edited, read_document_change
+from app.modules.agent.operations.plan_draft_changes import read_draft_change
 from app.modules.agent.schemas import (
     ChatKnowledgePointSaveRequest,
     ChatMessageOut,
@@ -14,8 +16,11 @@ from app.modules.agent.schemas import (
     ChatSessionRename,
 )
 from app.modules.agent.session_service import ChatSessionService
+from app.modules.agent.workbench import WorkbenchOut, workbench_catalog
 from app.modules.knowledge_point.schemas import KnowledgePointOut
 from app.modules.knowledge_point.service import KnowledgePointService
+from app.modules.learning_plan.draft_schemas import PlanDraftChangeOut
+from app.modules.workspace_document.schemas import DocumentChangeOut
 from app.shared.deps import get_db, require_launch_token
 from app.shared.errors import CodedHTTPException
 from app.shared.schemas import ErrorResponse
@@ -57,6 +62,37 @@ async def create_chat_session(
     return ChatSessionService.to_out(chat)
 
 
+@router.get(
+    "/{session_id}/workbench/plan-draft-changes/{proposal_id}", response_model=PlanDraftChangeOut
+)
+async def get_plan_draft_change(
+    session_id: UUID, proposal_id: UUID, session: AsyncSession = Depends(get_db)
+) -> PlanDraftChangeOut:
+    return await read_draft_change(session, str(proposal_id), str(session_id))
+
+
+@router.get(
+    "/{session_id}/workbench/document-changes/{proposal_id}", response_model=DocumentChangeOut
+)
+async def get_document_change(
+    session_id: UUID, proposal_id: UUID, session: AsyncSession = Depends(get_db)
+) -> DocumentChangeOut:
+    return await read_document_change(session, str(session_id), str(proposal_id))
+
+
+@router.post(
+    "/workbench/documents/{document_id}/revisions/{revision}/editing",
+    status_code=204,
+    response_class=Response,
+    response_model=None,
+)
+async def notify_document_editing(
+    document_id: UUID, revision: int, session: AsyncSession = Depends(get_db)
+) -> Response:
+    await mark_document_edited(session, str(document_id), revision)
+    return Response(status_code=204)
+
+
 @router.get("", response_model=list[ChatSessionOut])
 async def list_chat_sessions(
     session: AsyncSession = Depends(get_db),
@@ -82,6 +118,14 @@ async def get_chat_session(
             code="CHAT_SESSION_NOT_FOUND", status_code=404, detail="对话不存在或已删除"
         )
     return chat
+
+
+@router.get("/{session_id}/workbench", response_model=WorkbenchOut)
+async def get_chat_workbench(
+    session_id: UUID,
+    session: AsyncSession = Depends(get_db),
+) -> WorkbenchOut:
+    return await workbench_catalog(session, str(session_id))
 
 
 @router.patch("/{session_id}", response_model=ChatSessionOut)

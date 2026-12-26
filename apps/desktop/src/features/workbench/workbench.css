@@ -1,0 +1,202 @@
+.workbench-directory {
+  background: color-mix(in oklch, var(--course-soft) 50%, var(--paper));
+}
+
+.workbench-directory .workbench-create,
+.workbench-sheet :is(.workbench-save, .workbench-confirm) {
+  background: var(--workbench-accent);
+  color: var(--paper);
+  cursor: pointer;
+  gap: 0.5rem;
+  padding-inline: 0.875rem;
+  border-radius: var(--radius-md);
+}
+
+.workbench-directory .workbench-create {
+  width: 100%;
+  height: 2.25rem;
+  font-size: var(--text-body);
+}
+
+.workbench-directory .workbench-create:hover,
+.workbench-sheet :is(.workbench-save, .workbench-confirm):hover {
+  background: color-mix(
+    in oklch,
+    var(--workbench-accent) 88%,
+    var(--ink-strong)
+  );
+}
+
+.workbench-sheet .workbench-save:disabled {
+  background: var(--workbench-accent-soft);
+  color: var(--workbench-accent);
+  opacity: 1;
+}
+
+.workbench-directory-item[aria-current="true"] {
+  background: color-mix(
+    in oklch,
+    var(--workbench-accent) 9%,
+    var(--workbench-accent-soft)
+  );
+}
+
+.workbench-tabs {
+  scrollbar-width: thin;
+}
+
+.workbench-tabs [aria-current="true"] {
+  box-shadow: inset 0 -2px var(--workbench-accent);
+}
+
+.workbench-canvas {
+  background: var(--surface-raised);
+  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.workbench-sheets {
+  background: var(--border-subtle);
+}
+
+@container (min-width: 44rem) {
+  .workbench-sheet:only-child:has(.workbench-save)
+    > .workbench-sheet-header:has([aria-expanded="true"]) {
+    float: right;
+    padding-block: 0.25rem;
+  }
+}
+
+.workbench-sheet-header {
+  background: var(--paper);
+}
+
+.workbench-sheet-header-active {
+  background: var(--surface-raised);
+}
+
+.workbench-sheet-header-active [aria-expanded] {
+  color: var(--workbench-accent);
+}
+
+.workbench-sheet [data-slot="textarea"] {
+  background-color: var(--paper);
+  border-color: var(--border-subtle);
+  border-radius: var(--radius-md);
+  line-height: 1.65;
+}
+
+.workbench-sheet :is(input, textarea):focus-visible {
+  border-color: var(--workbench-accent);
+  --tw-ring-color: var(--workbench-accent-soft);
+}
+
+.workbench-sheet :is(.workbench-title-row, .workbench-prose) {
+  max-width: var(--container-4xl);
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 5cqi, 3rem);
+  font-size: var(--text-base);
+}
+
+.workbench-title-row {
+  padding-top: clamp(1rem, 4cqi, 2.5rem);
+}
+
+.workbench-title-row .workbench-document-title {
+  height: auto;
+  padding: 0.25rem 0;
+  background: transparent;
+  border-color: transparent;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-course-display);
+  font-size: clamp(var(--text-xl), 5cqi, var(--text-3xl));
+  font-weight: bold;
+  line-height: 1.35;
+  color: var(--ink-strong);
+  text-overflow: ellipsis;
+}
+
+.workbench-title-row .workbench-document-title:hover {
+  border-bottom-color: var(--border-strong);
+}
+
+.workbench-sheet .workbench-title-row .workbench-document-title:focus-visible {
+  border-color: transparent;
+  border-bottom-color: var(--workbench-accent);
+  box-shadow: none;
+  text-overflow: clip;
+}
+
+.workbench-sheet .workbench-prose {
+  padding-block: 1rem 3rem;
+  line-height: 1.85;
+}
+
+.workbench-sheet .workbench-prose :is(h1, h2, h3, h4, h5, h6) {
+  scroll-margin-top: 1.5rem;
+  font-family: var(--font-course-display);
+  line-height: 1.4;
+}
+
+.workbench-sheet .workbench-prose h1 {
+  font-size: var(--text-2xl);
+}
+
+.workbench-sheet .workbench-prose h2 {
+  font-size: var(--text-xl);
+}
+
+.workbench-sheet .workbench-prose > :is(h1, h2, h3):first-child {
+  margin-top: 0.5rem;
+}
+
+.workbench-sheet .workbench-prose :is(table, pre) {
+  margin-block: 1.25rem;
+  font-size: var(--text-body);
+  line-height: 1.65;
+}
+
+.workbench-sheet .workbench-prose th {
+  background: var(--surface-subtle);
+  text-align: left;
+}
+
+.document-reference {
+  margin-block: 1.75rem;
+  break-inside: avoid;
+}
+
+.document-reference:first-child {
+  margin-top: 0.5rem;
+}
+
+.document-reference .chat-markdown {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.document-reference-tools {
+  display: flex;
+  flex-wrap: wrap;
+  margin-inline-start: auto;
+}
+
+.document-reference-tools button:not(:disabled):not(.cursor-grab) {
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+  @container (min-width: 32rem) {
+    .document-reference:not(:hover, :focus-within, :has([role="alert"]))
+      .document-reference-tools {
+      opacity: 0;
+    }
+  }
+}
+
+@media (forced-colors: active) {
+  :is(.workbench-directory-item, .workbench-tabs button)[aria-current="true"] {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+}

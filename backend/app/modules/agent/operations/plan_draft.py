@@ -20,7 +20,7 @@ from typing import cast
 from uuid import uuid4
 
 from loguru import logger
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.base import utcnow
@@ -54,12 +54,14 @@ from app.modules.jobs.runner import (
     mark_failed,
 )
 from app.modules.jobs.schemas import ProcessingJobStatus, ProcessingJobType
+from app.modules.learning_plan.drafts import PlanDraftService
 from app.modules.learning_plan.generation import PlanGenerationOutcome, PlanGenerationService
 from app.modules.learning_plan.scheduling import ScheduleInfeasible, local_today
 from app.modules.learning_plan.service import GoalService, PlanService
+from app.modules.library.models import AgentProposal
 from app.modules.library.proposals import ProposalService
 from app.modules.library.schemas import ProposalCreateRequest, ProposalType
-from app.modules.llm.service import StructuredGenerationError
+from app.modules.llm.service import StructuredGenerationCheckpoint, StructuredGenerationError
 from app.modules.settings.config import load_llm_provider
 from app.shared.errors import CodedHTTPException
 from app.shared.events import RecordInvalidationNotifier
@@ -74,6 +76,47 @@ PLAN_DRAFT_GOAL_UNAVAILABLE = "PLAN_DRAFT_GOAL_UNAVAILABLE"
 PLAN_DRAFT_NO_MATERIALS = "PLAN_DRAFT_NO_MATERIALS"
 
 
+async def plan_draft_operation(session: AsyncSession, job_id: str) -> AgentOperation | None:
+    # 应用器的 execution_id 并非账本主键；实际任务结果是所有执行路径的稳定关联。
+    return await session.scalar(
+        select(AgentOperation).where(
+            AgentOperation.action == "generate_plan_draft",
+            func.json_extract(AgentOperation.result_json, "$.awaited_job_id") == job_id,
+        )
+    )
+
+
+async def save_generated_draft(
+    session: AsyncSession,
+    payload: PlanConfirmPayload,
+    session_id: str | None,
+    goal_updated_at: str | None = None,
+) -> dict[str, object]:
+    """生成请求的结果与编辑稿由调用方同事务保存；从不替换已有候选稿。"""
+    await validate_plan_confirm_submission(session, payload)
+    snapshot = await capture_plan_confirm_state(session, payload)
+    if goal_updated_at is not None and snapshot.updated_at.isoformat() != goal_updated_at:
+        raise CodedHTTPException(
+            code="OPERATION_SNAPSHOT_STALE",
+            status_code=409,
+            detail="生成期间学习目标已变化，请重新生成草稿",
+        )
+    proposal = await ProposalService.create_core(
+        session,
+        ProposalCreateRequest(
+            proposal_type=ProposalType.OP_PLAN_CONFIRM,
+            payload=payload.model_dump(mode="json"),
+            session_id=session_id,
+            target_type="goal",
+            target_id=payload.goal_id,
+        ),
+        snapshot_json=snapshot.model_dump_json(),
+    )
+    draft = await PlanDraftService.find(session, proposal.id)
+    assert draft is not None
+    return {"proposal_id": proposal.id, "draft_id": draft.id, "draft_revision": draft.revision}
+
+
 async def apply_plan_draft_generate(
     session: AsyncSession, payload: PlanDraftGeneratePayload, execution_id: str
 ) -> PlanDraftGenerateResult:
@@ -84,9 +127,10 @@ async def apply_plan_draft_generate(
     已有进行中计划零提交）；goal_id 经引用注入时目标在同批前序步骤创建，
     快照跳过、由推进 worker 现固化，状态依赖兜底在学习侧（ACTIVE 校验与
     部分唯一索引）。execution_id 原样写入 job 的 operation_id：确认入口是
-    Proposal ID，其他入口是逐次 UUID；与真实 Operation 的关联问题另票处理。
+    Proposal ID，其他入口是逐次 UUID；写回经账本 awaited_job_id 找回实际操作。
     """
     job_id = str(uuid4())
+    goal = await require_active_goal(session, payload.goal_id)
     now = utcnow()
     session.add(
         ProcessingJob(
@@ -100,7 +144,13 @@ async def apply_plan_draft_generate(
             # 预算只被重启恢复消费（进程中断自动重投，工单 08）。
             max_attempts=3,
             input_json=json.dumps(
-                {"goal_id": payload.goal_id, "operation_id": execution_id},
+                {
+                    "goal_id": payload.goal_id,
+                    "operation_id": execution_id,
+                    "goal_updated_at": goal.updated_at.isoformat(),
+                    "start_date": local_today().isoformat(),
+                    "daily_limit_minutes": payload.daily_limit_minutes,
+                },
                 ensure_ascii=False,
                 separators=(",", ":"),
             ),
@@ -147,6 +197,8 @@ class ClaimedPlanDraft(ClaimedJob):
 
     goal_id: str
     operation_id: str
+    attempt: int
+    goal_updated_at: str | None
 
 
 class PlanDraftGoalUnavailable(Exception):
@@ -187,7 +239,20 @@ async def validate_claim(
     if not isinstance(goal_id, str) or not isinstance(operation_id, str):
         return CancelClaim("plan_draft_input_invalid")
     return Ready(
-        ClaimedPlanDraft(job_id=job.id, record_id="", goal_id=goal_id, operation_id=operation_id)
+        ClaimedPlanDraft(
+            job_id=job.id,
+            record_id="",
+            goal_id=goal_id,
+            operation_id=operation_id,
+            attempt=job.attempts + 1,
+            goal_updated_at=(
+                value
+                if isinstance(
+                    value := cast(dict[str, object], input_data).get("goal_updated_at"), str
+                )
+                else None
+            ),
+        )
     )
 
 
@@ -202,7 +267,27 @@ async def execute(
     返回值交 writeback 落草案确认卡；目标不可用抛 PlanDraftGoalUnavailable
     （job 落稳定失败码，等待步骤翻 FAILED 可重试）。生成完成后重验排期
     一致性——生成期间的约束 / 目标态变化在此拦截，旧口径草案不落确认卡。"""
+
+    async def write_guard(session: AsyncSession) -> bool:
+        return (
+            await session.scalar(
+                update(ProcessingJob)
+                .where(
+                    ProcessingJob.id == ctx.job_id,
+                    ProcessingJob.status == ProcessingJobStatus.RUNNING,
+                    ProcessingJob.attempts == ctx.attempt,
+                )
+                .values(updated_at=ProcessingJob.updated_at)
+                .returning(ProcessingJob.id)
+            )
+            is not None
+        )
+
     async with session_factory() as session:
+        job = await session.get(ProcessingJob, ctx.job_id)
+        assert job is not None
+        request = json.loads(job.input_json)
+        cached = json.loads(job.result_json or "{}").get("model_result")
         active_job = (
             await session.execute(
                 select(ProcessingJob.id).where(
@@ -216,6 +301,10 @@ async def execute(
         goal = await GoalService.get(session, ctx.goal_id)
         if goal is None or goal.status != "ACTIVE":
             raise PlanDraftGoalUnavailable("goal_not_active")
+        if ctx.goal_updated_at is not None and goal.updated_at.isoformat() != ctx.goal_updated_at:
+            raise CodedHTTPException(
+                code="OPERATION_SNAPSHOT_STALE", status_code=409, detail="生成请求的学习目标已变化"
+            )
         await PlanService.require_no_active(session, goal.id)
         materials = await PlanGenerationService.gather_materials(session, goal.course_id)
         evidence = await PlanGenerationService.retrieve_evidence(
@@ -228,13 +317,25 @@ async def execute(
             status_code=409,
             detail="尚未配置 LLM 供应商，无法生成学习计划草案",
         )
+
+    async def save_model_result(session: AsyncSession, output: dict[str, object]) -> bool:
+        job = await session.get(ProcessingJob, ctx.job_id)
+        assert job is not None
+        job.result_json = json.dumps({"model_result": output}, ensure_ascii=False)
+        return True
+
     outcome = await PlanGenerationService.generate(
         session_factory=session_factory,
         goal=goal,
         provider=provider,
-        today=local_today(),
+        today=date.fromisoformat(request["start_date"])
+        if request.get("start_date")
+        else local_today(),
         materials=materials,
         evidence=evidence,
+        write_guard=write_guard,
+        checkpoint=StructuredGenerationCheckpoint(cached, save_model_result),
+        daily_limit_minutes=request.get("daily_limit_minutes"),
     )
     if outcome.kind != "DRAFT":
         # 课程无资料（SUGGESTIONS）：不如实静默成功——指引已承诺任务完成后产
@@ -254,7 +355,7 @@ async def execute(
     async with session_factory() as session:
         await validate_plan_confirm_submission(
             session,
-            PlanConfirmPayload(goal_id=ctx.goal_id, phases=outcome.plan.phases),
+            PlanConfirmPayload.model_validate(outcome.plan.model_dump()),
         )
     return outcome
 
@@ -272,6 +373,18 @@ async def writeback(
     （话题翻篇批量置 REJECTED）与工具路径同口径。无资料路径（SUGGESTIONS）
     在 execute 即落稳定失败码，不会到达这里。"""
     async with session_factory() as session, session.begin():
+        owned = await session.scalar(
+            update(ProcessingJob)
+            .where(
+                ProcessingJob.id == ctx.job_id,
+                ProcessingJob.status == ProcessingJobStatus.RUNNING,
+                ProcessingJob.attempts == ctx.attempt,
+            )
+            .values(updated_at=ProcessingJob.updated_at)
+            .returning(ProcessingJob.id)
+        )
+        if owned is None:
+            return False
         job = await session.get(ProcessingJob, ctx.job_id)
         if job is None or job.status != ProcessingJobStatus.RUNNING:
             return False
@@ -287,30 +400,36 @@ async def writeback(
         if isinstance(outcome, PlanGenerationOutcome):
             plan = outcome.plan
             assert plan is not None
-            operation = await session.get(AgentOperation, ctx.operation_id)
+            operation = await plan_draft_operation(session, ctx.job_id)
+            if operation is None:
+                operation = await session.get(AgentOperation, ctx.operation_id)
             run = await session.get(AgentRun, operation.run_id) if operation is not None else None
-            payload = PlanConfirmPayload(goal_id=ctx.goal_id, phases=plan.phases)
+            source_proposal = (
+                await session.get(AgentProposal, operation.proposal_id)
+                if operation is not None and operation.proposal_id is not None
+                else None
+            )
+            source_session_id = (
+                run.session_id
+                if run is not None
+                else source_proposal.session_id
+                if source_proposal is not None
+                else json.loads(operation.authorization_json or "{}").get("session_id")
+                if operation is not None
+                else None
+            )
+            payload = PlanConfirmPayload.model_validate(plan.model_dump())
             # 写回事务内终验（07 review 九轮 P2）：execute 尾部校验与写回之间存在
             # 窗口，期间约束再变会被写回时点的新快照洗白——与 capture 同事务
             # 重验排期一致性，变化原子拦截（异常回滚整个写回，job 走失败链）。
-            await validate_plan_confirm_submission(session, payload)
-            snapshot = await capture_plan_confirm_state(session, payload)
-            proposal = await ProposalService.create_core(
-                session,
-                ProposalCreateRequest(
-                    proposal_type=ProposalType.OP_PLAN_CONFIRM,
-                    payload=payload.model_dump(mode="json"),
-                    session_id=run.session_id if run is not None else None,
-                    message_id=None,
-                ),
-                snapshot_json=snapshot.model_dump_json(),
+            result.update(
+                await save_generated_draft(session, payload, source_session_id, ctx.goal_updated_at)
             )
-            result["proposal_id"] = proposal.id
             result["item_count"] = sum(len(phase.items) for phase in plan.phases)
             logger.info(
                 "plan_draft_proposal_created",
                 goal_id=ctx.goal_id,
-                proposal_id=proposal.id,
+                proposal_id=result["proposal_id"],
                 run_id=run.id if run is not None else None,
             )
         job.result_json = json.dumps(result, ensure_ascii=False, separators=(",", ":"))
@@ -339,6 +458,8 @@ async def apply_failure(
     error_code: str,
     now: datetime,
 ) -> bool:
+    if job.attempts != ctx.attempt:
+        return False
     mark_failed(job, code=error_code, message="学习计划草案生成失败", now=now)
     return True
 

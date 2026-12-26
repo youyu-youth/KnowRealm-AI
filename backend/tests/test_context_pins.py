@@ -372,7 +372,7 @@ async def test_adjustable_material_yields_to_pins_in_preview_and_worker(
         await configure(client, 80000)
         url = f"/api/chat-sessions/{sid}/context"
         base = (await client.get(url)).json()["next_estimate"]
-        target_size = max(800, int((base["usable_budget"] * 0.7 - base["input_tokens"]) / 1.5))
+        target_size = max(800, int((base["usable_budget"] * 0.75 - base["input_tokens"]) / 1.5))
         material = "材" * target_size
         async with app.state.session_factory() as db, db.begin():
             await db.execute(
@@ -381,7 +381,11 @@ async def test_adjustable_material_yields_to_pins_in_preview_and_worker(
             )
         before = (await client.get(url)).json()["next_estimate"]
         assert before["input_tokens"] < before["usable_budget"] * 0.8
-        pin = "固定原文" * 1900
+        # 固定项占用剩余空间，使完整材料超线，但固定项自身仍能容纳完整工具定义。
+        pin_size = int((base["usable_budget"] - base["input_tokens"]) * 0.95 / 12)
+        assert pin_size > 0, base
+        pin = "固定原文" * pin_size
+        assert before["input_tokens"] + len(pin.encode()) > before["usable_budget"], before
         for version in (1, 2):
             pinned = await client.post(
                 f"{url}/pins", json={"expected_version": version, "mode": "TEXT", "content": pin}

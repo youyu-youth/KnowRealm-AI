@@ -17,6 +17,22 @@ import { useChatUiStore } from "@/features/chat/chatUiStore";
 import { apiErrorMessage } from "@/services/http/apiErrorMessage";
 import { ApiError } from "@/services/http/client";
 import { derivePageSnapshot } from "@/features/chat/pageSnapshot";
+import {
+  useBoundInputStore,
+  type PreparedInput,
+} from "@/features/chat/boundInputStore";
+import { workbenchKey } from "@/features/workbench/api";
+import { savedDraftForInput } from "@/features/workbench/usePlanDraft";
+import {
+  documentApi,
+  documentChangeKey,
+  documentKey,
+  type WorkspaceDocument,
+} from "@/features/documents/api";
+import {
+  pendingDocument,
+  saveDocumentDraft,
+} from "@/features/documents/documentDraft";
 
 /** 轮次终态判定（QUEUED、RUNNING、WAITING 系、INTERRUPTED 均为在途或可处理）。 */
 const TERMINAL_STATUSES = new Set(["COMPLETED", "FAILED", "CANCELLED"]);
@@ -79,7 +95,7 @@ export function useChatTurns(sessionId: string) {
   const baselineRef = useRef("");
   const abortRef = useRef<AbortController | null>(null);
   // 一次逻辑提交的稳定受理身份：确认受理（202）前网络重试复用。
-  const pendingRequestIdRef = useRef<string | null>(null);
+  const submittingRef = useRef(false);
   // 当前订阅的轮次身份：防止迟到的旧订阅写回新轮次状态。
   const activeTurnIdRef = useRef<string | null>(null);
   const decisionRef = useRef<{ key: string; id: string } | null>(null);
@@ -122,10 +138,28 @@ export function useChatTurns(sessionId: string) {
   }, []);
 
   const invalidateTurnSideEffects = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: workbenchKey(sessionId) });
+    void queryClient.invalidateQueries({
+      queryKey: documentChangeKey(sessionId),
+    });
+    void queryClient.invalidateQueries({ queryKey: ["workspace-document"] });
+    void queryClient.invalidateQueries({ queryKey: ["workspace-documents"] });
+    void queryClient.invalidateQueries({
+      queryKey: ["workspace-document-history"],
+    });
     // 全部流结束路径统一失效提案 / 直执行 / 任务 / 共享引用查询（工单 02/05
     // 先例）：断开仅停止接收，已落库的提案与回执经查询恢复。
     void queryClient.invalidateQueries({
       queryKey: [...libraryKeys.all, "proposals"],
+    });
+    void queryClient.invalidateQueries({
+      queryKey: [...libraryKeys.all, "plan-draft"],
+    });
+    void queryClient.invalidateQueries({
+      queryKey: [...libraryKeys.all, "batch-draft"],
+    });
+    void queryClient.invalidateQueries({
+      queryKey: [...libraryKeys.all, "plan-draft-change"],
     });
     void queryClient.invalidateQueries({
       queryKey: agentKeys.sessionOperations(sessionId),
@@ -233,7 +267,8 @@ export function useChatTurns(sessionId: string) {
                 }
                 if (payload.phase === "generating") {
                   setTurn((current) =>
-                    current?.status === "WAITING_JOB"
+                    current?.status === "WAITING_JOB" ||
+                    current?.status === "QUEUED"
                       ? { ...current, status: "RUNNING", waiting_reason: null }
                       : current,
                   );
@@ -401,8 +436,15 @@ export function useChatTurns(sessionId: string) {
   }, [sessionId]);
 
   const send = useCallback(
-    async (content: string, webSearch: boolean, authMode?: AuthMode) => {
-      if (turn !== null && !isTerminal(turn.status)) return;
+    async (
+      content: string,
+      webSearch: boolean,
+      authMode?: AuthMode,
+      explicitBinding?: PreparedInput,
+    ) => {
+      if (submittingRef.current || (turn !== null && !isTerminal(turn.status)))
+        return false;
+      submittingRef.current = true;
       const controller = new AbortController();
       abortRef.current?.abort();
       abortRef.current = controller;
@@ -410,17 +452,131 @@ export function useChatTurns(sessionId: string) {
       setResponseProcess(null);
       restoreFromSnapshot("");
       clearTurnMemory(sessionId);
-      const requestId = pendingRequestIdRef.current ?? crypto.randomUUID();
-      pendingRequestIdRef.current = requestId;
+      let binding =
+        explicitBinding ?? useBoundInputStore.getState().sessions[sessionId];
+      let pending = useBoundInputStore.getState().pending[sessionId];
+      if (
+        pending &&
+        (pending.body.content !== content ||
+          (pending.binding !== binding &&
+            (!explicitBinding ||
+              JSON.stringify(pending.binding?.input) !==
+                JSON.stringify(explicitBinding.input))))
+      ) {
+        pending = undefined;
+        useBoundInputStore.getState().setPending(sessionId, undefined);
+      }
       try {
-        const snapshot = await chatApi.submitTurn(sessionId, {
+        let boundInput = binding?.input;
+        const documentTarget = boundInput?.document_target;
+        if (!pending && boundInput && documentTarget) {
+          const id = documentTarget.document_id;
+          const local = pendingDocument(queryClient, id);
+          const saved = queryClient.getQueryData<WorkspaceDocument>(
+            documentKey(id),
+          );
+          if (
+            (local?.base.revision ??
+              saved?.revision ??
+              documentTarget.revision) !== documentTarget.revision ||
+            (binding?.documentBody &&
+              (local || saved) &&
+              JSON.stringify(binding.documentBody) !==
+                JSON.stringify(local?.payload.body ?? saved?.body))
+          )
+            throw new Error(t("documents.aiEdit.selectionChanged"));
+          if (local) {
+            if (!(await saveDocumentDraft(queryClient, id)))
+              throw new Error(
+                pendingDocument(queryClient, id)?.error ??
+                  t("documents.aiEdit.saveFirst"),
+              );
+            const revision = queryClient.getQueryData<WorkspaceDocument>(
+              documentKey(id),
+            )?.revision;
+            if (revision === undefined)
+              throw new Error(t("documents.aiEdit.saveFirst"));
+            boundInput = {
+              ...boundInput,
+              document_target: { ...documentTarget, revision },
+            };
+            if (
+              binding &&
+              (explicitBinding ||
+                useBoundInputStore.getState().sessions[sessionId] === binding)
+            ) {
+              binding = { ...binding, input: boundInput };
+              if (!explicitBinding)
+                useBoundInputStore.getState().set(sessionId, binding);
+            }
+          }
+        }
+        if (!pending && binding?.proposalId && boundInput?.target) {
+          const saved = await savedDraftForInput(
+            queryClient,
+            binding.proposalId,
+          );
+          boundInput = {
+            ...boundInput,
+            target: { ...boundInput.target, revision: saved.revision },
+          };
+          if (useBoundInputStore.getState().sessions[sessionId] === binding) {
+            binding = { ...binding, input: boundInput };
+            useBoundInputStore.getState().set(sessionId, binding);
+          }
+        }
+        const body = pending?.body ?? {
           content,
           webSearch,
-          requestId,
-          page: derivePageSnapshot(),
+          requestId: crypto.randomUUID(),
+          page: explicitBinding?.input.digest
+            ? undefined
+            : derivePageSnapshot(),
           authMode,
-        });
-        pendingRequestIdRef.current = null;
+          boundInput,
+        };
+        const changedBeforeRetry =
+          pending &&
+          documentTarget &&
+          (pendingDocument(queryClient, documentTarget.document_id) ||
+            (queryClient.getQueryData<WorkspaceDocument>(
+              documentKey(documentTarget.document_id),
+            )?.revision ?? documentTarget.revision) !==
+              documentTarget.revision);
+        let snapshot;
+        if (changedBeforeRetry) {
+          snapshot = await chatApi.findTurnByRequest(sessionId, body.requestId);
+          if (!snapshot)
+            throw new Error(t("documents.aiEdit.selectionChanged"));
+          snapshot = await chatApi.getTurn(snapshot.id);
+        } else {
+          useBoundInputStore
+            .getState()
+            .setPending(sessionId, { body, binding });
+          snapshot = await chatApi.submitTurn(sessionId, body);
+        }
+        if (body.boundInput?.document_target) {
+          const target = body.boundInput.document_target;
+          if (pendingDocument(queryClient, target.document_id)) {
+            void documentApi
+              .markEditing(target.document_id, target.revision)
+              .catch(() =>
+                setStreamError(t("documents.aiEdit.conflictNoticeFailed")),
+              );
+          }
+        }
+        if (
+          useBoundInputStore.getState().pending[sessionId]?.body.requestId ===
+          body.requestId
+        ) {
+          useBoundInputStore.getState().setPending(sessionId, undefined);
+        }
+        if (
+          !binding?.persistent &&
+          useBoundInputStore.getState().sessions[sessionId] === binding
+        ) {
+          useBoundInputStore.getState().set(sessionId, undefined);
+        }
         activeTurnIdRef.current = snapshot.id;
         hydrateSnapshot(snapshot);
         // 受理即失效消息查询：服务端已落 user 行（生成开始就显示提问，
@@ -429,17 +585,19 @@ export function useChatTurns(sessionId: string) {
           queryKey: chatKeys.messages(sessionId),
         });
         startObservation(snapshot.id, snapshot.last_seq);
+        return true;
       } catch (error) {
         // 受理结果未确认（网络失败，无 HTTP 响应）保留 request_id：同身份
         // 重试幂等返回原轮次（规格 §4）；拿到任何服务端裁决（含 409/422）
         // 即清除，避免用户改内容后撞旧身份指纹冲突。
-        if (!(error instanceof ApiError)) {
-          pendingRequestIdRef.current = requestId;
-        } else {
-          pendingRequestIdRef.current = null;
+        if (error instanceof ApiError) {
+          useBoundInputStore.getState().setPending(sessionId, undefined);
         }
         clearTransientState();
         setStreamError(error instanceof Error ? error.message : String(error));
+        return false;
+      } finally {
+        submittingRef.current = false;
       }
     },
     [
@@ -450,6 +608,7 @@ export function useChatTurns(sessionId: string) {
       restoreFromSnapshot,
       sessionId,
       startObservation,
+      t,
       turn,
     ],
   );

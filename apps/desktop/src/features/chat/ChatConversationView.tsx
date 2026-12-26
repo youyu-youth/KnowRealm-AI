@@ -1,5 +1,5 @@
 import { useLearningVisit } from "@/features/today/useLearningVisit";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { contextApi } from "@/features/chat/api/context";
@@ -8,6 +8,7 @@ import { ContextCompactionList } from "@/features/chat/ContextCompactionList";
 import { useTranslation } from "react-i18next";
 import {
   BookOpen,
+  FileText,
   GraduationCap,
   Library,
   MoreHorizontal,
@@ -58,8 +59,14 @@ import { useCourseNames } from "@/features/chat/useCourseNames";
 import { useCreateChatSession } from "@/features/chat/useCreateChatSession";
 import { useWebSearchAvailability } from "@/features/chat/useWebSearchAvailability";
 import { cn } from "@/lib/utils";
+import { ProviderSetupGuide } from "@/components/common/ProviderSetupGuide";
+import { useWorkbench } from "@/features/workbench/WorkbenchContext";
+import { BoundInputBar } from "@/features/chat/BoundInputBar";
+import { ConversationDigestDialog } from "@/features/chat/ConversationDigestDialog";
+import type { AnswerNavigation } from "@/features/documents/answerExcerpts";
 
 type ChatConversationViewProps = {
+  aiAvailable?: boolean;
   agentId: ChatSession["agent_id"];
   sessionId: string;
   mode: ChatSession["mode"];
@@ -74,10 +81,12 @@ type ChatConversationViewProps = {
   libraryItemDeleted: boolean;
   messages: UseQueryResult<ChatMessage[]>;
   initialPrompt?: string;
+  sourceNavigation?: AnswerNavigation;
 };
 
 /** 中栏对话区：标题栏 + 范围 chips + 建议卡 + 消息流 + 输入区。 */
 export function ChatConversationView({
+  aiAvailable = true,
   agentId,
   sessionId,
   mode,
@@ -92,6 +101,7 @@ export function ChatConversationView({
   libraryItemDeleted,
   messages,
   initialPrompt,
+  sourceNavigation,
 }: ChatConversationViewProps) {
   const { t, i18n } = useTranslation();
   useLearningVisit(
@@ -140,6 +150,8 @@ export function ChatConversationView({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [recordPickOpen, setRecordPickOpen] = useState(false);
   const [coursePickOpen, setCoursePickOpen] = useState(false);
+  const [digestOpen, setDigestOpen] = useState(false);
+  const chatMenu = useRef<HTMLButtonElement>(null);
   const createSession = useCreateChatSession();
   const courseNames = useCourseNames();
   const favoriteSessionIds = useChatUiStore(
@@ -165,6 +177,26 @@ export function ChatConversationView({
     (state) => state.authModeBySession[sessionId],
   );
   const scopeUnavailable = recordDeleted || courseDeleted || libraryItemDeleted;
+  const workbench = useWorkbench();
+  const registerWorkbenchSend = workbench?.registerSend;
+  useEffect(() => {
+    if (!registerWorkbenchSend) return;
+    return registerWorkbenchSend(
+      aiAvailable && !scopeUnavailable && !isStreaming
+        ? (text) => {
+            void send(text, webSearchEnabled, sessionAuthMode);
+          }
+        : null,
+    );
+  }, [
+    registerWorkbenchSend,
+    aiAvailable,
+    scopeUnavailable,
+    isStreaming,
+    send,
+    webSearchEnabled,
+    sessionAuthMode,
+  ]);
 
   // 当轮展示态：本客户端 live done 载荷优先；切换 / 刷新 / 离开期间完成的轮次
   // 从历史轮次载荷恢复（规格 §5/§15 成果恢复入口）。
@@ -178,6 +210,7 @@ export function ChatConversationView({
     (message) => message.role !== "SYSTEM",
   ).length;
   const showSuggestions =
+    aiAvailable &&
     !messages.isPending &&
     !messages.isError &&
     visibleCount === 0 &&
@@ -185,6 +218,9 @@ export function ChatConversationView({
     !isStreaming &&
     !scopeUnavailable;
   const favorited = favoriteSessionIds.has(sessionId);
+  const digestMessages = (messages.data ?? []).filter(
+    (message) => message.digest_selectable,
+  );
 
   function handleSelectScope(chip: ScopeChipId) {
     // 范围会话内不可变：点其它胶囊 = 发起对应范围的新会话（spec 根决策 2）。
@@ -292,6 +328,7 @@ export function ChatConversationView({
             <DropdownMenuTrigger
               render={
                 <Button
+                  ref={chatMenu}
                   variant="ghost"
                   size="icon-sm"
                   aria-label={t("chat.menu.action", { title })}
@@ -300,11 +337,20 @@ export function ChatConversationView({
             >
               <MoreHorizontal aria-hidden="true" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-40">
+            <DropdownMenuContent align="end" className="min-w-40">
               <DropdownMenuItem onClick={() => setRenameOpen(true)}>
                 <Pencil aria-hidden="true" />
                 {t("chat.menu.rename")}
               </DropdownMenuItem>
+              {!knowledge && digestMessages.length > 0 ? (
+                <DropdownMenuItem
+                  disabled={!aiAvailable || scopeUnavailable || isStreaming}
+                  onClick={() => setDigestOpen(true)}
+                >
+                  <FileText aria-hidden="true" />
+                  {t("chat.digest.action")}
+                </DropdownMenuItem>
+              ) : null}
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 variant="destructive"
@@ -317,6 +363,18 @@ export function ChatConversationView({
           </DropdownMenu>
         </div>
       </header>
+      {digestOpen ? (
+        <ConversationDigestDialog
+          key={sessionId}
+          messages={digestMessages}
+          returnFocus={chatMenu}
+          error={streamError}
+          submit={(binding) =>
+            send(t("chat.digest.action"), false, sessionAuthMode, binding)
+          }
+          onClose={() => setDigestOpen(false)}
+        />
+      ) : null}
 
       <div className="shrink-0 px-6 pt-4 max-md:px-3 max-md:pt-2">
         <ChatScopeChips
@@ -351,6 +409,7 @@ export function ChatConversationView({
           </div>
         ) : (
           <ChatMessageList
+            sourceNavigation={sourceNavigation}
             messages={messages.data}
             streamingText={streamedText}
             responseProcess={responseProcess}
@@ -378,39 +437,55 @@ export function ChatConversationView({
           </Link>
         ) : null}
         <ContextCompactionList batches={compaction.data?.compactions ?? []} />
-        {/* MEMORY 提案就地确认卡（工单 06）：done 后出现，确认/拒绝即定局；
+        <div className="max-h-[40%] shrink-0 overflow-y-auto overscroll-contain empty:hidden">
+          {/* MEMORY 提案就地确认卡（工单 06）：done 后出现，确认/拒绝即定局；
             本轮注入记忆的展示在右栏上下文面板。 */}
-        <ChatMemoryProposalCard sessionId={sessionId} memory={turnMemory} />
-        {/* 入库提案就地确认卡（研究会话 V1）：逐条确认/拒绝，确认后走现有
+          <ChatMemoryProposalCard sessionId={sessionId} memory={turnMemory} />
+          {/* 入库提案就地确认卡（研究会话 V1）：逐条确认/拒绝，确认后走现有
             网页入库链路；当轮展示为临时态，提案本体跨重启持久。 */}
-        <ChatResearchProposalCard sessionId={sessionId} memory={turnMemory} />
-        {/* 课程创建提案就地确认卡（通用 Agent 工单 02）：完整参数预览，确认后
+          <ChatResearchProposalCard sessionId={sessionId} memory={turnMemory} />
+          {/* 课程创建提案就地确认卡（通用 Agent 工单 02）：完整参数预览，确认后
             真实创建课程并转回执态；断线/重启经提案查询恢复。计划草案卡的
             「重新生成」经父级发送代发指令（放弃旧草案 + Agent 重排一份）。 */}
-        <ChatOperationProposalCard
-          sessionId={sessionId}
-          onSendMessage={(text) =>
-            void send(text, webSearchEnabled, sessionAuthMode)
-          }
-        />
-        {/* 直执行回执卡（通用 Agent 第二阶段工单 02）：自动档免确认执行的
+          <ChatOperationProposalCard
+            sessionId={sessionId}
+            excludePlans={workbench !== null}
+            onSendMessage={(text) =>
+              void send(text, webSearchEnabled, sessionAuthMode)
+            }
+          />
+          {/* 直执行回执卡（通用 Agent 第二阶段工单 02）：自动档免确认执行的
             操作呈现授权依据；锚点随 assistant 行持久（清理后降级占位跨重启
             成立），详情经 operation 查询恢复。 */}
-        <ChatExecutedOperationCard
-          sessionId={sessionId}
-          anchorIds={(messages.data ?? []).flatMap(
-            (message) => message.executed_operation_ids ?? [],
-          )}
-        />
-        {/* 批量整理计划卡（通用 Agent 第二阶段工单 05）：OP_BATCH 整卡确认即
+          <ChatExecutedOperationCard
+            sessionId={sessionId}
+            anchorIds={(messages.data ?? []).flatMap(
+              (message) => message.executed_operation_ids ?? [],
+            )}
+          />
+          {/* 批量整理计划卡（通用 Agent 第二阶段工单 05）：OP_BATCH 整卡确认即
             批次授权，确认后就地转任务进度（逐项结果 + 继续 / 重试 / 取消）。 */}
-        <ChatBatchPlanCard sessionId={sessionId} />
-        {/* 会话任务面板（工单 05）：档位直执行路径（无计划卡）的批量任务进度，
+          {workbench === null ? (
+            <ChatBatchPlanCard sessionId={sessionId} />
+          ) : null}
+          {/* 会话任务面板（工单 05）：档位直执行路径（无计划卡）的批量任务进度，
             未结束的自动执行任务在此呈现，完成后归入设置页操作历史。 */}
-        <ChatBatchRunCard sessionId={sessionId} />
+          {workbench === null ? (
+            <ChatBatchRunCard sessionId={sessionId} />
+          ) : null}
+        </div>
+        {!aiAvailable ? (
+          <div className="max-h-48 overflow-y-auto">
+            <ProviderSetupGuide />
+          </div>
+        ) : null}
+        <BoundInputBar
+          sessionId={sessionId}
+          disabled={isStreaming || scopeUnavailable || !aiAvailable}
+        />
         <ChatComposer
           value={composerValue}
-          disabled={messages.isPending || scopeUnavailable}
+          disabled={messages.isPending || scopeUnavailable || !aiAvailable}
           disabledHint={
             recordDeleted
               ? t("chat.composer.recordDeletedHint")
@@ -429,9 +504,7 @@ export function ChatConversationView({
           }
           onToggleWebSearch={(next) => setWebSearchEnabled(sessionId, next)}
           onValueChange={setComposerValue}
-          onSend={(content) =>
-            void send(content, webSearchEnabled, sessionAuthMode)
-          }
+          onSend={(content) => send(content, webSearchEnabled, sessionAuthMode)}
           onStop={stop}
         />
       </div>

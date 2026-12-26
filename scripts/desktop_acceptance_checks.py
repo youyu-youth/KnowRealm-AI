@@ -1,6 +1,6 @@
 """浏览器与 WebView2 共用的桌面验收断言；不操作业务或自动滚动。"""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Literal, TypedDict, cast
 
 if TYPE_CHECKING:
@@ -15,6 +15,80 @@ class GeometryCheck(TypedDict):
     rect: dict[str, float]
     container: dict[str, float]
     viewport: dict[str, float]
+
+
+class AppearanceCheck(TypedDict):
+    status: Status
+    violations: list[str]
+    requested: dict[str, object]
+    persisted: dict[str, object]
+    expected: dict[str, object]
+    observed: dict[str, object]
+
+
+_APPEARANCE_STATE = """() => ({
+    theme: document.documentElement.dataset.theme ?? null,
+    dark: document.documentElement.classList.contains('dark'),
+    light: document.documentElement.classList.contains('light'),
+    language: document.documentElement.lang,
+    font_px: parseFloat(getComputedStyle(document.documentElement).fontSize),
+    system_dark: matchMedia('(prefers-color-scheme: dark)').matches
+})"""
+
+
+def inspect_appearance(
+    page: "Page", requested: Mapping[str, object], persisted: Mapping[str, object]
+) -> AppearanceCheck:
+    """核对原始请求、API 事实和实际外观；不写偏好或修正页面状态。"""
+    from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+
+    fields = {"theme", "light_theme_id", "dark_theme_id", "language", "font_scale"}
+    violations = [f"request:missing:{key}" for key in sorted(fields - requested.keys())]
+    violations += [f"request:unknown:{key}" for key in sorted(requested.keys() - fields)]
+    for key in sorted(fields & requested.keys()):
+        value = requested[key]
+        if not isinstance(value, str) or not value:
+            violations.append(f"request:invalid:{key}")
+        elif (
+            (key == "theme" and value not in ("LIGHT", "DARK", "SYSTEM"))
+            or (key == "language" and value not in ("zh", "en"))
+            or (key == "font_scale" and value not in ("S", "M", "L"))
+        ):
+            violations.append(f"request:invalid:{key}")
+        if key not in persisted or persisted[key] != value:
+            violations.append(f"api:{key}")
+    observed: dict[str, object] = page.evaluate(_APPEARANCE_STATE)
+    expected: dict[str, object] = {}
+    if not violations:
+        dark = requested["theme"] == "DARK" or (
+            requested["theme"] == "SYSTEM" and observed["system_dark"] is True
+        )
+        expected = {
+            "theme": requested["dark_theme_id" if dark else "light_theme_id"],
+            "dark": dark,
+            "light": not dark,
+            "language": "zh-CN" if requested["language"] == "zh" else "en-US",
+            "font_px": {"S": 15, "M": 16, "L": 18}[cast(str, requested["font_scale"])],
+        }
+        try:
+            page.wait_for_function(
+                f"expected => {{ const actual = ({_APPEARANCE_STATE})(); "
+                "return Object.entries(expected).every(([key, value]) => actual[key] === value); }",
+                arg=expected,
+                timeout=2000,
+            ).dispose()
+        except PlaywrightTimeoutError:
+            violations.append("appearance_timeout")
+        observed = page.evaluate(_APPEARANCE_STATE)
+        violations += [f"dom:{key}" for key, value in expected.items() if observed[key] != value]
+    return {
+        "status": "FAIL" if violations else "PASS",
+        "violations": violations,
+        "requested": dict(requested),
+        "persisted": {key: persisted[key] for key in sorted(fields) if key in persisted},
+        "expected": expected,
+        "observed": observed,
+    }
 
 
 def summarize_checks(statuses: Iterable[Status]) -> Status:

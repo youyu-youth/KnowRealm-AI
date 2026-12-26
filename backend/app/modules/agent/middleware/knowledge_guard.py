@@ -30,7 +30,21 @@ class KnowledgeToolGuardMiddleware(
             and runtime.execution_id is not None
             and request.tool_call["name"] == finish_knowledge_report.name
         )
-        if report_only or (self._retrieval and request.tool_call["name"] == "search_library"):
+        document_read = (
+            runtime is not None
+            and runtime.execution_id is None
+            and request.tool_call["name"]
+            in (
+                "list_workspace_documents",
+                "list_workspace_document_history",
+                "read_workspace_document",
+            )
+        )
+        if (
+            report_only
+            or document_read
+            or (self._retrieval and request.tool_call["name"] == "search_library")
+        ):
             return await handler(request)
         return ToolMessage(
             content="本地知识助手仅可检索当前挂载资料，不支持写操作、联网或委派。",

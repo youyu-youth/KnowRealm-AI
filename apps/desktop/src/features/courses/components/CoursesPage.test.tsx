@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import type { components } from "@knowrealm/api-types";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
 import { useState } from "react";
@@ -76,7 +76,6 @@ describe("知识空间页面", () => {
         search={search}
         onSearchChange={setSearch}
         onOpenCourse={vi.fn()}
-        onEditCourse={vi.fn()}
       />
     );
   }
@@ -288,29 +287,53 @@ describe("知识空间页面", () => {
     ).toBeInTheDocument();
   });
 
-  it("卡片编辑按钮跳转编辑回调", async () => {
-    const onEditCourse = vi.fn();
-    server.use(
-      http.get(coursesUrl, () =>
-        HttpResponse.json([makeCourse({ id: "c1", name: "操作系统" })]),
-      ),
-    );
-    function Harness() {
-      const [search, setSearch] = useState<SpacesSearch>({});
-      return (
-        <CoursesPage
-          search={search}
-          onSearchChange={setSearch}
-          onOpenCourse={vi.fn()}
-          onEditCourse={onEditCourse}
-        />
+  it.each(["tracks", "grid", "list"] as const)(
+    "%s 视图在原页编辑课程并刷新结果",
+    async (view) => {
+      let course = makeCourse({ id: "c1", name: "操作系统" });
+      const onOpenCourse = vi.fn();
+      server.use(
+        http.get(coursesUrl, () => HttpResponse.json([course])),
+        http.get(`${coursesUrl}/c1`, () =>
+          HttpResponse.json({ ...course, hot_words: ["进程"] }),
+        ),
+        http.patch(`${coursesUrl}/c1`, async ({ request }) => {
+          const { name, hot_words } =
+            (await request.json()) as components["schemas"]["CourseUpdate"];
+          expect(hot_words).toEqual(["进程"]);
+          course = { ...course, name: name ?? course.name };
+          return HttpResponse.json(course);
+        }),
       );
-    }
-    renderWithQuery(<Harness />);
+      renderWithQuery(
+        <CoursesPage
+          search={{ view }}
+          onSearchChange={vi.fn()}
+          onOpenCourse={onOpenCourse}
+        />,
+      );
 
-    fireEvent.click(await screen.findByRole("button", { name: "编辑" }));
-    expect(onEditCourse).toHaveBeenCalledWith("c1");
-  });
+      fireEvent.click(await screen.findByRole("button", { name: "编辑" }));
+      const dialog = within(
+        await screen.findByRole("dialog", { name: "编辑课程" }),
+      );
+      const name = await dialog.findByRole("textbox", { name: "课程名称" });
+      expect(name).toHaveValue("操作系统");
+      expect(dialog.getByRole("textbox", { name: "手动热词" })).toHaveValue(
+        "进程",
+      );
+      fireEvent.change(name, { target: { value: "操作系统原理" } });
+      fireEvent.click(dialog.getByRole("button", { name: "保存修改" }));
+
+      expect(
+        await screen.findByRole("button", { name: "打开课程 操作系统原理" }),
+      ).toBeVisible();
+      expect(
+        screen.queryByRole("dialog", { name: "编辑课程" }),
+      ).not.toBeInTheDocument();
+      expect(onOpenCourse).not.toHaveBeenCalled();
+    },
+  );
 
   it("轨道按场景分组，场景建课预选且关闭后不污染全局建课", async () => {
     server.use(
@@ -350,7 +373,7 @@ describe("知识空间页面", () => {
     ).toHaveAttribute("aria-checked", "false");
   });
 
-  it("卡片、列表与轨道切换保留筛选并保留洞察展示入口", async () => {
+  it("切换课程视图保留筛选，页面底部不再显示待归类内容和最近活动", async () => {
     server.use(
       http.get(coursesUrl, () =>
         HttpResponse.json([makeCourse({ id: "c1", name: "操作系统" })]),
@@ -368,12 +391,12 @@ describe("知识空间页面", () => {
     expect(screen.getByRole("region", { name: "学业学习" })).toHaveTextContent(
       "操作系统",
     );
-    fireEvent.click(screen.getByRole("button", { name: "知识空间洞察" }));
-    expect(await screen.findByText("最近活跃课程")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "前往收件箱" })).toHaveAttribute(
-      "href",
-      "/inbox",
-    );
+    expect(
+      screen.queryByRole("heading", { name: "待归类内容" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "最近活动" }),
+    ).not.toBeInTheDocument();
   });
 
   it("轨道翻页区分鼠标、键盘和减弱动效偏好", async () => {
@@ -456,7 +479,6 @@ describe("建课按角色预选学习场景", () => {
         search={{}}
         onSearchChange={vi.fn()}
         onOpenCourse={vi.fn()}
-        onEditCourse={vi.fn()}
       />
     );
   }

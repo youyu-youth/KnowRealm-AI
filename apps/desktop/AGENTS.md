@@ -8,6 +8,8 @@ Tauri 2 壳 + React 19 + Vite 7 + TanStack Router（file-based）+ Tailwind CSS 
 
 ## 常用命令
 
+构建可分发安装包、验证下载文件或验收安装版时，先读[发布与安装验收](../../docs/agents/releasing.md)。
+
 | 命令（本目录内执行）                  | 说明                                                                                                                                                        |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm dev`                            | Vite dev server，端口 1420（strictPort）。仓库根执行用 `pnpm --filter @knowrealm/desktop dev`（无根 package.json，workspace 由 `pnpm-workspace.yaml` 定义） |
@@ -54,6 +56,12 @@ src/
 ### OpenAPI 契约链
 
 API 类型一律 `import ... from "@knowrealm/api-types"`（禁止手写重复定义）；后端 schema 变更后跑 `pnpm --filter @knowrealm/api-types generate`，`check` 校验漂移。
+
+### 文稿与工作台入口
+
+- **保存、管理与历史**：[features/documents/api.ts](src/features/documents/api.ts) 统一API及缓存键；保存入口是 [DocumentEditor.tsx](src/features/documents/DocumentEditor.tsx)，管理走 [useDocumentManagement.ts](src/features/documents/useDocumentManagement.ts)，历史界面是 [DocumentHistory.tsx](src/features/documents/DocumentHistory.tsx)。
+- **共享保存逻辑**：[workbench/useDurableDraft.ts](src/features/workbench/useDurableDraft.ts) 同时被文稿编辑器、计划的 [usePlanDraft.ts](src/features/workbench/usePlanDraft.ts) 和批量草稿的 [DurableBatchDraft.tsx](src/features/workbench/DurableBatchDraft.tsx) 使用；修改修订同步、失败保留或重试时联查三个消费方。
+- **文稿用于本轮**：[useDocumentBinding.ts](src/features/documents/useDocumentBinding.ts) 写入 [chat/boundInputStore.ts](src/features/chat/boundInputStore.ts)，提交入口见 [chat/api/chatSessions.ts](src/features/chat/api/chatSessions.ts) 的 `boundInput` / `bound_input`；后端绑定、预算和来源校验入口见[后端文稿导航](../../backend/AGENTS.md#文稿与工作台入口)。
 
 ### 录音链路（ADR-0009：sidecar 拥有暂存）
 

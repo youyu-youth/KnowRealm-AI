@@ -1,8 +1,10 @@
+import { ProposalPanel } from "./ProposalPanel";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { Check, X } from "lucide-react";
+import { ListTodo, X } from "lucide-react";
+import { BatchRepreviewActions } from "@/features/workbench/BatchRepreviewActions";
 
 import { AgentRunProgress } from "@/features/agent/AgentRunProgress";
 import { useCourseNames } from "@/features/chat/useCourseNames";
@@ -13,6 +15,12 @@ import {
 import { libraryKeys } from "@/features/library/api/keys";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { DurableBatchDraft } from "@/features/workbench/DurableBatchDraft";
+import { batchDraftKey } from "@/features/workbench/batchDraftApi";
+import {
+  planDraftApi,
+  type DraftApproval,
+} from "@/features/workbench/planDraftApi";
 
 const BATCH_PROPOSAL_TYPE = "OP_BATCH";
 
@@ -43,6 +51,7 @@ type PlanItem = {
   goal_type?: string | null;
   target_date?: string | null;
   daily_minutes?: number | null;
+  daily_limit_minutes?: number | null;
   target_score?: number | null;
   goal_id?: string | StepOutputRef | null;
   depends_on?: number[];
@@ -107,7 +116,15 @@ function planItemTitle(
  * 任务进度（逐项结果 + 继续 / 重试 / 取消按钮，数据源与操作历史同一个 Run 查询）。
  * 计划修改后版本递增、需要重新确认（卡片显示版本提示）。提案本体唯一事实源在
  * 服务端：重启 / 断线后经本会话提案查询恢复视图。 */
-export function ChatBatchPlanCard({ sessionId }: { sessionId: string }) {
+export function ChatBatchPlanCard({
+  sessionId,
+  proposalId,
+  showRunProgress = true,
+}: {
+  sessionId: string;
+  proposalId?: string;
+  showRunProgress?: boolean;
+}) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const courseNames = useCourseNames();
@@ -128,20 +145,27 @@ export function ChatBatchPlanCard({ sessionId }: { sessionId: string }) {
       (data ?? []).filter(
         (proposal) =>
           proposal.proposal_type === BATCH_PROPOSAL_TYPE &&
-          proposal.session_id === sessionId,
+          proposal.session_id === sessionId &&
+          (proposalId === undefined || proposal.id === proposalId),
       ),
-    [data, sessionId],
+    [data, sessionId, proposalId],
   );
 
   if (plans.length === 0) {
     return null;
   }
 
-  const decide = (proposalId: string, accept: boolean) => {
+  const decide = (
+    proposalId: string,
+    accept: boolean,
+    approval?: DraftApproval,
+  ) => {
     setBusyId(proposalId);
     setError(null);
     const request: Promise<AgentProposalOut> = accept
-      ? libraryApi.confirmProposal(proposalId)
+      ? approval
+        ? planDraftApi.confirm(proposalId, approval)
+        : libraryApi.confirmProposal(proposalId)
       : libraryApi.rejectProposal(proposalId);
     request
       .then((result) => {
@@ -152,6 +176,13 @@ export function ChatBatchPlanCard({ sessionId }: { sessionId: string }) {
         void queryClient.invalidateQueries({
           queryKey: [...libraryKeys.all, "proposals"],
         });
+        void queryClient.invalidateQueries({
+          queryKey: batchDraftKey(proposalId),
+          exact: true,
+        });
+        void queryClient.invalidateQueries({
+          queryKey: ["chat-workbench", sessionId],
+        });
       })
       .catch((exc: unknown) => {
         setError(exc instanceof Error ? exc.message : String(exc));
@@ -159,24 +190,44 @@ export function ChatBatchPlanCard({ sessionId }: { sessionId: string }) {
         void queryClient.invalidateQueries({
           queryKey: libraryKeys.sessionProposals(sessionId),
         });
+        void queryClient.invalidateQueries({
+          queryKey: batchDraftKey(proposalId),
+          exact: true,
+        });
       })
       .finally(() => setBusyId(null));
   };
 
   return (
-    <section
-      aria-label={t("chat.batchPlan.panelTitle")}
-      className="border-border/60 mt-2 flex flex-col gap-2 rounded-md border px-3 py-2"
-    >
-      <p className="text-label text-muted-foreground">
-        {t("chat.batchPlan.panelTitle")}
-      </p>
-      <ul className="flex flex-col gap-2">
+    <ProposalPanel title={t("chat.batchPlan.panelTitle")} icon={ListTodo}>
+      <ul className="divide-border divide-y [&>li:not(:first-child)]:pt-3 [&>li:not(:last-child)]:pb-3">
         {plans.map((proposal) => {
           const status = overrides[proposal.id] ?? proposal.status;
           return (
             <li key={proposal.id} className="flex flex-col gap-2">
-              {status === "PENDING" || status === "FAILED" ? (
+              {proposal.payload?.intent === "NEW" ||
+              proposal.payload?.intent === "EXTEND" ? (
+                <>
+                  <DurableBatchDraft
+                    proposalId={proposal.id}
+                    busy={busyId !== null}
+                    onConfirm={(approval) =>
+                      decide(proposal.id, true, approval)
+                    }
+                    onReject={() => decide(proposal.id, false)}
+                    readOnly={status === "APPLIED" || status === "REJECTED"}
+                    errorCode={proposal.error_code}
+                  />
+                  {status === "APPLIED" || status === "REJECTED" ? (
+                    <SettledPlan
+                      proposal={proposal}
+                      status={status}
+                      t={t}
+                      showRunProgress={showRunProgress}
+                    />
+                  ) : null}
+                </>
+              ) : status === "PENDING" || status === "FAILED" ? (
                 <ActionablePlan
                   proposal={proposal}
                   busy={busyId !== null}
@@ -185,7 +236,24 @@ export function ChatBatchPlanCard({ sessionId }: { sessionId: string }) {
                   t={t}
                 />
               ) : (
-                <SettledPlan proposal={proposal} status={status} t={t} />
+                <>
+                  {proposalId !== undefined ? (
+                    <ActionablePlan
+                      proposal={proposal}
+                      busy={false}
+                      courseNames={courseNames}
+                      onDecide={decide}
+                      t={t}
+                      readOnly
+                    />
+                  ) : null}
+                  <SettledPlan
+                    proposal={proposal}
+                    status={status}
+                    t={t}
+                    showRunProgress={showRunProgress}
+                  />
+                </>
               )}
             </li>
           );
@@ -196,7 +264,7 @@ export function ChatBatchPlanCard({ sessionId }: { sessionId: string }) {
           {error}
         </p>
       ) : null}
-    </section>
+    </ProposalPanel>
   );
 }
 
@@ -207,24 +275,28 @@ function ActionablePlan({
   courseNames,
   onDecide,
   t,
+  readOnly = false,
 }: {
   proposal: AgentProposalOut;
   busy: boolean;
   courseNames: Map<string, string>;
   onDecide: (proposalId: string, accept: boolean) => void;
   t: TFunction;
+  readOnly?: boolean;
 }) {
   const payload = (proposal.payload ?? {}) as PlanPayload;
   const items = payload.items ?? [];
   const version = payload.plan_version ?? 1;
-  const snapshotStale = proposal.error_code === "OPERATION_SNAPSHOT_STALE";
   return (
-    <div className="bg-surface-subtle flex flex-col gap-2 rounded-md px-2.5 py-2">
+    <div className="flex min-w-0 flex-col gap-2">
       {proposal.status === "FAILED" ? (
         <p role="alert" className="text-destructive text-label">
           {proposal.error_code
             ? t(`chat.batchPlan.failedDetail`, {
-                reason: t(`errors.${proposal.error_code}`, proposal.error_code),
+                reason:
+                  proposal.error_code === "OPERATION_SNAPSHOT_STALE"
+                    ? t("chat.batchDraft.stalePreview")
+                    : t(`errors.${proposal.error_code}`, proposal.error_code),
               })
             : t("chat.batchPlan.failed")}
         </p>
@@ -242,26 +314,25 @@ function ActionablePlan({
           </span>
         ) : null}
         <span className="min-w-0 flex-1" />
-        {!snapshotStale ? (
+        {!readOnly ||
+        proposal.error_code === "BATCH_PLAN_REPREVIEW_REQUIRED" ? (
+          <BatchRepreviewActions
+            proposalId={proposal.id}
+            extend={Boolean(proposal.target_id)}
+            disabled={busy}
+          />
+        ) : null}
+        {!readOnly ? (
           <Button
             size="xs"
-            variant="outline"
+            variant="ghost"
             disabled={busy}
-            onClick={() => onDecide(proposal.id, true)}
+            onClick={() => onDecide(proposal.id, false)}
           >
-            <Check data-icon="inline-start" aria-hidden="true" />
-            {t("chat.batchPlan.accept")}
+            <X data-icon="inline-start" aria-hidden="true" />
+            {t("chat.batchPlan.reject")}
           </Button>
         ) : null}
-        <Button
-          size="xs"
-          variant="ghost"
-          disabled={busy}
-          onClick={() => onDecide(proposal.id, false)}
-        >
-          <X data-icon="inline-start" aria-hidden="true" />
-          {t("chat.batchPlan.reject")}
-        </Button>
       </div>
       <ol className="flex flex-col gap-1">
         {items.map((item, index) => (
@@ -274,9 +345,6 @@ function ActionablePlan({
           />
         ))}
       </ol>
-      <p className="text-label text-muted-foreground">
-        {t("chat.batchPlan.hint")}
-      </p>
     </div>
   );
 }
@@ -346,6 +414,12 @@ function PlanItemRow({
           }),
         })
       : "",
+    item.daily_limit_minutes != null
+      ? t("chat.batchPlan.paramValue", {
+          label: t("chat.planDraft.dailyLimit"),
+          value: String(item.daily_limit_minutes),
+        })
+      : "",
     item.target_score != null
       ? t("chat.batchPlan.paramValue", {
           label: t("chat.operationProposal.goalFields.targetScore"),
@@ -383,7 +457,7 @@ function PlanItemRow({
       <span className="text-label min-w-0 flex-1 wrap-anywhere">{target}</span>
       {params.length > 0 ? (
         <span className="text-label text-muted-foreground min-w-0 wrap-anywhere">
-          {params.join(" · ")}
+          {params.join("，")}
         </span>
       ) : null}
       {item.depends_on && item.depends_on.length > 0 ? (
@@ -402,15 +476,21 @@ function SettledPlan({
   proposal,
   status,
   t,
+  showRunProgress,
 }: {
   proposal: AgentProposalOut;
   status: AgentProposalOut["status"];
   t: TFunction;
+  showRunProgress: boolean;
 }) {
   if (status === "REJECTED") {
     return (
       <p className="text-label text-muted-foreground">
-        {t("chat.batchPlan.rejected")}
+        {t(
+          proposal.error_code === "BATCH_PLAN_REPREVIEW_REQUIRED"
+            ? "chat.batchDraft.replaced"
+            : "chat.batchPlan.rejected",
+        )}
       </p>
     );
   }
@@ -422,5 +502,9 @@ function SettledPlan({
       </p>
     );
   }
-  return <AgentRunProgress runId={runId} />;
+  return showRunProgress ? (
+    <AgentRunProgress runId={runId} />
+  ) : (
+    <p>{t("chat.batchPlan.accepted")}</p>
+  );
 }

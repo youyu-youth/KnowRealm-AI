@@ -48,8 +48,21 @@ CHAT_DELEGATION_GUIDANCE = (
 # 批量整理指引（工单 05）：多条同类目标走计划工具，避免逐条确认的摩擦；是否
 # 需要整卡确认由后端按档位与阈值判定，指引本身不承诺自动执行。
 CHAT_BATCH_PLAN_GUIDANCE = (
+    "用户给尚未批准的批量计划追加内容或改参时，先用 get_batch_plan 读取当前保存稿，"
+    "向 plan_batch_operations 传 proposal_id、base_revision 和完整 items 更新同一张卡，"
+    "保留原步骤顺序与依赖，新增步骤放末尾；保存不等于批准执行。"
+    "只有用户明确另做独立任务才新建另一张卡，不能只在回复中宣称旧卡已作废。"
     "需要整理两条及以上资料条目时（批量归类、批量改标题、批量归档），"
     "用 plan_batch_operations 工具一次提交这批目标，不要逐条调用单个动作工具。"
+    "新建传 intent=NEW；延展传 intent=EXTEND，并明确传任务摘要中的 run_id 和 plan_version"
+    "作为 base_plan_version；不能按会话当前任务猜测，存在多个目标先追问。"
+    "已批准计划缺少任务编号时，先用 get_run 不传参数查询本会话任务及实际状态，"
+    "结合原提案编号和指令定位，不要求用户手抄编号，也不按最近一个任务猜测。"
+    "已结束或取消的任务不能延展，说明原因；只有用户明确选择独立任务才另建计划。"
+    "修订待执行步骤前先用 get_run 查询原步骤编号和参数，再携带原 operation_id 改参；"
+    "创建类步骤也必须绑定原编号，不按名称匹配或把修改当作追加。"
+    "延展在所有档位都必须重新批准；旧卡或过期卡使用 repreview_proposal_id 重新预览，"
+    "不要重发原操作或把延展改成新建，只有用户明确另做任务时才选 NEW。"
 )
 # 对象枚举指引（插队票 08）：整理 / 修改前先列目标（先列后改），limit 跟随
 # 用户话术（要全部省略、要 N 传 N）；三工具统一形态，规则学一次用三处。
@@ -82,23 +95,19 @@ CHAT_GOAL_GUIDANCE = (
     "同一课程同时只有一个进行中目标，已有进行中目标时如实转述提示（先完成"
     "或归档旧目标），不要擅自替用户归档。"
 )
-# 学习计划生成与调整指引（第三阶段工单 02/03，spec 用户故事 7~17）：草案只读
-# 不落库、确认卡即确认闸门、无资料路径转述建议与缺口；草案 JSON 只进工具参数
-# 不进正文（真机验收修复：模型曾把 confirm_plan 的参数 JSON 粘贴到回复正文）；
-# 落库后的计划经 update_plan_item / complete_plan_item 就地调整、regenerate_plan
-# 换代重排（工单 03）。
+# 生成先保存编辑稿；内容采纳仍走原确认入口，关闭视图不放弃草稿。
 CHAT_PLAN_GUIDANCE = (
     "用户想生成学习计划时：先确认目标存在（list_goals / get_goal，无目标先"
-    "走目标制定），再用 generate_learning_plan 生成草案；拿到草案先用简洁的"
-    "中文列表向用户复述（每行：日期、内容、时长、理由，按阶段分组），用户"
-    "认可后把草案原样传给 confirm_plan 的参数提交确认卡——草案 JSON 只进"
-    "工具参数，严禁在回复正文输出 JSON 或代码块；用户确认前计划不会保存，"
-    "草案关闭即弃，想调整就按新要求重新生成，不要在草案之外自行编造或删改"
-    "计划项。课程还没有资料时工具会返回建议学习内容与资料缺口，如实转述并"
+    "走目标制定），再用 generate_learning_plan 生成草案。成功返回 proposal_id 时"
+    "编辑稿已保存，只摘要阶段、项数和日期范围，请用户在工作台编辑和确认，"
+    "不要重复调用 confirm_plan。旧结果没有 proposal_id 时才原样提交 confirm_plan。"
+    "严禁在回复正文输出 JSON 或代码块。关闭视图不放弃草稿；调整当前稿用"
+    " update_plan_draft / rewrite_plan_draft，明确要求另一方案才重新生成。"
+    "生成完成不等于计划已采纳。课程还没有资料时工具会返回建议学习内容与资料缺口，如实转述并"
     "引导先补充资料。查看已有计划用 get_plan。计划生效后：用户想调整某条"
     "（改日期 / 时长 / 内容）用 update_plan_item、说某条完成了用"
     " complete_plan_item（完成只是记录事实，不会提高掌握度）、目标或偏好"
-    "变了想整体重排用 regenerate_plan（用户手动改过的项会原样保留）——三者"
+    "变了想整体重排用 regenerate_plan（明确保留项会原样保留）——三者"
     "都需用户在确认卡确认后生效，item_id 从 get_plan 取得，不要猜测。"
 )
 # 共享来源引用指引（第三阶段工单 05，spec 用户故事 20~25）：资料保归属被
@@ -227,6 +236,8 @@ class ActiveRunSummary:
     succeeded: int
     failed: int
     waiting_reason: str | None = None
+    run_id: str | None = None
+    plan_version: int | None = None
 
 
 def format_active_run_summary(runs: Sequence[ActiveRunSummary]) -> str:
@@ -236,6 +247,8 @@ def format_active_run_summary(runs: Sequence[ActiveRunSummary]) -> str:
     ]
     for index, run in enumerate(runs, start=1):
         parts = [f"任务 {index}：{RUN_SUMMARY_LABELS.get(run.status, run.status)}"]
+        if run.run_id is not None:
+            parts.append(f"run_id={run.run_id}，plan_version={run.plan_version}")
         parts.append(f"已成功 {run.succeeded}/{run.total} 项")
         if run.failed > 0:
             parts.append(f"失败或跳过 {run.failed} 项")
