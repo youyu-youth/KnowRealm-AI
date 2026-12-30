@@ -35,6 +35,7 @@ export type LibrarySearch = {
   domain?: Exclude<LibraryDomain, "all">;
   view?: Exclude<LibraryView, "all">;
   layout?: LibraryLayout;
+  ascending?: true;
   sourceType?: LibrarySourceTypeFilter;
   availability?: LibraryAvailabilityFilter;
   courseId?: string;

@@ -1,11 +1,20 @@
-import { useNavigate } from "@tanstack/react-router";
+﻿import { useNavigate } from "@tanstack/react-router";
 import {
   Archive,
   ArchiveRestore,
   BookOpen,
   Clock3,
   ChevronDown,
-  FolderOpen,
+  ArrowDown,
+  ArrowUp,
+  ArrowLeft,
+  ArrowUpRight,
+  Inbox,
+  LibraryBig,
+  Maximize2,
+  Minimize2,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
   SlidersHorizontal,
   X,
@@ -13,7 +22,6 @@ import {
   FileText,
   FolderSearch,
   Globe,
-  Lightbulb,
   Mic,
   LayoutGrid,
   List as ListIcon,
@@ -29,9 +37,12 @@ import {
   Wrench,
   type LucideIcon,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { LibraryCard } from "@/features/library/components/LibraryCard";
+import {
+  LibraryCard,
+  type LibraryCardEntry,
+} from "@/features/library/components/LibraryCard";
 import "@/features/library/library.css";
 import {
   DropdownMenu,
@@ -85,12 +96,13 @@ import {
   useLibraryItemDetail,
   useLibraryItems,
   useLibraryRecords,
-  useToggleFavorite,
   type LibraryAssetOut,
   type LibraryItemOut,
   type LibraryRecordOut,
 } from "@/features/library/api/library";
+import { isLibraryDomain } from "@/features/library/librarySearch";
 import type {
+  LibraryLayout,
   LibraryDomain,
   LibrarySearch,
   LibrarySelType,
@@ -102,8 +114,7 @@ const PAGE_SIZE = 50;
 const VISIBLE_COURSE_LIMIT = 6;
 
 const domainValues: LibraryDomain[] = ["all", "sources", "records", "assets"];
-const viewValues: LibraryView[] = [
-  "all",
+const viewValues: Exclude<LibraryView, "all">[] = [
   "recent",
   "favorites",
   "needsReview",
@@ -131,6 +142,7 @@ const sourceTypeFilters: LibrarySourceTypeFilter[] = [
   "DOCUMENT",
   "WEB",
   "TEXT",
+  "BOOK",
 ];
 
 const availabilityFilters = [
@@ -139,10 +151,6 @@ const availabilityFilters = [
   "FAILED",
   "EMPTY",
 ] as const;
-
-const ROW_SHELL =
-  "hover:bg-surface-subtle rounded-xl border border-solid transition-colors";
-const ROW_SELECTED = "bg-surface-strong";
 
 function captureSourceType(
   captureType: LibraryRecordOut["capture_type"],
@@ -177,9 +185,11 @@ function SourceTypeIcon({ sourceType }: { sourceType: string }) {
 // 课程筛选：保留选中课程，其余超量课程收进菜单。
 
 function SidebarNav({
+  onCollapse,
   search,
   onSearchChange,
 }: {
+  onCollapse: () => void;
   search: LibrarySearch;
   onSearchChange: (next: LibrarySearch) => void;
 }) {
@@ -197,271 +207,325 @@ function SidebarNav({
   const hiddenCourses = courses.filter(
     (course) => !visibleCourses.includes(course),
   );
-  const navItemClass =
-    "focus-visible:ring-ring/40 flex w-full items-center gap-2 rounded-lg px-3 py-4 text-left text-body transition-colors hover:bg-surface-subtle focus-visible:ring-3 focus-visible:outline-hidden";
-  const navItemActiveClass = "bg-surface-strong font-medium";
-
   const setPatch = (patch: LibrarySearch) =>
     onSearchChange({ ...search, ...patch });
+  const selectCourse = (courseId: string) =>
+    setPatch({
+      courseId,
+      view: search.view === "needsReview" ? undefined : search.view,
+    });
 
   return (
     <nav
       aria-label={t("library.groups.courses")}
       className="library-course-nav"
     >
-      <div className="mb-3 flex items-center justify-between gap-2 px-2">
-        <p className="text-body font-semibold">{t("library.groups.courses")}</p>
+      <div className="library-brand">
+        <LibraryBig aria-hidden />
+        <h1>{t("library.title")}</h1>
         <Button
-          variant="outline"
-          size="icon-sm"
-          aria-label={t("library.groups.viewAllCourses")}
-          onClick={() => void navigate({ to: "/spaces" })}
+          variant="ghost"
+          size="icon"
+          className="ml-auto"
+          aria-label={t("library.workspace.collapse")}
+          onClick={onCollapse}
         >
-          <Plus aria-hidden />
+          <PanelLeftClose aria-hidden />
         </Button>
       </div>
-      <button
-        type="button"
-        className={`${navItemClass} ${!search.courseId ? navItemActiveClass : ""}`}
-        aria-current={!search.courseId ? "true" : undefined}
-        onClick={() => setPatch({ courseId: undefined })}
-      >
-        <LayoutGrid className="size-6 shrink-0" aria-hidden />
-        <span>{t("library.workspace.allCourses")}</span>
-      </button>
-      {visibleCourses.map((course) => (
-        <button
-          key={course.id}
-          type="button"
-          className={`${navItemClass} ${search.courseId === course.id ? navItemActiveClass : ""}`}
-          aria-current={search.courseId === course.id ? "true" : undefined}
-          title={course.name}
-          onClick={() => setPatch({ courseId: course.id })}
+      <div className="library-nav-items">
+        <Button
+          variant="ghost"
+          aria-current={!search.courseId && !search.view ? "true" : undefined}
+          onClick={() => setPatch({ courseId: undefined, view: undefined })}
         >
-          <BookOpen className="size-6 shrink-0" aria-hidden />
-          <span className="min-w-0 truncate">{course.name}</span>
-        </button>
-      ))}
-      {hiddenCourses.length > 0 ? (
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={<Button variant="ghost" className="library-more-courses" />}
+          <LayoutGrid aria-hidden />
+          {t("library.workspace.allCourses")}
+        </Button>
+        <h2>{t("library.domains.sources")}</h2>
+        {viewValues.map((value) => {
+          const Icon = {
+            recent: Clock3,
+            favorites: Star,
+            needsReview: Inbox,
+            archived: Archive,
+            trash: Trash2,
+          }[value];
+          const active =
+            search.view === value &&
+            (!search.domain || search.domain === "sources");
+          return (
+            <Button
+              key={value}
+              variant="ghost"
+              aria-pressed={active}
+              onClick={() =>
+                setPatch({
+                  domain: "sources",
+                  view: active ? undefined : value,
+                  courseId:
+                    value === "needsReview" ? undefined : search.courseId,
+                })
+              }
+            >
+              <Icon aria-hidden />
+              {t(`library.views.${value}`)}
+            </Button>
+          );
+        })}
+        <div className="mt-4 flex items-center justify-between pl-3">
+          <h2>{t("library.groups.courses")}</h2>
+          <Button
+            variant="ghost"
+            size="icon"
+            title={t("library.groups.viewAllCourses")}
+            aria-label={t("library.groups.viewAllCourses")}
+            onClick={() => void navigate({ to: "/spaces" })}
           >
-            {t("library.groups.moreCourses", { count: hiddenCourses.length })}
-            <ChevronDown aria-hidden />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent className="max-h-64 max-w-72 overflow-y-auto">
-            <DropdownMenuGroup>
-              {hiddenCourses.map((course) => (
-                <DropdownMenuItem
-                  key={course.id}
-                  title={course.name}
-                  onClick={() => setPatch({ courseId: course.id })}
-                >
-                  <BookOpen aria-hidden />
-                  <span className="truncate">{course.name}</span>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : null}
-      {courses.length === 0 ? (
-        <p className="text-muted-foreground px-2 py-3 text-sm">
-          {t("library.groups.noCourses")}
-        </p>
-      ) : null}
-      <Button
-        variant="ghost"
-        className="mt-2 w-full justify-start"
-        onClick={() => void navigate({ to: "/spaces" })}
-      >
-        {t("library.groups.viewAllCourses")}
-      </Button>
-      <Button
-        variant="outline"
-        className="library-classify-link"
-        onClick={() => void navigate({ to: "/inbox" })}
-      >
-        <FolderOpen className="size-7" aria-hidden />
-        <span>{t("library.workspace.classify")}</span>
-        <span className="text-muted-foreground text-label">
-          {t("library.workspace.classifyHint")}
-        </span>
-      </Button>
+            <ArrowUpRight aria-hidden />
+          </Button>
+        </div>
+        {visibleCourses.map((course) => (
+          <Button
+            variant="ghost"
+            key={course.id}
+            aria-current={search.courseId === course.id ? "true" : undefined}
+            title={course.name}
+            onClick={() => selectCourse(course.id)}
+          >
+            <BookOpen aria-hidden />
+            <span className="truncate">{course.name}</span>
+          </Button>
+        ))}
+        {hiddenCourses.length > 0 ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button variant="ghost" className="library-more-courses" />
+              }
+            >
+              {t("library.groups.moreCourses", { count: hiddenCourses.length })}
+              <ChevronDown aria-hidden />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent className="max-h-64 max-w-72 overflow-y-auto">
+              <DropdownMenuGroup>
+                {hiddenCourses.map((course) => (
+                  <DropdownMenuItem
+                    key={course.id}
+                    title={course.name}
+                    onClick={() => selectCourse(course.id)}
+                  >
+                    <BookOpen aria-hidden />
+                    <span className="truncate">{course.name}</span>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
+        {courses.length === 0 ? (
+          <p className="text-muted-foreground px-2 py-3 text-sm">
+            {t("library.groups.noCourses")}
+          </p>
+        ) : null}
+      </div>
+      <div className="shrink-0 border-t pt-3">
+        <Button
+          variant="ghost"
+          className="library-classify-link"
+          title={t("library.workspace.classifyHint")}
+          onClick={() => void navigate({ to: "/inbox" })}
+        >
+          <Inbox aria-hidden />
+          {t("library.workspace.classify")}
+          <ArrowUpRight className="ml-auto" aria-hidden />
+        </Button>
+      </div>
     </nav>
   );
 }
 
-// ---------------------------------------------------------------------------
-// 列表行（列表视图）
-
-function ItemRow({
-  item,
-  selected,
-  onSelect,
-  hideFavorite = false,
+function LibraryToolbar({
+  search,
+  count,
+  courseName,
+  onChange,
+  onLayout,
 }: {
-  item: LibraryItemOut;
-  selected: boolean;
-  onSelect: () => void;
-  hideFavorite?: boolean;
+  search: LibrarySearch;
+  count: number;
+  courseName?: string;
+  onChange: (next: LibrarySearch) => void;
+  onLayout: (layout: LibraryLayout) => void;
 }) {
   const { t } = useTranslation();
-  const toggleFavorite = useToggleFavorite();
-  const meta = [
-    item.deleted_at
-      ? t("library.inspector.deletedAt", {
-          time: formatDateTime(item.deleted_at),
-        })
-      : null,
-    item.course_name ?? t("library.filters.unclassified"),
-    t(`library.sourceTypes.${item.source_type}`),
-    formatSize(item.file_size),
-    formatDateTime(item.updated_at),
-  ].filter(Boolean);
+  const layout = search.layout ?? "list";
+  const domain = search.domain ?? "all";
+  const sources = domain === "sources" || domain === "all";
   return (
-    <li className={`${ROW_SHELL} group`}>
-      <div
-        className={`flex min-h-[64px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-xl px-3 py-2 ${selected ? ROW_SELECTED : ""}`}
-      >
-        <button
-          type="button"
-          onClick={onSelect}
-          className="flex min-w-0 flex-1 items-center gap-3 text-left"
-          aria-pressed={selected}
+    <>
+      <div className="library-viewbar">
+        <Tabs
+          value={domain}
+          onValueChange={(value) => {
+            if (isLibraryDomain(value) && value !== domain)
+              onChange({
+                ...search,
+                domain: value === "all" ? undefined : value,
+                view: undefined,
+                sourceType: undefined,
+                availability: undefined,
+              });
+          }}
         >
-          <SourceTypeIcon sourceType={item.source_type} />
-          <span className="min-w-0 flex-1">
-            <span className="text-body block truncate font-medium">
-              {item.title}
-            </span>
-            <span className="text-muted-foreground text-label block truncate">
-              {meta.join(" · ")}
-            </span>
-          </span>
-        </button>
-        <StatusTag tone={availabilityTone[item.availability] ?? "neutral"}>
-          {t(`library.availability.${item.availability}`)}
-        </StatusTag>
-        {hideFavorite ? null : (
+          <TabsList
+            variant="line"
+            className="library-domain-tabs"
+            aria-label={t("library.groups.domain")}
+          >
+            {domainValues.map((value) => (
+              <TabsTrigger key={value} value={value}>
+                {t(`library.domains.${value}`)}
+                {domain === value && (
+                  <span
+                    aria-hidden
+                    title={t("library.workspace.visibleCount", { count })}
+                  >
+                    {count}
+                  </span>
+                )}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+        <div
+          className="ml-auto flex items-center gap-1"
+          role="group"
+          aria-label={t("library.workspace.layout")}
+        >
+          {sources && (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    aria-label={t("library.workspace.filters")}
+                  />
+                }
+              >
+                <SlidersHorizontal aria-hidden />
+                <span>{t("library.workspace.filters")}</span>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>
+                    {t("library.workspace.types")}
+                  </DropdownMenuLabel>
+                  {sourceTypeFilters.map((type) => (
+                    <DropdownMenuCheckboxItem
+                      key={type}
+                      checked={search.sourceType === type}
+                      onCheckedChange={(checked) =>
+                        onChange({
+                          ...search,
+                          domain: "sources",
+                          sourceType: checked ? type : undefined,
+                        })
+                      }
+                    >
+                      {t(`library.sourceTypes.${type}`)}
+                    </DropdownMenuCheckboxItem>
+                  ))}
+                </DropdownMenuGroup>
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>
+                    {t("library.workspace.availability")}
+                  </DropdownMenuLabel>
+                  {availabilityFilters.map((state) => (
+                    <DropdownMenuCheckboxItem
+                      key={state}
+                      checked={search.availability === state}
+                      onCheckedChange={(checked) =>
+                        onChange({
+                          ...search,
+                          domain: "sources",
+                          availability: checked ? state : undefined,
+                        })
+                      }
+                    >
+                      {t(`library.availability.${state}`)}
+                    </DropdownMenuCheckboxItem>
+                  ))}
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
           <Button
             variant="ghost"
-            size="icon-sm"
-            className={
-              item.favorite
-                ? "opacity-100"
-                : "opacity-100 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
-            }
-            aria-label={t("library.favoriteToggle")}
-            aria-pressed={item.favorite}
-            disabled={toggleFavorite.isPending}
-            onClick={() =>
-              toggleFavorite.mutate({
-                itemId: item.id,
-                favorite: !item.favorite,
-              })
-            }
+            size="icon"
+            title={t("library.layout.list")}
+            aria-label={t("library.layout.list")}
+            aria-pressed={layout === "list"}
+            onClick={() => onLayout("list")}
           >
-            <Star
-              className={
-                item.favorite
-                  ? "text-ink fill-current"
-                  : "text-muted-foreground"
-              }
-            />
+            <ListIcon aria-hidden />
           </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            title={t("library.layout.grid")}
+            aria-label={t("library.layout.grid")}
+            aria-pressed={layout === "grid"}
+            onClick={() => onLayout("grid")}
+          >
+            <LayoutGrid aria-hidden />
+          </Button>
+        </div>
+      </div>
+      <div className="library-criteria">
+        {search.courseId && (
+          <ToggleChip
+            active
+            onClick={() => onChange({ ...search, courseId: undefined })}
+          >
+            <span className="truncate">
+              {courseName ?? t("library.filters.courseFilterActive")}
+            </span>
+            <X aria-hidden />
+          </ToggleChip>
+        )}
+        {sources && search.view && (
+          <ToggleChip
+            active
+            onClick={() => onChange({ ...search, view: undefined })}
+          >
+            {t(`library.views.${search.view}`)}
+            <X aria-hidden />
+          </ToggleChip>
+        )}
+        {sources && search.sourceType && (
+          <ToggleChip
+            active
+            onClick={() => onChange({ ...search, sourceType: undefined })}
+          >
+            {t(`library.sourceTypes.${search.sourceType}`)}
+            <X aria-hidden />
+          </ToggleChip>
+        )}
+        {sources && search.availability && (
+          <ToggleChip
+            active
+            onClick={() => onChange({ ...search, availability: undefined })}
+          >
+            {t(`library.availability.${search.availability}`)}
+            <X aria-hidden />
+          </ToggleChip>
         )}
       </div>
-    </li>
+    </>
   );
 }
 
-function RecordRow({
-  record,
-  selected,
-  onSelect,
-}: {
-  record: LibraryRecordOut;
-  selected: boolean;
-  onSelect: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <li className="rounded-xl border border-solid">
-      <button
-        type="button"
-        onClick={onSelect}
-        aria-pressed={selected}
-        className={`hover:bg-surface-subtle flex min-h-[64px] w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors ${selected ? "bg-surface-strong" : ""}`}
-      >
-        <SourceTypeIcon
-          sourceType={
-            record.capture_type === "RECORDING" ||
-            record.capture_type === "AUDIO_IMPORT"
-              ? "AUDIO"
-              : "DOCUMENT"
-          }
-        />
-        <span className="min-w-0 flex-1">
-          <span className="text-body block truncate font-medium">
-            {record.title}
-          </span>
-          <span className="text-muted-foreground text-label block truncate">
-            {[
-              record.course_name ?? t("library.filters.unclassified"),
-              t(`spaces.records.status.${record.status}`),
-              formatDateTime(record.updated_at),
-            ].join(" · ")}
-          </span>
-        </span>
-      </button>
-    </li>
-  );
-}
-
-function AssetRow({
-  asset,
-  selected,
-  onSelect,
-}: {
-  asset: LibraryAssetOut;
-  selected: boolean;
-  onSelect: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <li className="rounded-xl border border-solid">
-      <button
-        type="button"
-        onClick={onSelect}
-        aria-pressed={selected}
-        className={`hover:bg-surface-subtle flex min-h-[64px] w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors ${selected ? "bg-surface-strong" : ""}`}
-      >
-        <Lightbulb
-          className="text-muted-foreground size-4 shrink-0"
-          aria-hidden
-        />
-        <span className="min-w-0 flex-1">
-          <span className="text-body block truncate font-medium">
-            {asset.name}
-          </span>
-          <span className="text-muted-foreground text-label block truncate">
-            {[
-              asset.record_title,
-              asset.course_name ?? t("library.filters.unclassified"),
-              formatDateTime(asset.updated_at),
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
-        </span>
-      </button>
-    </li>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // 检查器
 
 function MetaRow({ label, value }: { label: string; value: string | null }) {
@@ -476,10 +540,12 @@ function MetaRow({ label, value }: { label: string; value: string | null }) {
 
 function ItemInspector({
   itemId,
+  onEdit,
   onManualPaste,
   onReingest,
 }: {
   itemId: string;
+  onEdit: (item: LibraryItemOut) => void;
   onManualPaste: (item: { origin_uri: string | null; title: string }) => void;
   onReingest: (item: { origin_uri: string | null; title: string }) => void;
 }) {
@@ -498,7 +564,6 @@ function ItemInspector({
     });
   // 生命周期动作（工单 05）：编辑/归档切换/删除/重试/重抓/重建索引/回收站恢复。
   const lifecycle = useLibraryItemAction();
-  const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
@@ -537,23 +602,20 @@ function ItemInspector({
   const inTrash = item.deleted_at != null;
   return (
     <div className="space-y-4">
-      <div className="flex items-start gap-2">
-        <SourceTypeIcon sourceType={item.source_type} />
-        <div className="min-w-0 flex-1">
-          <p className="text-body font-medium break-words">{item.title}</p>
-          <p className="text-muted-foreground text-label">
-            {t(`library.sourceTypes.${item.source_type}`)} ·{" "}
-            {item.course_name ?? t("library.filters.unclassified")}
-            {inTrash
-              ? ` · ${t("library.inspector.deletedAt", {
-                  time: formatDateTime(item.deleted_at ?? ""),
-                })}`
-              : ""}
-          </p>
+      <div>
+        <h3>{item.title}</h3>
+        <div className="text-body-dense text-ink-muted flex flex-wrap items-center gap-2">
+          <SourceTypeIcon sourceType={item.source_type} />
+          <span>{t(`library.sourceTypes.${item.source_type}`)}</span>
+          <span>{item.course_name ?? t("library.filters.unclassified")}</span>
+          <StatusTag tone={availabilityTone[item.availability] ?? "neutral"}>
+            {t(`library.availability.${item.availability}`)}
+          </StatusTag>
+          {item.deleted_at &&
+            t("library.inspector.deletedAt", {
+              time: formatDateTime(item.deleted_at),
+            })}
         </div>
-        <StatusTag tone={availabilityTone[item.availability] ?? "neutral"}>
-          {t(`library.availability.${item.availability}`)}
-        </StatusTag>
       </div>
 
       {inTrash ? (
@@ -610,11 +672,7 @@ function ItemInspector({
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setEditOpen(true)}
-            >
+            <Button size="sm" variant="outline" onClick={() => onEdit(item)}>
               <Pencil className="size-4" aria-hidden />
               {t("library.inspector.edit")}
             </Button>
@@ -722,13 +780,6 @@ function ItemInspector({
         </Alert>
       ) : null}
 
-      {editOpen ? (
-        <EditItemDialog
-          open={editOpen}
-          onOpenChange={setEditOpen}
-          item={item}
-        />
-      ) : null}
       {deleteOpen ? (
         <DeleteItemDialog
           open={deleteOpen}
@@ -737,6 +788,32 @@ function ItemInspector({
           permanent={inTrash}
         />
       ) : null}
+
+      <section>
+        <h4 className="text-label text-muted-foreground font-label mb-1">
+          {t("library.inspector.preview")}
+        </h4>
+        {content.isPending ? (
+          <div className="text-muted-foreground flex items-center gap-2 text-sm">
+            <Spinner className="size-4" />
+          </div>
+        ) : content.isError || !content.data ? (
+          <p className="text-muted-foreground text-sm">
+            {t("library.inspector.previewEmpty")}
+          </p>
+        ) : (
+          <>
+            <pre className="text-body max-h-80 overflow-y-auto font-sans leading-relaxed break-words whitespace-pre-wrap">
+              {content.data.content}
+            </pre>
+            {content.data.truncated ? (
+              <p className="text-muted-foreground text-label mt-1">
+                {t("library.inspector.previewTruncated")}
+              </p>
+            ) : null}
+          </>
+        )}
+      </section>
 
       {item.origin_uri || item.local_path ? (
         <div className="flex flex-wrap gap-2">
@@ -818,54 +895,67 @@ function ItemInspector({
           </ul>
         </section>
       ) : null}
-
-      <section>
-        <h4 className="text-label text-muted-foreground font-label mb-1">
-          {t("library.inspector.preview")}
-        </h4>
-        {content.isPending ? (
-          <div className="text-muted-foreground flex items-center gap-2 text-sm">
-            <Spinner className="size-4" />
-          </div>
-        ) : content.isError || !content.data ? (
-          <p className="text-muted-foreground text-sm">
-            {t("library.inspector.previewEmpty")}
-          </p>
-        ) : (
-          <>
-            <pre className="bg-surface-subtle max-h-56 overflow-y-auto rounded-lg p-3 text-sm break-words whitespace-pre-wrap">
-              {content.data.content}
-            </pre>
-            {content.data.truncated ? (
-              <p className="text-muted-foreground text-label mt-1">
-                {t("library.inspector.previewTruncated")}
-              </p>
-            ) : null}
-          </>
-        )}
-      </section>
     </div>
   );
 }
 
+type PreviewLink = (kind: LibrarySelType, id: string) => void;
+
+function RecordSource({
+  id,
+  item,
+  onPreview,
+}: {
+  id: string;
+  item?: LibraryItemOut;
+  onPreview: PreviewLink;
+}) {
+  const { t } = useTranslation();
+  // 关联资料可能不在当前筛选结果或首屏返回的资料中。
+  const detail = useLibraryItemDetail(item ? null : id);
+  const source = item ?? detail.data;
+  return (
+    <li>
+      <Button
+        variant="ghost"
+        className="max-w-full"
+        onClick={() => onPreview("item", id)}
+      >
+        {source ? (
+          <SourceTypeIcon sourceType={source.source_type} />
+        ) : (
+          <FileText aria-hidden />
+        )}
+        <span className="truncate">
+          {source?.title ??
+            t(
+              detail.isPending
+                ? "library.inspector.loading"
+                : "library.inspector.itemError",
+            )}
+        </span>
+      </Button>
+    </li>
+  );
+}
+
 function RecordInspector({
+  onPreview,
   record,
   items,
 }: {
+  onPreview: PreviewLink;
   record: LibraryRecordOut;
   items: LibraryItemOut[];
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const sourceItems = items.filter((item) =>
-    record.library_item_ids.includes(item.id),
-  );
   return (
     <div className="space-y-4">
       <div>
-        <p className="text-body font-medium break-words">{record.title}</p>
+        <h3>{record.title}</h3>
         <p className="text-muted-foreground text-label">
-          {record.course_name ?? t("library.filters.unclassified")} ·{" "}
+          {record.course_name ?? t("library.filters.unclassified")} /{" "}
           {t(`spaces.records.status.${record.status}`)}
         </p>
       </div>
@@ -873,16 +963,15 @@ function RecordInspector({
         <h4 className="text-label text-muted-foreground font-label mb-1">
           {t("library.inspector.recordSources")}
         </h4>
-        {sourceItems.length > 0 ? (
+        {record.library_item_ids.length > 0 ? (
           <ul className="space-y-1">
-            {sourceItems.map((item) => (
-              <li
-                key={item.id}
-                className="text-label flex items-center gap-2 py-1"
-              >
-                <SourceTypeIcon sourceType={item.source_type} />
-                <span className="truncate">{item.title}</span>
-              </li>
+            {record.library_item_ids.map((id) => (
+              <RecordSource
+                key={id}
+                id={id}
+                item={items.find((item) => item.id === id)}
+                onPreview={onPreview}
+              />
             ))}
           </ul>
         ) : (
@@ -915,25 +1004,36 @@ function RecordInspector({
   );
 }
 
-function AssetInspector({ asset }: { asset: LibraryAssetOut }) {
+function AssetInspector({
+  asset,
+  onPreview,
+}: {
+  asset: LibraryAssetOut;
+  onPreview: PreviewLink;
+}) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   return (
     <div className="space-y-4">
-      <div className="flex items-start gap-2">
-        <Lightbulb
-          className="text-muted-foreground mt-0.5 size-4 shrink-0"
-          aria-hidden
-        />
-        <div className="min-w-0">
-          <p className="text-body font-medium break-words">{asset.name}</p>
-          <p className="text-muted-foreground text-label">
-            {t("library.inspector.importance")}: {asset.importance.toFixed(1)}
-          </p>
-        </div>
+      <div>
+        <h3>{asset.name}</h3>
+        <dl>
+          <MetaRow
+            label={t("library.groups.courses")}
+            value={asset.course_name ?? t("library.filters.unclassified")}
+          />
+          <MetaRow
+            label={t("library.inspector.updated")}
+            value={formatDateTime(asset.updated_at)}
+          />
+          <MetaRow
+            label={t("library.inspector.importance")}
+            value={asset.importance.toFixed(1)}
+          />
+        </dl>
       </div>
       {asset.detail ? (
-        <p className="text-sm break-words whitespace-pre-wrap">
+        <p className="text-base leading-relaxed break-words whitespace-pre-wrap">
           {asset.detail}
         </p>
       ) : null}
@@ -942,19 +1042,30 @@ function AssetInspector({ asset }: { asset: LibraryAssetOut }) {
           {t("library.inspector.assetRecord")}
         </h4>
         {asset.record_title ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="w-full justify-start truncate"
-            onClick={() =>
-              void navigate({
-                to: "/records/$recordId",
-                params: { recordId: asset.record_id },
-              })
-            }
-          >
-            {asset.record_title}
-          </Button>
+          <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              className="min-w-0 flex-1 justify-start"
+              onClick={() => onPreview("record", asset.record_id)}
+            >
+              <BookOpen aria-hidden />
+              <span className="truncate">{asset.record_title}</span>
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={t("library.inspector.openRecord")}
+              title={t("library.inspector.openRecord")}
+              onClick={() =>
+                void navigate({
+                  to: "/records/$recordId",
+                  params: { recordId: asset.record_id },
+                })
+              }
+            >
+              <ArrowUpRight aria-hidden />
+            </Button>
+          </div>
         ) : null}
       </section>
     </div>
@@ -962,6 +1073,8 @@ function AssetInspector({ asset }: { asset: LibraryAssetOut }) {
 }
 
 function Inspector({
+  onPreview,
+  onEdit,
   search,
   items,
   records,
@@ -969,6 +1082,8 @@ function Inspector({
   onManualPaste,
   onReingest,
 }: {
+  onPreview: PreviewLink;
+  onEdit: (item: LibraryItemOut) => void;
   search: LibrarySearch;
   items: LibraryItemOut[];
   records: LibraryRecordOut[];
@@ -989,6 +1104,7 @@ function Inspector({
       <ItemInspector
         key={search.sel}
         itemId={search.sel}
+        onEdit={onEdit}
         onManualPaste={onManualPaste}
         onReingest={onReingest}
       />
@@ -1003,7 +1119,9 @@ function Inspector({
         </p>
       );
     }
-    return <RecordInspector record={record} items={items} />;
+    return (
+      <RecordInspector onPreview={onPreview} record={record} items={items} />
+    );
   }
   const asset = assets.find((row) => row.id === search.sel);
   if (asset === undefined) {
@@ -1013,7 +1131,7 @@ function Inspector({
       </p>
     );
   }
-  return <AssetInspector asset={asset} />;
+  return <AssetInspector onPreview={onPreview} asset={asset} />;
 }
 
 // ---------------------------------------------------------------------------
@@ -1027,9 +1145,39 @@ export function LibraryPage({
   onSearchChange: (next: LibrarySearch) => void;
 }) {
   const { t } = useTranslation();
-  const [inspectorOpen, setInspectorOpen] = useState(
-    Boolean(search.sel && search.selType),
+  const root = useRef<HTMLElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const [width, setWidth] = useState(0);
+  const [collapsed, setCollapsed] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  // 编辑表单独立于预览，调整窗口大小时保留未提交的输入。
+  const [editing, setEditing] = useState<LibraryItemOut | null>(null);
+  const [trail, setTrail] = useState<Pick<LibrarySearch, "sel" | "selType">[]>(
+    [],
   );
+  const inspectorOpen = Boolean(search.sel && search.selType);
+  const compact = width > 0 && width < 55;
+  const showNav = !compact && !collapsed;
+  const inline = width >= (showNav ? 73 : 59);
+  useEffect(() => {
+    const element = root.current;
+    if (!element) return;
+    const measure = () =>
+      setWidth(
+        (element.clientWidth || window.innerWidth) /
+          (parseFloat(getComputedStyle(document.documentElement).fontSize) ||
+            16),
+      );
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, []);
   const [ingestOpen, setIngestOpen] = useState(false);
   const [organizeOpen, setOrganizeOpen] = useState(false);
   const [ingestInitial, setIngestInitial] = useState<
@@ -1037,7 +1185,7 @@ export function LibraryPage({
   >(undefined);
   const domain = search.domain ?? "all";
   const view = search.view ?? "all";
-  const layout = search.layout ?? "grid";
+  const layout = search.layout ?? "list";
   const { courses } = useActiveCourses();
 
   const itemsParams = useMemo<LibraryItemsParams>(
@@ -1093,10 +1241,83 @@ export function LibraryPage({
     );
   }, [domain, allAssets, search.courseId, search.q]);
 
+  const entries: LibraryCardEntry[] = [
+    ...(domain === "all" || domain === "sources"
+      ? allItems.map((item): LibraryCardEntry => ({
+          id: item.id,
+          kind: "item",
+          sourceType: item.source_type,
+          title: item.title,
+          updatedAt: item.updated_at,
+          courseName: item.course_name,
+          status: t(`library.availability.${item.availability}`),
+          item,
+        }))
+      : []),
+    ...filteredRecords.map((record): LibraryCardEntry => ({
+      id: record.id,
+      kind: "record",
+      sourceType: captureSourceType(record.capture_type),
+      title: record.title,
+      updatedAt: record.updated_at,
+      courseName: record.course_name,
+      durationMs: record.duration_ms,
+      detail:
+        layout === "grid"
+          ? record.library_item_ids
+              .map((id) => allItems.find((item) => item.id === id)?.title)
+              .filter((title) => title && title !== record.title)
+              .join(" / ")
+          : undefined,
+      status: t(`spaces.records.status.${record.status}`),
+    })),
+    ...filteredAssets.map((asset): LibraryCardEntry => ({
+      id: asset.id,
+      kind: "asset",
+      sourceType: "ASSET",
+      title: asset.name,
+      updatedAt: asset.updated_at,
+      courseName: asset.course_name,
+      detail: asset.detail,
+      recordTitle: asset.record_title,
+      status: t("library.workspace.confirmed"),
+    })),
+  ];
+  if (domain === "all" || search.ascending)
+    entries.sort(
+      (a, b) =>
+        (Date.parse(a.updatedAt) - Date.parse(b.updatedAt)) *
+        (search.ascending ? 1 : -1),
+    );
+
   const select = (selType: LibrarySelType, id: string) => {
+    setTrail([]);
     onSearchChange({ ...search, sel: id, selType });
-    setInspectorOpen(true);
   };
+  const changeScope = (next: LibrarySearch) => {
+    setExpanded(false);
+    setNavOpen(false);
+    setTrail([]);
+    onSearchChange({ ...next, sel: undefined, selType: undefined });
+  };
+  const closePreview = () => changeScope(search);
+  useEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        document.querySelector('[role="dialog"][data-open], [role="menu"]')
+      )
+        return;
+      if (event.ctrlKey && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        input.current?.focus();
+        input.current?.select();
+      }
+      if (event.key === "Escape" && inline && inspectorOpen) closePreview();
+    };
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  });
 
   const backfill = itemsQuery.data?.backfill;
   const backfillActive =
@@ -1115,26 +1336,21 @@ export function LibraryPage({
     ...(domain === "records" || domain === "all" ? [recordsQuery] : []),
     ...(domain === "assets" || domain === "all" ? [assetsQuery] : []),
   ].filter((query) => query.isError);
-  const isEmptyList =
-    domain === "sources"
-      ? allItems.length === 0
-      : domain === "records"
-        ? filteredRecords.length === 0
-        : domain === "assets"
-          ? filteredAssets.length === 0
-          : allItems.length + filteredRecords.length + filteredAssets.length ===
-            0;
-
+  const isEmptyList = entries.length === 0;
   const openIngestDialog = (initial?: AddLibraryItemInitial) => {
     setIngestInitial(initial);
     setIngestOpen(true);
   };
   const openExistingItem = (itemId: string) => {
-    onSearchChange({ ...search, sel: itemId, selType: "item" });
-    setInspectorOpen(true);
+    select("item", itemId);
   };
   const inspectorBody = (
     <Inspector
+      onEdit={setEditing}
+      onPreview={(selType, sel) => {
+        setTrail([...trail, { sel: search.sel, selType: search.selType }]);
+        onSearchChange({ ...search, selType, sel });
+      }}
       search={search}
       items={allItems}
       records={allRecords}
@@ -1155,464 +1371,354 @@ export function LibraryPage({
     />
   );
 
+  const back = trail[trail.length - 1];
+  const backButton = back && (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label={t("library.workspace.back")}
+      onClick={() => {
+        setTrail(trail.slice(0, -1));
+        onSearchChange({ ...search, ...back });
+      }}
+    >
+      <ArrowLeft aria-hidden />
+    </Button>
+  );
+  const sidebar = (
+    <SidebarNav
+      search={search}
+      onSearchChange={changeScope}
+      onCollapse={() => (compact ? setNavOpen(false) : setCollapsed(true))}
+    />
+  );
+  const previewTitle = t(
+    search.selType === "asset"
+      ? "library.domains.assets"
+      : search.selType === "record"
+        ? "library.domains.records"
+        : "library.domains.sources",
+  );
+  const filtered = Boolean(
+    search.q?.trim() ||
+    search.courseId ||
+    search.sourceType ||
+    search.availability ||
+    search.view,
+  );
   return (
-    <section className="library-workspace">
-      <aside className="library-course-sidebar">
-        <SidebarNav search={search} onSearchChange={onSearchChange} />
-      </aside>
+    <section
+      className="library-workspace"
+      ref={root}
+      aria-label={t("library.title")}
+    >
+      {showNav && <aside className="library-course-sidebar">{sidebar}</aside>}
+      {compact && (
+        <Sheet open={navOpen} onOpenChange={setNavOpen}>
+          <SheetContent showCloseButton={false} className="library-nav-sheet">
+            <SheetTitle className="sr-only">{t("library.title")}</SheetTitle>
+            <SheetDescription className="sr-only">
+              {t("library.groups.courses")}
+            </SheetDescription>
+            {sidebar}
+          </SheetContent>
+        </Sheet>
+      )}
       <div className="library-main">
         <header className="library-header">
-          <div className="min-w-0">
-            <h1 className="text-library-title text-ink-strong font-semibold">
-              {t("library.title")}
-            </h1>
-            <p className="text-muted-foreground text-body mt-1">
-              {t("library.description")}
-            </p>
-          </div>
-          <div className="library-header-actions">
-            <div className="library-search">
-              <Search
-                className="text-library-muted size-4 shrink-0"
-                aria-hidden
-              />
-              <Input
-                value={search.q ?? ""}
-                onChange={(event) =>
-                  onSearchChange({ ...search, q: event.target.value })
-                }
-                placeholder={t("library.filters.searchPlaceholder")}
-                aria-label={t("library.filters.searchLabel")}
-              />
-            </div>
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={<Button variant="outline" size="sm" />}
-              >
-                <SlidersHorizontal aria-hidden />
-                {t("library.workspace.filters")}
-                {search.availability ? (
-                  <span className="size-1.5 rounded-full bg-current" />
-                ) : null}
-                <ChevronDown aria-hidden />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel>
-                    {t("library.workspace.availability")}
-                  </DropdownMenuLabel>
-                  {availabilityFilters.map((state) => (
-                    <DropdownMenuCheckboxItem
-                      key={state}
-                      checked={search.availability === state}
-                      disabled={domain === "records" || domain === "assets"}
-                      onCheckedChange={() =>
-                        onSearchChange({
-                          ...search,
-                          availability:
-                            search.availability === state ? undefined : state,
-                        })
-                      }
-                    >
-                      {t(`library.availability.${state}`)}
-                    </DropdownMenuCheckboxItem>
-                  ))}
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <Button onClick={() => openIngestDialog()}>
-              <Plus aria-hidden />
-              {t("library.ingest.open")}
+          {!showNav && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t("library.workspace.expandNav")}
+              onClick={() => (compact ? setNavOpen(true) : setCollapsed(false))}
+            >
+              <PanelLeftOpen aria-hidden />
             </Button>
-            <Button variant="outline" onClick={() => setOrganizeOpen(true)}>
-              <Sparkles aria-hidden />
-              {t("library.organize.open")}
-            </Button>
-          </div>
-        </header>
-        <div className="library-viewbar">
-          <Tabs
-            value={domain}
-            onValueChange={(next) =>
-              onSearchChange({
-                ...search,
-                domain:
-                  next === "all"
-                    ? undefined
-                    : (next as Exclude<LibraryDomain, "all">),
-              })
-            }
-          >
-            <TabsList variant="line" className="library-domain-tabs">
-              {domainValues.map((tabDomain) => (
-                <TabsTrigger key={tabDomain} value={tabDomain}>
-                  {t(`library.domains.${tabDomain}`)}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-          <div
-            className="library-smart-views"
-            role="group"
-            aria-label={t("library.groups.smart")}
-          >
-            {viewValues
-              .filter((value) => value !== "all")
-              .map((chipView) => {
-                const Icon = {
-                  all: LayoutGrid,
-                  recent: Clock3,
-                  favorites: Star,
-                  needsReview: Wrench,
-                  archived: Archive,
-                  trash: Trash2,
-                }[chipView];
-                return (
-                  <ToggleChip
-                    key={chipView}
-                    active={view === chipView}
-                    onClick={() =>
-                      onSearchChange({
-                        ...search,
-                        view: view === chipView ? undefined : chipView,
-                      })
-                    }
-                  >
-                    <Icon className="size-4" aria-hidden />
-                    {t(`library.views.${chipView}`)}
-                  </ToggleChip>
-                );
-              })}
-          </div>
-        </div>
-        <div className="library-content-toolbar">
-          <div className="flex min-w-0 items-center gap-3">
-            <LayoutGrid
-              className="text-library-ink size-6 shrink-0"
-              aria-hidden
+          )}
+          <div className="library-search">
+            <Search className="size-4 shrink-0" aria-hidden />
+            <Input
+              ref={input}
+              type="search"
+              value={search.q ?? ""}
+              onChange={(event) =>
+                changeScope({ ...search, q: event.target.value || undefined })
+              }
+              placeholder={t("library.filters.searchLabel")}
+              aria-label={t("library.filters.searchLabel")}
             />
-            <h2 className="text-library-heading text-ink-strong min-w-0 font-semibold break-words">
-              {courses.find((course) => course.id === search.courseId)?.name ??
-                (search.courseId
-                  ? t("library.filters.courseFilterActive")
-                  : t("library.workspace.allCourses"))}
-            </h2>
-            <span className="text-library-muted text-body shrink-0">
-              {t("library.workspace.visibleCount", {
-                count:
-                  (domain === "all" || domain === "sources"
-                    ? allItems.length
-                    : 0) +
-                  filteredRecords.length +
-                  filteredAssets.length,
-              })}
-            </span>
+            <kbd>Ctrl F</kbd>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {domain !== "records" && domain !== "assets" ? (
+          <Button
+            className="ml-auto"
+            variant="outline"
+            size="lg"
+            onClick={() => setOrganizeOpen(true)}
+          >
+            <Sparkles aria-hidden />
+            {t("library.organize.open")}
+          </Button>
+          <Button
+            className="library-add"
+            size="lg"
+            onClick={() => openIngestDialog()}
+          >
+            <Plus aria-hidden />
+            {t("library.ingest.open")}
+          </Button>
+        </header>
+        <div className="library-body">
+          <div
+            className="library-browser"
+            inert={inline && expanded && inspectorOpen}
+          >
+            <LibraryToolbar
+              search={search}
+              count={entries.length}
+              onChange={changeScope}
+              onLayout={(layout) => onSearchChange({ ...search, layout })}
+              courseName={courses.find((c) => c.id === search.courseId)?.name}
+            />
+            {backfillFailed ? (
               <div
-                className="library-type-filters"
-                role="group"
-                aria-label={t("library.workspace.types")}
+                className="border-danger text-muted-foreground bg-surface-raised flex items-center gap-2 rounded-lg border border-solid px-3 py-1.5 text-sm"
+                role="alert"
               >
-                <ToggleChip
-                  active={!search.sourceType}
-                  onClick={() =>
-                    onSearchChange({ ...search, sourceType: undefined })
-                  }
-                >
-                  {t("library.workspace.allTypes")}
-                </ToggleChip>
-                {sourceTypeFilters.map((type) => {
-                  const Icon = sourceTypeIcon[type] ?? FileText;
-                  return (
-                    <ToggleChip
-                      key={type}
-                      active={search.sourceType === type}
-                      onClick={() =>
-                        onSearchChange({
-                          ...search,
-                          sourceType:
-                            search.sourceType === type ? undefined : type,
-                        })
-                      }
-                    >
-                      <Icon className="size-4" aria-hidden />
-                      {t(`library.sourceTypes.${type}`)}
-                    </ToggleChip>
-                  );
+                {t("library.backfill.failed")}
+              </div>
+            ) : null}
+            {backfillActive && backfill ? (
+              <div
+                className="bg-surface-raised flex items-center gap-2 rounded-lg border border-solid px-3 py-1.5 text-sm"
+                role="status"
+              >
+                <Loader2
+                  className="text-muted-foreground size-4 animate-spin"
+                  aria-hidden
+                />
+                {t("library.backfill.running", {
+                  percent: Math.round(backfill.progress * 100),
                 })}
               </div>
             ) : null}
-            <div
-              className="flex items-center gap-1"
-              role="group"
-              aria-label={t("library.workspace.layout")}
-            >
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("library.layout.list")}
-                aria-pressed={layout === "list"}
-                onClick={() => onSearchChange({ ...search, layout: "list" })}
-              >
-                <ListIcon aria-hidden />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("library.layout.grid")}
-                aria-pressed={layout === "grid"}
-                onClick={() => onSearchChange({ ...search, layout: "grid" })}
-              >
-                <LayoutGrid aria-hidden />
-              </Button>
-            </div>
-          </div>
-        </div>
-        <div className="library-mobile-courses">
-          <SidebarNav search={search} onSearchChange={onSearchChange} />
-        </div>
-        {search.availability || search.courseId ? (
-          <div className="mb-3 flex flex-wrap gap-2">
-            {search.availability ? (
-              <ToggleChip
-                active
-                onClick={() =>
-                  onSearchChange({ ...search, availability: undefined })
-                }
-              >
-                {t(`library.availability.${search.availability}`)}
-                <X className="ml-1 inline size-3" aria-hidden />
-              </ToggleChip>
-            ) : null}
-            {search.courseId ? (
-              <ToggleChip
-                active
-                onClick={() =>
-                  onSearchChange({ ...search, courseId: undefined })
-                }
-              >
-                {t("library.filters.courseFilterActive")}
-                <X className="ml-1 inline size-3" aria-hidden />
-              </ToggleChip>
-            ) : null}
-          </div>
-        ) : null}
-        {backfillFailed ? (
-          <div
-            className="border-danger text-muted-foreground bg-surface-raised flex items-center gap-2 rounded-lg border border-solid px-3 py-1.5 text-sm"
-            role="alert"
-          >
-            {t("library.backfill.failed")}
-          </div>
-        ) : null}
-        {backfillActive && backfill ? (
-          <div
-            className="bg-surface-raised flex items-center gap-2 rounded-lg border border-solid px-3 py-1.5 text-sm"
-            role="status"
-          >
-            <Loader2
-              className="text-muted-foreground size-4 animate-spin"
-              aria-hidden
-            />
-            {t("library.backfill.running", {
-              percent: Math.round(backfill.progress * 100),
-            })}
-          </div>
-        ) : null}
 
-        {failedQueries.length ? (
-          <Alert variant="destructive" className="mb-3">
-            <AlertDescription>
-              {t("library.workspace.loadError")}
-            </AlertDescription>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                failedQueries.forEach((query) => void query.refetch())
-              }
-            >
-              {t("library.workspace.retry")}
-            </Button>
-          </Alert>
-        ) : null}
-        <div className="library-results">
-          <div className="min-w-0">
-            {view === "trash" ? (
-              <Alert className="mb-3">
-                <AlertDescription>{t("library.trash.banner")}</AlertDescription>
+            {failedQueries.length ? (
+              <Alert variant="destructive" className="mb-3">
+                <AlertDescription>
+                  {t("library.workspace.loadError")}
+                </AlertDescription>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    failedQueries.forEach((query) => void query.refetch())
+                  }
+                >
+                  {t("library.workspace.retry")}
+                </Button>
               </Alert>
             ) : null}
-            {isListPending ? (
-              <div className="text-muted-foreground flex items-center gap-2 py-8 text-sm">
-                <Spinner className="size-4" /> {t("library.loading")}
+            <div className="library-results">
+              <div className="min-w-0">
+                {view === "trash" ? (
+                  <Alert className="mb-3">
+                    <AlertDescription>
+                      {t("library.trash.banner")}
+                    </AlertDescription>
+                  </Alert>
+                ) : null}
+                {isListPending ? (
+                  <div className="text-muted-foreground flex items-center gap-2 py-8 text-sm">
+                    <Spinner className="size-4" /> {t("library.loading")}
+                  </div>
+                ) : isEmptyList && failedQueries.length === 0 ? (
+                  <Empty className="border-t border-solid bg-transparent px-0 py-8">
+                    <EmptyHeader className="max-w-reading text-left">
+                      <EmptyMedia className="text-muted-foreground">
+                        <Star className="size-5" aria-hidden />
+                      </EmptyMedia>
+                      <EmptyTitle className="text-section font-section text-ink">
+                        {filtered
+                          ? t("library.list.noResults")
+                          : t("library.list.emptyTitle")}
+                      </EmptyTitle>
+                      <EmptyDescription className="max-w-reading text-body">
+                        {filtered
+                          ? t("library.list.noResultsDescription")
+                          : t("library.list.emptyDescription")}
+                      </EmptyDescription>
+                    </EmptyHeader>
+                  </Empty>
+                ) : (
+                  <>
+                    {layout === "list" && (
+                      <div className="library-columns">
+                        <span>{t("library.workspace.name")}</span>
+                        <span>{t("library.workspace.status")}</span>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            onSearchChange({
+                              ...search,
+                              ascending: search.ascending ? undefined : true,
+                            })
+                          }
+                        >
+                          {t("library.inspector.updated")}
+                          {search.ascending ? (
+                            <ArrowUp aria-hidden />
+                          ) : (
+                            <ArrowDown aria-hidden />
+                          )}
+                        </Button>
+                      </div>
+                    )}
+                    <ul
+                      className={
+                        layout === "grid" ? "library-grid" : "library-list"
+                      }
+                      aria-label={t(`library.layout.${layout}`)}
+                      onKeyDown={(event) => {
+                        if (
+                          !(event.target instanceof HTMLButtonElement) ||
+                          !event.target.classList.contains("library-card-body")
+                        )
+                          return;
+                        if (
+                          event.key !== "ArrowDown" &&
+                          event.key !== "ArrowUp"
+                        )
+                          return;
+                        const current = event.target.closest("li");
+                        const next =
+                          event.key === "ArrowDown"
+                            ? current?.nextElementSibling
+                            : current?.previousElementSibling;
+                        const target =
+                          next?.querySelector<HTMLButtonElement>(
+                            ".library-card-body",
+                          );
+                        if (target) {
+                          event.preventDefault();
+                          target.focus();
+                          if (inline) target.click();
+                        }
+                      }}
+                    >
+                      {entries.map((entry) => (
+                        <li key={entry.kind + ":" + entry.id}>
+                          <LibraryCard
+                            entry={entry}
+                            layout={layout}
+                            selected={
+                              search.selType === entry.kind &&
+                              search.sel === entry.id
+                            }
+                            onSelect={() => select(entry.kind, entry.id)}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
               </div>
-            ) : isEmptyList && failedQueries.length === 0 ? (
-              <Empty className="border-t border-solid bg-transparent px-0 py-8">
-                <EmptyHeader className="max-w-reading text-left">
-                  <EmptyMedia className="text-muted-foreground">
-                    <Star className="size-5" aria-hidden />
-                  </EmptyMedia>
-                  <EmptyTitle className="text-section font-section text-ink">
-                    {search.q?.trim()
-                      ? t("library.list.noResults")
-                      : t("library.list.emptyTitle")}
-                  </EmptyTitle>
-                  <EmptyDescription className="max-w-reading text-body">
-                    {search.q?.trim()
-                      ? t("library.list.noResultsDescription")
-                      : t("library.list.emptyDescription")}
-                  </EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            ) : layout === "grid" ? (
-              <ul
-                className="library-masonry"
-                aria-label={t("library.layout.grid")}
-              >
-                {domain === "sources" || domain === "all"
-                  ? allItems.map((item) => (
-                      <li key={item.id}>
-                        <LibraryCard
-                          entry={{
-                            id: item.id,
-                            sourceType: item.source_type,
-                            title: item.title,
-                            updatedAt: item.updated_at,
-                            courseName: item.course_name,
-                            item,
-                          }}
-                          selected={
-                            search.selType === "item" && search.sel === item.id
-                          }
-                          onSelect={() => select("item", item.id)}
-                        />
-                      </li>
-                    ))
-                  : null}
-                {domain === "records" || domain === "all"
-                  ? filteredRecords.map((record) => (
-                      <li key={record.id}>
-                        <LibraryCard
-                          entry={{
-                            id: record.id,
-                            sourceType: captureSourceType(record.capture_type),
-                            title: record.title,
-                            updatedAt: record.updated_at,
-                            courseName: record.course_name,
-                            durationMs: record.duration_ms,
-                            status: t(`spaces.records.status.${record.status}`),
-                          }}
-                          selected={
-                            search.selType === "record" &&
-                            search.sel === record.id
-                          }
-                          onSelect={() => select("record", record.id)}
-                        />
-                      </li>
-                    ))
-                  : null}
-                {domain === "assets" || domain === "all"
-                  ? filteredAssets.map((asset) => (
-                      <li key={asset.id}>
-                        <LibraryCard
-                          entry={{
-                            id: asset.id,
-                            sourceType: "ASSET",
-                            title: asset.name,
-                            updatedAt: asset.updated_at,
-                            courseName: asset.course_name,
-                            detail: asset.detail,
-                          }}
-                          selected={
-                            search.selType === "asset" &&
-                            search.sel === asset.id
-                          }
-                          onSelect={() => select("asset", asset.id)}
-                        />
-                      </li>
-                    ))
-                  : null}
-              </ul>
-            ) : (
-              <ul className="space-y-2">
-                {domain === "sources" || domain === "all"
-                  ? allItems.map((item) => (
-                      <ItemRow
-                        key={item.id}
-                        item={item}
-                        selected={
-                          search.selType === "item" && search.sel === item.id
-                        }
-                        onSelect={() => select("item", item.id)}
-                        hideFavorite={view === "trash"}
-                      />
-                    ))
-                  : null}
-                {domain === "records" || domain === "all"
-                  ? filteredRecords.map((record) => (
-                      <RecordRow
-                        key={record.id}
-                        record={record}
-                        selected={
-                          search.selType === "record" &&
-                          search.sel === record.id
-                        }
-                        onSelect={() => select("record", record.id)}
-                      />
-                    ))
-                  : null}
-                {domain === "assets" || domain === "all"
-                  ? filteredAssets.map((asset) => (
-                      <AssetRow
-                        key={asset.id}
-                        asset={asset}
-                        selected={
-                          search.selType === "asset" && search.sel === asset.id
-                        }
-                        onSelect={() => select("asset", asset.id)}
-                      />
-                    ))
-                  : null}
-              </ul>
-            )}
+            </div>
           </div>
+          {inline && inspectorOpen && (
+            <aside
+              className="library-inspector"
+              aria-label={t("library.inspector.title")}
+              data-expanded={expanded}
+            >
+              <div className="library-inspector-bar">
+                {backButton}
+                <span>{previewTitle}</span>
+                <Button
+                  className="ml-auto"
+                  size="icon"
+                  variant="ghost"
+                  aria-label={t(
+                    expanded
+                      ? "library.workspace.restore"
+                      : "library.workspace.expand",
+                  )}
+                  onClick={() => setExpanded(!expanded)}
+                >
+                  {expanded ? (
+                    <Minimize2 aria-hidden />
+                  ) : (
+                    <Maximize2 aria-hidden />
+                  )}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t("library.workspace.close")}
+                  onClick={closePreview}
+                >
+                  <X aria-hidden />
+                </Button>
+              </div>
+              <div
+                className="library-detail"
+                key={search.selType + ":" + search.sel}
+              >
+                {inspectorBody}
+              </div>
+            </aside>
+          )}
         </div>
       </div>
-      <Sheet
-        open={inspectorOpen}
-        onOpenChange={setInspectorOpen}
-        onOpenChangeComplete={(open) => {
-          if (!open)
-            onSearchChange({ ...search, sel: undefined, selType: undefined });
-        }}
-      >
-        <SheetContent className="library-preview-sheet" showCloseButton={false}>
-          <SheetHeader className="flex-row items-center justify-between gap-3 border-b">
-            <div>
+      {!inline && !editing && (
+        <Sheet
+          open={inspectorOpen}
+          onOpenChange={(open) => {
+            if (!open) closePreview();
+          }}
+        >
+          <SheetContent
+            className="library-preview-sheet"
+            showCloseButton={false}
+          >
+            <SheetHeader className="flex-row items-center gap-2 border-b">
+              {backButton}
               <SheetTitle>{t("library.inspector.title")}</SheetTitle>
               <SheetDescription className="sr-only">
                 {t("library.description")}
               </SheetDescription>
-            </div>
-            <SheetClose
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t("library.workspace.close")}
-                />
-              }
+              <SheetClose
+                render={
+                  <Button
+                    className="ml-auto"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t("library.workspace.close")}
+                  />
+                }
+              >
+                <X aria-hidden />
+              </SheetClose>
+            </SheetHeader>
+            <SheetBody
+              key={search.selType + ":" + search.sel}
+              className="library-detail"
             >
-              <X aria-hidden />
-            </SheetClose>
-          </SheetHeader>
-          <SheetBody>{inspectorBody}</SheetBody>
-        </SheetContent>
-      </Sheet>
-
+              {inspectorBody}
+            </SheetBody>
+          </SheetContent>
+        </Sheet>
+      )}
+      {editing && (
+        <EditItemDialog
+          open
+          item={editing}
+          onOpenChange={(open) => {
+            if (!open) setEditing(null);
+          }}
+        />
+      )}
       <AddLibraryItemDialog
         open={ingestOpen}
         onOpenChange={setIngestOpen}

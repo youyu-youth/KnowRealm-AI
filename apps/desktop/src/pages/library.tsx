@@ -21,6 +21,7 @@ export const Route = createFileRoute("/library")({
       ? { view: search.view }
       : {}),
     ...(isLibraryLayout(search.layout) ? { layout: search.layout } : {}),
+    ...(search.ascending === true ? { ascending: true as const } : {}),
     ...(isLibrarySourceTypeFilter(search.sourceType)
       ? { sourceType: search.sourceType }
       : {}),

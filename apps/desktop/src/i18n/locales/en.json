@@ -3824,6 +3824,14 @@
   },
   "library": {
     "workspace": {
+      "name": "Name",
+      "status": "Status",
+      "confirmed": "Confirmed",
+      "collapse": "Collapse library sidebar",
+      "expandNav": "Expand library sidebar",
+      "expand": "Expand preview",
+      "restore": "Restore side-by-side preview",
+      "back": "Back to previous item",
       "allCourses": "All courses",
       "classify": "Organize into courses",
       "classifyHint": "Open Inbox to organize unclassified records",
@@ -3841,8 +3849,8 @@
       "formats": {
         "markdown": "Markdown",
         "pdf": "PDF",
-        "txt": "TXT · Text",
-        "html": "HTML · Web",
+        "txt": "Text",
+        "html": "Web",
         "docx": "DOCX",
         "audio": "Audio",
         "document": "Document",
@@ -3852,9 +3860,6 @@
       "openDetails": "Preview and manage",
       "unfavorite": "Remove favorite",
       "previewError": "Preview unavailable. Open details to retry.",
-      "openPreview": "Open to view content and source information",
-      "recordPreview": "Open the record to view its transcript, summary and learning content",
-      "waveformDemo": "Illustrative waveform · not actual audio data",
       "actions": "View details and actions for “{{title}}”"
     },
     "title": "Library",

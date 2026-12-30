@@ -49,7 +49,12 @@ export type LibraryItemsParams = {
 export const libraryApi = {
   listItems: (params: LibraryItemsParams = {}) => {
     const search = new URLSearchParams();
-    if (params.view && params.view !== "all") search.set("view", params.view);
+    if (params.view && params.view !== "all") {
+      search.set(
+        "view",
+        params.view === "needsReview" ? "needs_review" : params.view,
+      );
+    }
     if (params.sourceType) search.set("source_type", params.sourceType);
     if (params.availability) search.set("availability", params.availability);
     if (params.courseId) search.set("course_id", params.courseId);

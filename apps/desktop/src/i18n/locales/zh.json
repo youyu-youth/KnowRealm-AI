@@ -3801,6 +3801,14 @@
   },
   "library": {
     "workspace": {
+      "name": "名称",
+      "status": "状态",
+      "confirmed": "已确认",
+      "collapse": "收起资产库侧栏",
+      "expandNav": "展开资产库侧栏",
+      "expand": "展开预览",
+      "restore": "恢复并排预览",
+      "back": "返回上一条",
       "allCourses": "全部课程",
       "classify": "归类到课程",
       "classifyHint": "前往收件箱整理未归类记录",
@@ -3818,8 +3826,8 @@
       "formats": {
         "markdown": "Markdown",
         "pdf": "PDF",
-        "txt": "TXT · 文本",
-        "html": "HTML · 网页",
+        "txt": "文本",
+        "html": "网页",
         "docx": "DOCX",
         "audio": "音频",
         "document": "文档",
@@ -3829,9 +3837,6 @@
       "openDetails": "预览与管理",
       "unfavorite": "取消收藏",
       "previewError": "预览暂不可用，点击查看详情并重试",
-      "openPreview": "点击查看正文与来源信息",
-      "recordPreview": "打开学习记录，查看转写、总结与学习内容",
-      "waveformDemo": "波形示意 · 非真实音频波形",
       "actions": "查看《{{title}}》详情与操作"
     },
     "title": "资产库",
@@ -3878,7 +3883,7 @@
       "grid": "网格视图"
     },
     "filters": {
-      "searchLabel": "搜索资料库",
+      "searchLabel": "搜索资产库",
       "searchPlaceholder": "搜索标题、来源与元数据…",
       "unclassified": "未归类",
       "courseFilterActive": "已按课程筛选"

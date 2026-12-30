@@ -1,4 +1,4 @@
-import { ContextMenu } from "@base-ui/react/context-menu";
+﻿import { ContextMenu } from "@base-ui/react/context-menu";
 import { useQuery } from "@tanstack/react-query";
 import {
   BookOpen,
@@ -9,9 +9,8 @@ import {
   PanelRightOpen,
   Sparkles,
   Globe,
-  GraduationCap,
-  Lightbulb,
-  Mic,
+  BookOpenText,
+  Layers,
   MoreHorizontal,
   Star,
   StickyNote,
@@ -25,6 +24,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import type { LibraryLayout, LibrarySelType } from "../librarySearch";
 import { libraryCardFormat } from "../libraryCardFormat";
 import { useCreateChatSession } from "@/features/chat/useCreateChatSession";
 import {
@@ -37,13 +37,15 @@ import { cn, formatSize } from "@/lib/utils";
 
 export type LibraryCardEntry = {
   id: string;
+  kind: LibrarySelType;
   sourceType: LibraryItemOut["source_type"] | "ASSET";
   title: string;
   updatedAt: string;
   courseName?: string | null;
   detail?: string;
   durationMs?: number;
-  status?: string;
+  status: string;
+  recordTitle?: string | null;
   item?: LibraryItemOut;
 };
 
@@ -56,7 +58,7 @@ const icons = {
   txt: StickyNote,
   document: FileText,
   book: BookOpen,
-  asset: Lightbulb,
+  asset: Layers,
 };
 
 function ContentPreview({ item }: { item: LibraryItemOut }) {
@@ -82,23 +84,22 @@ function ContentPreview({ item }: { item: LibraryItemOut }) {
     staleTime: 60_000,
   });
   return (
-    <span ref={ref} className="library-card-excerpt">
-      <span className="library-card-excerpt-text">
-        {preview.data?.content ||
-          (preview.isError
-            ? t("library.cards.previewError")
-            : t("library.cards.openPreview"))}
-      </span>
+    <span ref={ref} className="library-excerpt">
+      {preview.isError
+        ? t("library.cards.previewError")
+        : preview.data?.content}
     </span>
   );
 }
 
 export function LibraryCard({
   entry,
+  layout,
   selected,
   onSelect,
 }: {
   entry: LibraryCardEntry;
+  layout: LibraryLayout;
   selected: boolean;
   onSelect: () => void;
 }) {
@@ -107,10 +108,10 @@ export function LibraryCard({
   const createChat = useCreateChatSession();
   const item = entry.item;
   const format = libraryCardFormat(entry.sourceType, item);
-  const Icon = icons[format];
+  const Icon = entry.kind === "record" ? BookOpenText : icons[format];
   const formatLabel = t(`library.cards.formats.${format}`);
   const web = entry.sourceType === "WEB";
-  const audio = entry.sourceType === "AUDIO";
+  const grid = layout === "grid";
   let host: string | undefined;
   if (web && item?.origin_uri) {
     try {
@@ -120,6 +121,29 @@ export function LibraryCard({
     }
   }
   const date = new Date(entry.updatedAt);
+  const meta = [
+    item
+      ? formatLabel
+      : t(
+          entry.kind === "record"
+            ? "library.domains.records"
+            : "library.domains.assets",
+        ),
+    entry.courseName ?? t("library.filters.unclassified"),
+    item?.file_size != null ? formatSize(item.file_size) : null,
+    entry.durationMs
+      ? `${Math.floor(entry.durationMs / 60000)}:${String(Math.floor(entry.durationMs / 1000) % 60).padStart(2, "0")}`
+      : null,
+    host,
+    item?.deleted_at
+      ? t("library.inspector.deletedAt", {
+          time: new Date(item.deleted_at).toLocaleString(i18n.language),
+        })
+      : null,
+    !grid && entry.recordTitle,
+  ]
+    .filter(Boolean)
+    .join(" / ");
   const toggleFavorite = () => {
     if (item) favorite.mutate({ itemId: item.id, favorite: !item.favorite });
   };
@@ -169,143 +193,105 @@ export function LibraryCard({
       <ContextMenu.Trigger
         render={<article />}
         className={cn("library-card", selected && "library-card-selected")}
-        data-kind={entry.sourceType}
+        data-kind={entry.kind}
         data-format={format}
-        data-failed={item?.availability === "FAILED" || undefined}
       >
-        <div className="library-card-toolbar">
-          <span className="library-card-format">
-            <span className="library-card-format-icon">
-              <Icon className="size-4" aria-hidden />
-            </span>
-            <span className="truncate">{formatLabel}</span>
-          </span>
-          <div className="ml-auto flex shrink-0 items-center gap-1">
-            {web && item && item.deleted_at == null ? (
-              <Button
-                className="library-card-interpret"
-                variant="default"
-                size="sm"
-                disabled={createChat.isPending || item.status === "ARCHIVED"}
-                onClick={interpret}
-              >
-                {t("library.inspector.aiInterpret")}
-              </Button>
-            ) : null}
-            {item && item.deleted_at == null ? (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("library.favoriteToggle")}
-                aria-pressed={item.favorite}
-                disabled={favorite.isPending}
-                onClick={toggleFavorite}
-              >
-                <Star
-                  className={item.favorite ? "fill-current" : undefined}
-                  aria-hidden
-                />
-              </Button>
-            ) : null}
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={<Button variant="ghost" size="icon-sm" />}
-                aria-label={t("library.cards.actions", { title: entry.title })}
-              >
-                <MoreHorizontal aria-hidden />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52">
-                {menuItems}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </div>
         <button
           type="button"
           className="library-card-body"
           onClick={onSelect}
           aria-pressed={selected}
           aria-label={entry.title}
+          title={entry.title}
         >
-          {host ? <span className="library-card-host">{host}</span> : null}
+          <Icon className="library-icon" aria-hidden />
+          <span className="library-card-title">{entry.title}</span>
+          <span className="library-meta" title={meta}>
+            {meta}
+          </span>
+          {grid &&
+            (item?.availability === "FAILED" ? (
+              <span className="library-excerpt text-destructive">
+                {t("library.inspector.failedHint")}
+              </span>
+            ) : item &&
+              item.deleted_at == null &&
+              item.availability === "RETRIEVABLE" ? (
+              <ContentPreview item={item} />
+            ) : (
+              <span className="library-excerpt">
+                {entry.detail ||
+                  entry.recordTitle ||
+                  (entry.kind === "record"
+                    ? t(`library.sourceTypes.${entry.sourceType}`)
+                    : null)}
+              </span>
+            ))}
           <span
-            className={cn(
-              "library-card-title",
-              web && "library-card-web-title",
-            )}
+            className="library-status"
+            data-status={item?.availability}
+            title={entry.status}
           >
-            {entry.title}
+            {entry.status}
           </span>
-          {audio ? (
-            <span className="library-audio-preview">
-              <Mic className="size-5 shrink-0" aria-hidden />
-              <span className="library-waveform" aria-hidden>
-                {Array.from({ length: 36 }, (_, index) => (
-                  <i key={index} />
-                ))}
-              </span>
-              <span className="shrink-0 text-xs tabular-nums">
-                {entry.durationMs
-                  ? `${Math.floor(entry.durationMs / 60000)}:${String(Math.floor(entry.durationMs / 1000) % 60).padStart(2, "0")}`
-                  : t("library.sourceTypes.AUDIO")}
-              </span>
-            </span>
-          ) : item?.availability === "FAILED" ? (
-            <span className="text-destructive text-body">
-              {t("library.inspector.failedHint")}
-            </span>
-          ) : entry.detail ? (
-            <span className="library-card-excerpt">
-              <span className="library-card-excerpt-text">{entry.detail}</span>
-            </span>
-          ) : item ? (
-            <ContentPreview item={item} />
-          ) : (
-            <span className="library-card-excerpt">
-              <span className="library-card-excerpt-text">
-                {t("library.cards.recordPreview")}
-              </span>
-            </span>
-          )}
-          {audio ? (
-            <span className="text-ink-muted text-label">
-              {t("library.cards.waveformDemo")}
-            </span>
-          ) : null}
-          <span className="library-card-footer">
-            <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-              <span className="flex min-w-0 items-center gap-1.5">
-                <Icon className="size-3.5 shrink-0" aria-hidden />
-                {formatLabel}
-                {item?.file_size != null
-                  ? ` · ${formatSize(item.file_size)}`
-                  : ""}
-              </span>
-              <time dateTime={entry.updatedAt} className="tabular-nums">
-                {Number.isNaN(date.getTime())
-                  ? entry.updatedAt
-                  : date.toLocaleDateString(i18n.language)}
-              </time>
-            </span>
-            {item ? (
-              <span
-                className="library-card-status"
-                data-status={item.availability}
-              >
-                <span aria-hidden />
-                {t(`library.availability.${item.availability}`)}
-              </span>
-            ) : entry.status ? (
-              <span>{entry.status}</span>
-            ) : null}
-            <span className="flex items-center gap-2">
-              <GraduationCap className="size-4 shrink-0" aria-hidden />
-              <span className="truncate">
-                {entry.courseName ?? t("library.filters.unclassified")}
-              </span>
-            </span>
-          </span>
+          <time
+            dateTime={entry.updatedAt}
+            title={date.toLocaleString(i18n.language)}
+          >
+            {Number.isNaN(date.getTime())
+              ? entry.updatedAt
+              : date.toLocaleDateString(i18n.language, {
+                  year: "numeric",
+                  month: "2-digit",
+                  day: "2-digit",
+                })}
+          </time>
         </button>
+        <div className="library-card-actions">
+          {grid && web && item && item.deleted_at == null ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t("library.inspector.aiInterpret")}
+              title={t("library.inspector.aiInterpret")}
+              disabled={createChat.isPending || item.status === "ARCHIVED"}
+              onClick={interpret}
+            >
+              <Sparkles aria-hidden />
+            </Button>
+          ) : null}
+          {item && item.deleted_at == null ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t("library.favoriteToggle")}
+              title={t(
+                item.favorite
+                  ? "library.cards.unfavorite"
+                  : "library.favoriteToggle",
+              )}
+              aria-pressed={item.favorite}
+              disabled={favorite.isPending}
+              onClick={toggleFavorite}
+            >
+              <Star
+                className={item.favorite ? "fill-current" : undefined}
+                aria-hidden
+              />
+            </Button>
+          ) : null}
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={<Button variant="ghost" size="icon" />}
+              aria-label={t("library.cards.actions", { title: entry.title })}
+            >
+              <MoreHorizontal aria-hidden />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52">
+              {menuItems}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
         {favorite.isError ? (
           <p role="alert" className="text-destructive text-label px-4 pb-3">
             {favorite.error.message}
