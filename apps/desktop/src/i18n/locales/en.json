@@ -2008,12 +2008,7 @@
       "createdAt": "Created"
     },
     "pagination": {
-      "label": "Inbox pagination",
-      "sizeLabel": "Items per page",
-      "size": "{{count}} per page",
-      "page": "Page {{page}} of {{count}}",
-      "previous": "Previous page",
-      "next": "Next page"
+      "label": "Inbox pagination"
     },
     "row": {
       "unfiled": "Not filed yet; preview details before organizing",
@@ -3822,7 +3817,15 @@
     "openButton": "Search",
     "shortcutBadge": "Ctrl K"
   },
+  "pagination": {
+    "sizeLabel": "Items per page",
+    "size": "{{count}} per page",
+    "page": "Page {{page}} of {{count}}",
+    "previous": "Previous page",
+    "next": "Next page"
+  },
   "library": {
+    "paginationLabel": "Library pagination",
     "workspace": {
       "name": "Name",
       "status": "Status",
@@ -3935,7 +3938,10 @@
       "segmentCount": "Segments",
       "updated": "Updated",
       "derivedRecords": "Derived records",
-      "preview": "Content preview",
+      "preview": "Preview",
+      "raw": "Source text",
+      "more": "More material actions",
+      "resize": "Resize details",
       "previewEmpty": "No previewable content yet",
       "previewTruncated": "Content truncated",
       "recordSources": "Source materials",

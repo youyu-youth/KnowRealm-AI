@@ -185,6 +185,7 @@ export const libraryApi = {
 export function useLibraryItems(
   params: LibraryItemsParams = {},
   options?: {
+    allPages?: boolean;
     refetchOnMount?: boolean | "always";
     /** 基于最新数据的轮询间隔：PROCESSING 条目存在时返回间隔，终态返回 false。 */
     refetchIntervalMs?: (
@@ -193,8 +194,23 @@ export function useLibraryItems(
   },
 ) {
   return useQuery({
-    queryKey: libraryKeys.items(params),
-    queryFn: () => libraryApi.listItems(params),
+    queryKey: libraryKeys.items(
+      options?.allPages ? { ...params, allPages: true } : params,
+    ),
+    queryFn: async () => {
+      const first = await libraryApi.listItems(params);
+      if (!options?.allPages || first.items.length >= first.total) return first;
+      const items = [...first.items];
+      while (items.length < first.total) {
+        const next = await libraryApi.listItems({
+          ...params,
+          offset: items.length,
+        });
+        if (!next.items.length) break;
+        items.push(...next.items);
+      }
+      return { ...first, items };
+    },
     placeholderData: keepPreviousData,
     refetchOnMount: options?.refetchOnMount,
     refetchInterval: options?.refetchIntervalMs
@@ -216,7 +232,7 @@ export function useLibraryItemContent(itemId: string | null) {
   return useQuery({
     queryKey: libraryKeys.itemContent(itemId ?? ""),
     // enabled 保证 queryFn 仅在 itemId 非空时执行，as string 仅做类型收窄
-    queryFn: () => libraryApi.getItemContent(itemId as string),
+    queryFn: () => libraryApi.getItemContent(itemId as string, 100_000),
     enabled: itemId !== null,
     staleTime: 60_000,
   });

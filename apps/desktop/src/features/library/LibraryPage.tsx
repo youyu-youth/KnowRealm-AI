@@ -13,6 +13,7 @@ import {
   LibraryBig,
   Maximize2,
   Minimize2,
+  MoreHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
@@ -39,6 +40,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { WorkbenchResizeHandle } from "@/features/workbench/WorkbenchResizeHandle";
 import {
   LibraryCard,
   type LibraryCardEntry,
@@ -50,6 +52,7 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuCheckboxItem,
   DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu";
@@ -83,8 +86,12 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
+import { Pagination } from "@/components/common/Pagination";
+import { pageSizes } from "@/lib/pagination";
 import { Spinner } from "@/components/ui/spinner";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { MarkdownContent } from "@/components/common/MarkdownContent";
+import { libraryCardFormat } from "./libraryCardFormat";
 import { StatusTag, type StatusTagTone } from "@/components/common/StatusTag";
 import { ToggleChip } from "@/components/common/ToggleChip";
 import { useActiveCourses } from "@/features/courses/api/queries";
@@ -110,7 +117,6 @@ import type {
   LibraryView,
 } from "@/features/library/librarySearch";
 
-const PAGE_SIZE = 50;
 const VISIBLE_COURSE_LIMIT = 6;
 
 const domainValues: LibraryDomain[] = ["all", "sources", "records", "assets"];
@@ -540,11 +546,15 @@ function MetaRow({ label, value }: { label: string; value: string | null }) {
 
 function ItemInspector({
   itemId,
+  detailTab,
+  onTabChange,
   onEdit,
   onManualPaste,
   onReingest,
 }: {
   itemId: string;
+  detailTab: LibrarySearch["detailTab"];
+  onTabChange: (tab: LibrarySearch["detailTab"]) => void;
   onEdit: (item: LibraryItemOut) => void;
   onManualPaste: (item: { origin_uri: string | null; title: string }) => void;
   onReingest: (item: { origin_uri: string | null; title: string }) => void;
@@ -618,37 +628,30 @@ function ItemInspector({
         </div>
       </div>
 
-      {inTrash ? (
-        <div className="space-y-2">
-          <div className="flex flex-wrap gap-2">
+      <div className="library-item-actions @container">
+        {inTrash ? (
+          <>
             <Button
-              size="sm"
               variant="outline"
               onClick={() => runLifecycle("restore")}
               disabled={lifecycle.isPending}
             >
-              <ArchiveRestore className="size-4" aria-hidden />
+              <ArchiveRestore aria-hidden />
               {t("library.inspector.restore")}
             </Button>
             <Button
-              size="sm"
               variant="destructive"
               onClick={() => setDeleteOpen(true)}
               disabled={lifecycle.isPending}
             >
-              <Trash2 className="size-4" aria-hidden />
+              <Trash2 aria-hidden />
               {t("library.inspector.purge")}
             </Button>
-          </div>
-          <p className="text-muted-foreground text-label">
-            {t("library.inspector.trashHint")}
-          </p>
-        </div>
-      ) : (
-        <>
-          <div>
+          </>
+        ) : (
+          <>
             <Button
-              size="sm"
+              className="library-interpret"
               onClick={interpret}
               disabled={
                 createChatSession.isPending || item.status === "ARCHIVED"
@@ -659,74 +662,114 @@ function ItemInspector({
                   : undefined
               }
             >
-              <Sparkles className="size-4" aria-hidden />
+              <Sparkles aria-hidden />
               {createChatSession.isPending
                 ? t("library.inspector.aiInterpretPending")
                 : t("library.inspector.aiInterpret")}
             </Button>
-            {createChatSession.isError ? (
-              <p role="alert" className="text-destructive text-label mt-1">
-                {createChatSession.error.message}
-              </p>
-            ) : null}
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" onClick={() => onEdit(item)}>
-              <Pencil className="size-4" aria-hidden />
-              {t("library.inspector.edit")}
-            </Button>
             <Button
-              size="sm"
               variant="outline"
-              onClick={() =>
-                runLifecycle(
-                  item.status === "ARCHIVED" ? "unarchive" : "archive",
-                )
-              }
-              disabled={lifecycle.isPending}
+              onClick={() => onEdit(item)}
+              title={t("library.inspector.edit")}
+              aria-label={t("library.inspector.edit")}
             >
-              {item.status === "ARCHIVED" ? (
-                <ArchiveRestore className="size-4" aria-hidden />
-              ) : (
-                <Archive className="size-4" aria-hidden />
-              )}
-              {item.status === "ARCHIVED"
-                ? t("library.inspector.unarchive")
-                : t("library.inspector.archive")}
+              <Pencil aria-hidden />
+              <span className="hidden @min-[23rem]:inline">
+                {t("library.inspector.edit")}
+              </span>
             </Button>
-            {item.source_type === "WEB" ? (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => runLifecycle("refetch")}
-                disabled={lifecycle.isPending}
-                title={t("library.inspector.refetchHint")}
+          </>
+        )}
+        <div className="ml-auto flex items-center gap-1">
+          {item.origin_uri && (
+            <Button
+              size="icon"
+              variant="ghost"
+              title={t("library.inspector.openOrigin")}
+              aria-label={t("library.inspector.openOrigin")}
+              onClick={() => void openWebUrl(item.origin_uri ?? "")}
+            >
+              <ExternalLink aria-hidden />
+            </Button>
+          )}
+          {item.local_path && (
+            <Button
+              size="icon"
+              variant="ghost"
+              title={t("library.inspector.revealFile")}
+              aria-label={t("library.inspector.revealFile")}
+              onClick={() => void revealLibrarySnapshot(item.local_path ?? "")}
+            >
+              <FolderSearch aria-hidden />
+            </Button>
+          )}
+          {!inTrash && (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={<Button variant="ghost" size="icon" />}
+                title={t("library.inspector.more")}
+                aria-label={t("library.inspector.more")}
               >
-                <RefreshCw className="size-4" aria-hidden />
-                {t("library.inspector.refetch")}
-              </Button>
-            ) : null}
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => runLifecycle("rebuild-index")}
-              disabled={lifecycle.isPending}
-            >
-              <Wrench className="size-4" aria-hidden />
-              {t("library.inspector.rebuildIndex")}
-            </Button>
-            <Button
-              size="sm"
-              variant="destructive"
-              onClick={() => setDeleteOpen(true)}
-              disabled={lifecycle.isPending}
-            >
-              <Trash2 className="size-4" aria-hidden />
-              {t("library.inspector.delete")}
-            </Button>
-          </div>
-        </>
+                <MoreHorizontal aria-hidden />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  onClick={() =>
+                    runLifecycle(
+                      item.status === "ARCHIVED" ? "unarchive" : "archive",
+                    )
+                  }
+                  disabled={lifecycle.isPending}
+                >
+                  {item.status === "ARCHIVED" ? (
+                    <ArchiveRestore aria-hidden />
+                  ) : (
+                    <Archive aria-hidden />
+                  )}
+                  {item.status === "ARCHIVED"
+                    ? t("library.inspector.unarchive")
+                    : t("library.inspector.archive")}
+                </DropdownMenuItem>
+                {item.source_type === "WEB" && (
+                  <DropdownMenuItem
+                    onClick={() => runLifecycle("refetch")}
+                    disabled={lifecycle.isPending}
+                    title={t("library.inspector.refetchHint")}
+                  >
+                    <RefreshCw aria-hidden />
+                    {t("library.inspector.refetch")}
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem
+                  onClick={() => runLifecycle("rebuild-index")}
+                  disabled={lifecycle.isPending}
+                >
+                  <Wrench aria-hidden />
+                  {t("library.inspector.rebuildIndex")}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() => setDeleteOpen(true)}
+                  disabled={lifecycle.isPending}
+                >
+                  <Trash2 aria-hidden />
+                  {t("library.inspector.delete")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
+      </div>
+      {inTrash && (
+        <p className="text-muted-foreground text-label">
+          {t("library.inspector.trashHint")}
+        </p>
+      )}
+      {createChatSession.isError && (
+        <p role="alert" className="text-destructive text-label">
+          {createChatSession.error.message}
+        </p>
       )}
 
       {actionNotice ? (
@@ -789,112 +832,117 @@ function ItemInspector({
         />
       ) : null}
 
-      <section>
-        <h4 className="text-label text-muted-foreground font-label mb-1">
-          {t("library.inspector.preview")}
-        </h4>
-        {content.isPending ? (
-          <div className="text-muted-foreground flex items-center gap-2 text-sm">
+      <Tabs
+        value={detailTab ?? "preview"}
+        onValueChange={(next) =>
+          onTabChange(next === "raw" || next === "info" ? next : undefined)
+        }
+        className="library-reading"
+      >
+        <TabsList
+          variant="line"
+          className="library-domain-tabs"
+          aria-label={t("library.inspector.title")}
+        >
+          <TabsTrigger value="preview">
+            {t("library.inspector.preview")}
+          </TabsTrigger>
+          <TabsTrigger value="raw">{t("library.inspector.raw")}</TabsTrigger>
+          <TabsTrigger value="info">
+            {t("library.inspector.sourceMeta")}
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent
+          value={detailTab ?? "preview"}
+          key={detailTab ?? "preview"}
+        >
+          {detailTab === "info" ? (
+            <div className="space-y-4">
+              <dl className="divide-y">
+                <MetaRow
+                  label={t("library.inspector.originUri")}
+                  value={item.origin_uri}
+                />
+                <MetaRow
+                  label={t("library.inspector.localPath")}
+                  value={item.local_path}
+                />
+                <MetaRow
+                  label={t("library.inspector.mime")}
+                  value={item.mime_type}
+                />
+                <MetaRow
+                  label={t("library.inspector.size")}
+                  value={formatSize(item.file_size)}
+                />
+                <MetaRow
+                  label={t("library.inspector.segmentCount")}
+                  value={String(item.segment_count)}
+                />
+                <MetaRow
+                  label={t("library.inspector.updated")}
+                  value={formatDateTime(item.updated_at)}
+                />
+              </dl>
+
+              {item.derived_records.length > 0 ? (
+                <section>
+                  <h4 className="text-label text-muted-foreground font-label mb-1">
+                    {t("library.inspector.derivedRecords")}
+                  </h4>
+                  <ul className="space-y-1">
+                    {item.derived_records.map((record) => (
+                      <li key={record.record_id}>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="w-full justify-start truncate"
+                          onClick={() =>
+                            void navigate({
+                              to: "/records/$recordId",
+                              params: { recordId: record.record_id },
+                            })
+                          }
+                        >
+                          {record.title}
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ) : null}
+            </div>
+          ) : content.isPending ? (
             <Spinner className="size-4" />
-          </div>
-        ) : content.isError || !content.data ? (
-          <p className="text-muted-foreground text-sm">
-            {t("library.inspector.previewEmpty")}
-          </p>
-        ) : (
-          <>
-            <pre className="text-body max-h-80 overflow-y-auto font-sans leading-relaxed break-words whitespace-pre-wrap">
-              {content.data.content}
-            </pre>
-            {content.data.truncated ? (
-              <p className="text-muted-foreground text-label mt-1">
-                {t("library.inspector.previewTruncated")}
-              </p>
-            ) : null}
-          </>
-        )}
-      </section>
-
-      {item.origin_uri || item.local_path ? (
-        <div className="flex flex-wrap gap-2">
-          {item.origin_uri ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void openWebUrl(item.origin_uri ?? "")}
-            >
-              <ExternalLink className="size-4" aria-hidden />
-              {t("library.inspector.openOrigin")}
-            </Button>
-          ) : null}
-          {item.local_path ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void revealLibrarySnapshot(item.local_path ?? "")}
-            >
-              <FolderSearch className="size-4" aria-hidden />
-              {t("library.inspector.revealFile")}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-
-      <section>
-        <h4 className="text-label text-muted-foreground font-label mb-1">
-          {t("library.inspector.sourceMeta")}
-        </h4>
-        <dl className="divide-y">
-          <MetaRow
-            label={t("library.inspector.originUri")}
-            value={item.origin_uri}
-          />
-          <MetaRow
-            label={t("library.inspector.localPath")}
-            value={item.local_path}
-          />
-          <MetaRow label={t("library.inspector.mime")} value={item.mime_type} />
-          <MetaRow
-            label={t("library.inspector.size")}
-            value={formatSize(item.file_size)}
-          />
-          <MetaRow
-            label={t("library.inspector.segmentCount")}
-            value={String(item.segment_count)}
-          />
-          <MetaRow
-            label={t("library.inspector.updated")}
-            value={formatDateTime(item.updated_at)}
-          />
-        </dl>
-      </section>
-
-      {item.derived_records.length > 0 ? (
-        <section>
-          <h4 className="text-label text-muted-foreground font-label mb-1">
-            {t("library.inspector.derivedRecords")}
-          </h4>
-          <ul className="space-y-1">
-            {item.derived_records.map((record) => (
-              <li key={record.record_id}>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="w-full justify-start truncate"
-                  onClick={() =>
-                    void navigate({
-                      to: "/records/$recordId",
-                      params: { recordId: record.record_id },
-                    })
-                  }
-                >
-                  {record.title}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+          ) : content.isError || !content.data?.content ? (
+            <p className="text-muted-foreground text-sm">
+              {t("library.inspector.previewEmpty")}
+            </p>
+          ) : (
+            <>
+              {detailTab === "raw" ? (
+                <pre className="library-raw">{content.data.content}</pre>
+              ) : ["audio", "pdf", "docx", "txt"].includes(
+                  libraryCardFormat(item.source_type, item),
+                ) ? (
+                <p className="leading-7 whitespace-pre-wrap">
+                  {content.data.content}
+                </p>
+              ) : (
+                <MarkdownContent
+                  markdown={content.data.content}
+                  documentPreview
+                />
+              )}
+              {content.data.truncated && (
+                <p className="text-muted-foreground text-label mt-3">
+                  {t("library.inspector.previewTruncated")}
+                </p>
+              )}
+            </>
+          )}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
@@ -1074,6 +1122,7 @@ function AssetInspector({
 
 function Inspector({
   onPreview,
+  onTabChange,
   onEdit,
   search,
   items,
@@ -1083,6 +1132,7 @@ function Inspector({
   onReingest,
 }: {
   onPreview: PreviewLink;
+  onTabChange: (tab: LibrarySearch["detailTab"]) => void;
   onEdit: (item: LibraryItemOut) => void;
   search: LibrarySearch;
   items: LibraryItemOut[];
@@ -1104,6 +1154,8 @@ function Inspector({
       <ItemInspector
         key={search.sel}
         itemId={search.sel}
+        detailTab={search.detailTab}
+        onTabChange={onTabChange}
         onEdit={onEdit}
         onManualPaste={onManualPaste}
         onReingest={onReingest}
@@ -1147,10 +1199,13 @@ export function LibraryPage({
   const { t } = useTranslation();
   const root = useRef<HTMLElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const detailPane = useRef<HTMLDivElement>(null);
+  const detailPanel = useRef<HTMLElement>(null);
   const [width, setWidth] = useState(0);
   const [collapsed, setCollapsed] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [detailWidth, setDetailWidth] = useState<number>();
   // 编辑表单独立于预览，调整窗口大小时保留未提交的输入。
   const [editing, setEditing] = useState<LibraryItemOut | null>(null);
   const [trail, setTrail] = useState<Pick<LibrarySearch, "sel" | "selType">[]>(
@@ -1195,7 +1250,7 @@ export function LibraryPage({
       availability: search.availability,
       courseId: search.courseId,
       q: search.q?.trim() || undefined,
-      limit: PAGE_SIZE,
+      limit: 500,
     }),
     [view, search.sourceType, search.availability, search.courseId, search.q],
   );
@@ -1203,6 +1258,7 @@ export function LibraryPage({
   const itemsQuery = useLibraryItems(
     domain === "all" || domain === "sources" ? itemsParams : { limit: 1 },
     {
+      allPages: domain === "all" || domain === "sources",
       refetchIntervalMs: (data) =>
         (data?.items ?? []).some((item) => item.availability === "PROCESSING")
           ? 2000
@@ -1251,6 +1307,7 @@ export function LibraryPage({
           updatedAt: item.updated_at,
           courseName: item.course_name,
           status: t(`library.availability.${item.availability}`),
+          statusCode: item.availability,
           item,
         }))
       : []),
@@ -1270,6 +1327,7 @@ export function LibraryPage({
               .join(" / ")
           : undefined,
       status: t(`spaces.records.status.${record.status}`),
+      statusCode: record.status,
     })),
     ...filteredAssets.map((asset): LibraryCardEntry => ({
       id: asset.id,
@@ -1281,6 +1339,7 @@ export function LibraryPage({
       detail: asset.detail,
       recordTitle: asset.record_title,
       status: t("library.workspace.confirmed"),
+      statusCode: "CONFIRMED",
     })),
   ];
   if (domain === "all" || search.ascending)
@@ -1290,17 +1349,35 @@ export function LibraryPage({
         (search.ascending ? 1 : -1),
     );
 
+  const pageSize = search.pageSize ?? pageSizes[0];
+  const pageCount = Math.max(1, Math.ceil(entries.length / pageSize));
+  const page = Math.min(search.page ?? 1, pageCount);
+  const pageEntries = entries.slice((page - 1) * pageSize, page * pageSize);
+  const browser = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (browser.current) browser.current.scrollTop = 0;
+  }, [page, pageSize]);
+
   const select = (selType: LibrarySelType, id: string) => {
     setTrail([]);
-    onSearchChange({ ...search, sel: id, selType });
+    onSearchChange({ ...search, sel: id, selType, detailTab: undefined });
   };
   const changeScope = (next: LibrarySearch) => {
     setExpanded(false);
     setNavOpen(false);
     setTrail([]);
-    onSearchChange({ ...next, sel: undefined, selType: undefined });
+    onSearchChange({
+      ...next,
+      page: undefined,
+      sel: undefined,
+      selType: undefined,
+    });
   };
-  const closePreview = () => changeScope(search);
+  const closePreview = () => {
+    setExpanded(false);
+    setTrail([]);
+    onSearchChange({ ...search, sel: undefined, selType: undefined });
+  };
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
       if (
@@ -1347,6 +1424,10 @@ export function LibraryPage({
   const inspectorBody = (
     <Inspector
       onEdit={setEditing}
+      onTabChange={(detailTab) => {
+        if (detailPane.current) detailPane.current.scrollTop = 0;
+        onSearchChange({ ...search, detailTab });
+      }}
       onPreview={(selType, sel) => {
         setTrail([...trail, { sel: search.sel, selType: search.selType }]);
         onSearchChange({ ...search, selType, sel });
@@ -1371,6 +1452,31 @@ export function LibraryPage({
     />
   );
 
+  // 并排时扣除课程栏，至少为列表留下 28rem。
+  const available = inline && showNav ? width - 14 : width;
+  const maxWidth = Math.max(1, available - (inline ? 28 : 1));
+  const minWidth = Math.min(20, maxWidth);
+  const defaultWidth = inline
+    ? Math.min(30, Math.max(23, available * 0.35))
+    : Math.min(30, available * 0.9);
+  const panelWidth = Math.min(detailWidth ?? defaultWidth, maxWidth);
+  const panelStyle =
+    detailWidth === undefined ? undefined : { width: `${panelWidth}rem` };
+  const resizeHandle = (
+    <WorkbenchResizeHandle
+      label={t("library.inspector.resize")}
+      edge="left"
+      min={minWidth}
+      max={maxWidth}
+      value={panelWidth}
+      defaultValue={defaultWidth}
+      onPreview={(next) => {
+        // 拖动时只调整容器，避免每次移动都重新渲染长文。
+        detailPanel.current?.style.setProperty("width", `${next}rem`);
+      }}
+      onCommit={setDetailWidth}
+    />
+  );
   const back = trail[trail.length - 1];
   const backButton = back && (
     <Button
@@ -1470,6 +1576,7 @@ export function LibraryPage({
         </header>
         <div className="library-body">
           <div
+            ref={browser}
             className="library-browser"
             inert={inline && expanded && inspectorOpen}
           >
@@ -1562,6 +1669,7 @@ export function LibraryPage({
                           onClick={() =>
                             onSearchChange({
                               ...search,
+                              page: undefined,
                               ascending: search.ascending ? undefined : true,
                             })
                           }
@@ -1607,7 +1715,7 @@ export function LibraryPage({
                         }
                       }}
                     >
-                      {entries.map((entry) => (
+                      {pageEntries.map((entry) => (
                         <li key={entry.kind + ":" + entry.id}>
                           <LibraryCard
                             entry={entry}
@@ -1621,6 +1729,25 @@ export function LibraryPage({
                         </li>
                       ))}
                     </ul>
+                    {entries.length > 0 && (
+                      <Pagination
+                        page={page}
+                        pageCount={pageCount}
+                        pageSize={pageSize}
+                        label={t("library.paginationLabel")}
+                        onChange={(next, size) => {
+                          setExpanded(false);
+                          setTrail([]);
+                          onSearchChange({
+                            ...search,
+                            page: next === 1 ? undefined : next,
+                            pageSize: size,
+                            sel: undefined,
+                            selType: undefined,
+                          });
+                        }}
+                      />
+                    )}
                   </>
                 )}
               </div>
@@ -1628,15 +1755,16 @@ export function LibraryPage({
           </div>
           {inline && inspectorOpen && (
             <aside
+              ref={detailPanel}
               className="library-inspector"
               aria-label={t("library.inspector.title")}
               data-expanded={expanded}
+              style={expanded ? undefined : panelStyle}
             >
               <div className="library-inspector-bar">
                 {backButton}
-                <span>{previewTitle}</span>
+                <span className="mr-auto">{previewTitle}</span>
                 <Button
-                  className="ml-auto"
                   size="icon"
                   variant="ghost"
                   aria-label={t(
@@ -1662,11 +1790,13 @@ export function LibraryPage({
                 </Button>
               </div>
               <div
+                ref={detailPane}
                 className="library-detail"
                 key={search.selType + ":" + search.sel}
               >
                 {inspectorBody}
               </div>
+              {!expanded && resizeHandle}
             </aside>
           )}
         </div>
@@ -1679,19 +1809,24 @@ export function LibraryPage({
           }}
         >
           <SheetContent
+            ref={(panel) => {
+              detailPanel.current = panel;
+            }}
             className="library-preview-sheet"
+            style={panelStyle}
             showCloseButton={false}
           >
             <SheetHeader className="flex-row items-center gap-2 border-b">
               {backButton}
-              <SheetTitle>{t("library.inspector.title")}</SheetTitle>
+              <SheetTitle className="mr-auto">
+                {t("library.inspector.title")}
+              </SheetTitle>
               <SheetDescription className="sr-only">
                 {t("library.description")}
               </SheetDescription>
               <SheetClose
                 render={
                   <Button
-                    className="ml-auto"
                     variant="ghost"
                     size="icon"
                     aria-label={t("library.workspace.close")}
@@ -1702,11 +1837,13 @@ export function LibraryPage({
               </SheetClose>
             </SheetHeader>
             <SheetBody
+              ref={detailPane}
               key={search.selType + ":" + search.sel}
               className="library-detail"
             >
               {inspectorBody}
             </SheetBody>
+            {resizeHandle}
           </SheetContent>
         </Sheet>
       )}

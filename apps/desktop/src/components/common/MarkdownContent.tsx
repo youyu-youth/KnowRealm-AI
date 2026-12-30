@@ -1,17 +1,30 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Fragment, isValidElement, useEffect, useState } from "react";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { type Components } from "react-markdown";
+import remarkGfm from "remark-gfm";
 import type { BundledLanguage, ThemedTokenWithVariants } from "shiki";
 
 type MarkdownContentProps = {
   markdown: string;
+  documentPreview?: boolean;
 };
 
-export function MarkdownContent({ markdown }: MarkdownContentProps) {
+// 预览外部资料时不加载远程图片，也不让链接替换桌面应用页面。
+const previewComponents: Components = {
+  img: ({ alt }) => <span>{alt}</span>,
+  a: ({ children, href }) => <span title={href}>{children}</span>,
+};
+
+export function MarkdownContent({
+  markdown,
+  documentPreview,
+}: MarkdownContentProps) {
   return (
     <div className="markdown-content text-body text-ink min-w-0">
       <ReactMarkdown
+        remarkPlugins={documentPreview ? [remarkGfm] : undefined}
         components={{
+          ...(documentPreview && previewComponents),
           pre: ({ children }) => {
             if (
               !isValidElement<{ className?: string; children?: ReactNode }>(

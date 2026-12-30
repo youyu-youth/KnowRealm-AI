@@ -172,6 +172,35 @@ afterEach(() => {
 });
 
 describe("LibraryPage 工作台", () => {
+  it("列表和卡片共用页码，后续批次的资料也能翻到", async () => {
+    mockLibraryEndpoints();
+    const sources = Array.from({ length: 501 }, (_, i) =>
+      itemOut({ id: String(i), title: `分页资料 ${i}` }),
+    );
+    server.use(
+      http.get(`${TEST_SIDECAR_URL}/api/library/items`, ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        const offset = Number(params.get("offset"));
+        const limit = Number(params.get("limit"));
+        return HttpResponse.json({
+          items: sources.slice(offset, offset + limit),
+          total: sources.length,
+          backfill: null,
+        });
+      }),
+    );
+    renderAt("/library?domain=sources&page=25&pageSize=20");
+    await screen.findByText("第 25 / 26 页");
+    fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+    await screen.findByText("分页资料 500");
+    expect(screen.queryByText("分页资料 499")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "网格视图" }));
+    expect(await screen.findByText("第 26 / 26 页")).toBeVisible();
+    expect(screen.getByRole("button", { name: "下一页" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "上一页" }));
+    expect(await screen.findByText("分页资料 499")).toBeVisible();
+  });
+
   it("卡片右键菜单复用收藏请求，并能打开并排详情", async () => {
     mockLibraryEndpoints();
     server.use(
@@ -373,6 +402,11 @@ describe("LibraryPage 工作台", () => {
     fireEvent(window, new Event("resize"));
     fireEvent.click(title);
     expect(await screen.findByRole("dialog", { name: "详情" })).toBeVisible();
+    const handle = await screen.findByRole("separator", {
+      name: "调整详情宽度",
+    });
+    fireEvent.keyDown(handle, { key: "ArrowLeft" });
+    expect(handle).toHaveAttribute("aria-valuenow", "31");
     Object.defineProperty(window, "innerWidth", {
       value: 1440,
       configurable: true,
@@ -380,6 +414,16 @@ describe("LibraryPage 工作台", () => {
     fireEvent(window, new Event("resize"));
     const drawer = await screen.findByRole("complementary", { name: "详情" });
     expect(drawer).toBeVisible();
+    const inlineHandle = await within(drawer).findByRole("separator", {
+      name: "调整详情宽度",
+    });
+    expect(inlineHandle).toHaveAttribute("aria-valuenow", "31");
+    fireEvent.keyDown(inlineHandle, { key: "ArrowRight" });
+    expect(inlineHandle).toHaveAttribute("aria-valuenow", "30");
+    fireEvent.doubleClick(inlineHandle);
+    expect(Number(inlineHandle.getAttribute("aria-valuenow"))).toBeCloseTo(
+      26.6,
+    );
     expect(await within(drawer).findByText("来源信息")).toBeVisible();
     fireEvent.click(within(drawer).getByRole("button", { name: "关闭详情" }));
     await waitFor(() =>
@@ -556,19 +600,58 @@ describe("LibraryPage 工作台", () => {
     );
   });
 
+  it("Markdown 资料默认排版，切换原文保留标记，切回后恢复预览", async () => {
+    mockLibraryEndpoints();
+    const markdown =
+      "# 状态图\n\n**节点**\n\n| 输入 | 输出 |\n| --- | --- |\n| A | B |\n\n![插图](https://example.org/test.png)";
+    const url = `${TEST_SIDECAR_URL}/api/library/items/${ITEM_ID}`;
+    server.use(
+      http.get(url, () =>
+        HttpResponse.json({
+          ...itemOut({
+            source_type: "DOCUMENT",
+            mime_type: "text/markdown",
+            local_path: "files/graph.md",
+          }),
+          derived_records: [],
+          segment_count: 1,
+        }),
+      ),
+      http.get(`${url}/content`, () =>
+        HttpResponse.json({ content: markdown, truncated: false }),
+      ),
+    );
+    renderAt("/library");
+    fireEvent.click(await screen.findByText("第3讲 傅里叶变换"));
+    expect(
+      await screen.findByRole("heading", { name: "状态图" }),
+    ).toBeVisible();
+    expect(screen.getByText("节点").tagName).toBe("STRONG");
+    expect(screen.getByRole("table")).toBeVisible();
+    expect(screen.queryByRole("img", { name: "插图" })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "原文" }));
+    await waitFor(() =>
+      expect(screen.getByRole("tabpanel").textContent).toBe(markdown),
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "预览" }));
+    expect(
+      await screen.findByRole("heading", { name: "状态图" }),
+    ).toBeVisible();
+  });
+
   it("检查器动态展示：条目选中显示来源元数据/派生记录/预览，记录选中显示来源资料", async () => {
     mockLibraryEndpoints();
     renderAt("/library");
     fireEvent.click(await screen.findByText("第3讲 傅里叶变换"));
-    expect(await screen.findByText("来源信息")).toBeVisible();
+    expect(
+      await screen.findByText("傅里叶变换把时域信号分解为频率分量。"),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("tab", { name: "来源信息" }));
     expect(await screen.findByText("派生记录")).toBeVisible();
     // 全部域的记录行与检查器派生记录同名：断言检查器内存在即可
     expect(
       (await screen.findAllByText("傅里叶变换入门")).length,
     ).toBeGreaterThanOrEqual(2);
-    expect(
-      await screen.findByText("傅里叶变换把时域信号分解为频率分量。"),
-    ).toBeVisible();
     expect(await screen.findByText("files/x/x.ogg")).toBeVisible();
 
     // 关闭预览后，再切换到学习记录。
@@ -707,9 +790,10 @@ describe("LibraryPage 工作台", () => {
     });
     fireEvent.click(
       await within(inspector as HTMLElement).findByRole("button", {
-        name: "归档",
+        name: "更多资料操作",
       }),
     );
+    fireEvent.click(await screen.findByRole("menuitem", { name: "归档" }));
     await waitFor(() => expect(archived).toBe(true));
   });
 
@@ -727,8 +811,9 @@ describe("LibraryPage 工作台", () => {
     renderAt("/library");
     fireEvent.click(await screen.findByText("第3讲 傅里叶变换"));
     fireEvent.click(
-      await screen.findByRole("button", { name: "删除", hidden: true }),
+      await screen.findByRole("button", { name: "更多资料操作" }),
     );
+    fireEvent.click(await screen.findByRole("menuitem", { name: "删除" }));
     // 确认对话框展示派生记录与不级联提示（列表行同名：作用域限定在对话框内）
     const dialog = await screen.findByRole("dialog");
     expect(

@@ -31,6 +31,7 @@ import {
   libraryApi,
   useToggleFavorite,
   type LibraryItemOut,
+  type LibraryRecordOut,
 } from "@/features/library/api/library";
 import { libraryKeys } from "@/features/library/api/keys";
 import { cn, formatSize } from "@/lib/utils";
@@ -45,6 +46,8 @@ export type LibraryCardEntry = {
   detail?: string;
   durationMs?: number;
   status: string;
+  statusCode:
+    LibraryItemOut["availability"] | LibraryRecordOut["status"] | "CONFIRMED";
   recordTitle?: string | null;
   item?: LibraryItemOut;
 };
@@ -229,7 +232,7 @@ export function LibraryCard({
             ))}
           <span
             className="library-status"
-            data-status={item?.availability}
+            data-status={entry.statusCode}
             title={entry.status}
           >
             {entry.status}
