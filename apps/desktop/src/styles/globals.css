@@ -18,6 +18,14 @@
 @source "../../node_modules/@streamdown/math/dist/*.js";
 
 @layer components {
+  body:has(
+      :is([data-slot="sheet-overlay"], [data-slot="dialog-overlay"])[data-open]
+    )
+    [data-slot="window-titlebar"]::after {
+    @apply pointer-events-none absolute inset-0 bg-black/10;
+    content: "";
+  }
+
   .capture-floating-actions {
     visibility: hidden;
     opacity: 0;
