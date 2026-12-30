@@ -81,7 +81,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
       remarkPlugins={REMARK_PLUGINS}
       shikiTheme={CHAT_SHIKI_THEME}
       components={components}
-      className="chat-markdown text-body text-ink min-w-0"
+      className="chat-markdown text-ink min-w-0 space-y-3 text-[length:var(--text-body-dense)] leading-relaxed"
     >
       {content}
     </Streamdown>

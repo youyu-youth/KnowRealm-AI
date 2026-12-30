@@ -270,10 +270,10 @@ export function ChatConversationView({
       aria-label={t("chat.detailLabel", { title })}
       className="flex h-full min-h-0 flex-col"
     >
-      <header className="flex shrink-0 items-start gap-3 px-6 pt-6 max-md:px-3 max-md:pt-3">
+      <header className="flex shrink-0 items-start gap-2 px-6 pt-4 max-md:px-3 max-md:pt-3">
         <div className="min-w-0 flex-1">
           <h1
-            className="text-headline font-headline text-ink-strong break-words max-md:truncate"
+            className="font-headline text-ink-strong truncate text-lg"
             title={title}
           >
             {title}
@@ -302,11 +302,11 @@ export function ChatConversationView({
             {formatChatTimestamp(t, i18n.language, updatedAt)}
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-0.5 pt-1">
+        <div className="flex shrink-0 items-center gap-0.5">
           <Link
             to="/chat-context/$sessionId"
             params={{ sessionId }}
-            className={buttonVariants({ variant: "ghost", size: "sm" })}
+            className={buttonVariants({ variant: "ghost", size: "xs" })}
           >
             {t("chat.contextView.open")}
           </Link>
@@ -376,7 +376,7 @@ export function ChatConversationView({
         />
       ) : null}
 
-      <div className="shrink-0 px-6 pt-4 max-md:px-3 max-md:pt-2">
+      <div className="shrink-0 px-6 pt-3 pb-2 max-md:px-3 max-md:pt-2">
         <ChatScopeChips
           scope={scope}
           onSelectScope={handleSelectScope}

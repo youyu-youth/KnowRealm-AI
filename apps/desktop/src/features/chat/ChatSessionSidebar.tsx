@@ -2,13 +2,7 @@ import { useMemo, useState } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import {
-  MessageSquare,
-  MoreHorizontal,
-  Pencil,
-  Star,
-  Trash2,
-} from "lucide-react";
+import { MoreHorizontal, Pencil, Star, Trash2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -73,21 +67,21 @@ export function ChatSessionSidebar({
       className="border-border-subtle flex w-70 shrink-0 flex-col border-r"
       aria-label={t("chat.listLabel")}
     >
-      <div className="flex items-center justify-between gap-2 px-4 pt-5 pb-3">
-        <h2 className="text-section font-section text-ink-strong">
+      <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-2">
+        <h2 className="text-body-dense font-section text-ink-strong">
           {t("chat.recordsTitle")}
         </h2>
         <NewChatButton labelKey="chat.newSession" variant="outline" />
       </div>
 
-      <div className="flex flex-wrap gap-1 px-4 pb-3">
+      <div className="flex flex-wrap gap-1 px-4 pb-2">
         {FILTER_IDS.map((id) => (
           <button
             key={id}
             type="button"
             aria-pressed={filter === id}
             className={cn(
-              "text-label focus-visible:ring-ring/40 rounded-full border px-2 py-0.5 transition-colors focus-visible:ring-3",
+              "focus-visible:ring-ring/40 h-6 rounded-full border px-2 text-xs transition-colors focus-visible:ring-3",
               filter === id
                 ? "border-primary bg-primary text-primary-foreground"
                 : "border-border-subtle bg-surface-raised text-ink-muted hover:text-ink",
@@ -99,7 +93,7 @@ export function ChatSessionSidebar({
         ))}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+      <div className="relative min-h-0 flex-1 overflow-y-auto px-3 pb-4">
         {sessions.isPending ? (
           <p
             role="status"
@@ -151,6 +145,7 @@ function ChatSessionRow({
   const [renameOpen, setRenameOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const title = session.title ?? t("chat.untitled");
+  const agentName = t(`chat.agents.${session.agent_id}.name`);
   const favorited = favoriteSessionIds.has(session.id);
   const scopeLabel =
     session.scope === "COURSE"
@@ -170,54 +165,56 @@ function ChatSessionRow({
         <Link
           to="/chat/$sessionId"
           params={{ sessionId: session.id }}
-          className="focus-visible:ring-ring/40 flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2.5 py-2.5 focus-visible:ring-3"
+          className="focus-visible:ring-ring/40 flex h-14 min-w-0 flex-1 items-center rounded-lg px-2.5 focus-visible:ring-3"
         >
-          <span
-            className={cn(
-              "flex size-8 shrink-0 items-center justify-center rounded-full",
-              active ? "bg-surface-strong" : "bg-surface-subtle",
-            )}
-          >
-            <MessageSquare
-              className="text-ink-muted size-4"
-              aria-hidden="true"
-            />
-          </span>
           <span className="min-w-0 flex-1">
             <span
-              className="text-body text-ink block truncate font-medium"
-              title={title}
+              className="text-body-dense text-ink block truncate font-medium"
+              title={title + " / " + agentName}
             >
               {title}
             </span>
-            <span className="text-label text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <span className="text-label text-muted-foreground mt-0.5 flex items-center gap-1.5 whitespace-nowrap">
               <span
-                className="shrink-0"
-                title={t(`chat.agents.${session.agent_id}.name`)}
+                className={
+                  scopeLabel ||
+                  session.mode === "RESEARCH" ||
+                  session.record_deleted ||
+                  session.course_deleted
+                    ? "sr-only"
+                    : "truncate"
+                }
+                title={agentName}
               >
-                {t(`chat.agents.${session.agent_id}.name`)}
+                {agentName}
               </span>
               {session.record_deleted ? (
-                <span className="bg-destructive/10 text-destructive rounded-xs px-1.5 py-px">
+                <span className="bg-destructive/10 text-destructive truncate rounded-xs px-1.5 py-px">
                   {t("chat.recordDeleted")}
                 </span>
               ) : null}
               {session.course_deleted ? (
-                <span className="bg-destructive/10 text-destructive rounded-xs px-1.5 py-px">
+                <span className="bg-destructive/10 text-destructive truncate rounded-xs px-1.5 py-px">
                   {t("chat.courseDeleted")}
                 </span>
               ) : null}
               {session.mode === "RESEARCH" ? (
-                <span className="bg-chat-accent-soft text-chat-accent rounded-xs px-1.5 py-px">
+                <span className="bg-chat-accent-soft text-chat-accent shrink-0 rounded-xs px-1.5 py-px">
                   {t("chat.badge.research")}
                 </span>
               ) : null}
-              {scopeLabel ? (
-                <span className="bg-surface-strong text-ink-muted rounded-xs px-1.5 py-px">
+              {scopeLabel && !session.course_deleted ? (
+                <span
+                  className="bg-surface-strong text-ink-muted truncate rounded-xs px-1.5 py-px"
+                  title={scopeLabel}
+                >
                   {scopeLabel}
                 </span>
               ) : null}
-              <time dateTime={session.updated_at}>
+              <time
+                className="ml-auto shrink-0 tabular-nums"
+                dateTime={session.updated_at}
+              >
                 {formatChatTimestamp(t, i18n.language, session.updated_at)}
               </time>
             </span>
@@ -268,7 +265,7 @@ function ChatSessionRow({
       />
       <DeleteChatDialog
         sessionId={session.id}
-        title={title}
+        title={title + " / " + agentName}
         wasActive={active}
         open={deleteOpen}
         onOpenChange={setDeleteOpen}

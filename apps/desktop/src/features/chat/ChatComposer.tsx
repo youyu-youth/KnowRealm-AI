@@ -86,7 +86,7 @@ export function ChatComposer({
           placeholder={t("chat.inputPlaceholder")}
           aria-label={t("chat.inputLabel")}
           disabled={disabled || submitting}
-          className="max-h-44 resize-none border-transparent bg-transparent focus-visible:border-transparent focus-visible:ring-0 dark:bg-transparent"
+          className="max-h-44 resize-none border-transparent bg-transparent text-[length:var(--text-body-dense)] focus-visible:border-transparent focus-visible:ring-0 md:text-[length:var(--text-body-dense)] dark:bg-transparent"
           onChange={(event) => onValueChange(event.target.value)}
           onKeyDown={(event) => {
             // Enter 发送、Shift+Enter 换行。
@@ -134,7 +134,7 @@ export function ChatComposer({
             <Button
               type="button"
               variant="outline"
-              size="icon-lg"
+              size="icon"
               className="rounded-full"
               aria-label={stopping ? t("chat.turn.stopping") : t("chat.stop")}
               aria-disabled={stopping}
@@ -146,7 +146,7 @@ export function ChatComposer({
           ) : (
             <Button
               type="submit"
-              size="icon-lg"
+              size="icon"
               className="rounded-full"
               aria-label={t("chat.send")}
               disabled={disabled || submitting}
