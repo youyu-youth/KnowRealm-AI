@@ -30,7 +30,6 @@ export const todayApi = {
   // 今日待学的计划项（跨空间，排期日 ≤ 今天且未完成）：勾选完成走
   // learningPlan 域的 useCompletePlanItem（与计划 Tab 同一写路径与缓存域）。
   planItems: () => apiFetch<TodayPlanItem[]>("/api/today/plan-items"),
-  stats: () => apiFetch<TodayStats>("/api/today/stats"),
   learningOrbit: () => apiFetch<LearningOrbit>("/api/today/learning-orbit"),
   // days 走后端白名单（7/30），插值无注入面。
   trend: (days: TrendDays) =>

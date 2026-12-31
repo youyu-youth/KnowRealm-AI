@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+﻿// @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
 import {
@@ -101,7 +101,7 @@ function mockLibraryEndpoints(options?: {
       itemRequests.push(request.url);
       const params = new URL(request.url).searchParams;
       let filtered = items;
-      if (params.get("view") === "needsReview") {
+      if (params.get("view") === "needs_review") {
         filtered = filtered.filter((item) => item.course_id === null);
       } else if (params.get("view") === "favorites") {
         filtered = filtered.filter((item) => item.favorite);
@@ -172,7 +172,36 @@ afterEach(() => {
 });
 
 describe("LibraryPage 工作台", () => {
-  it("卡片右键菜单复用收藏请求，并能打开原有预览管理抽屉", async () => {
+  it("列表和卡片共用页码，后续批次的资料也能翻到", async () => {
+    mockLibraryEndpoints();
+    const sources = Array.from({ length: 501 }, (_, i) =>
+      itemOut({ id: String(i), title: `分页资料 ${i}` }),
+    );
+    server.use(
+      http.get(`${TEST_SIDECAR_URL}/api/library/items`, ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        const offset = Number(params.get("offset"));
+        const limit = Number(params.get("limit"));
+        return HttpResponse.json({
+          items: sources.slice(offset, offset + limit),
+          total: sources.length,
+          backfill: null,
+        });
+      }),
+    );
+    renderAt("/library?domain=sources&page=25&pageSize=20");
+    await screen.findByText("第 25 / 26 页");
+    fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+    await screen.findByText("分页资料 500");
+    expect(screen.queryByText("分页资料 499")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "网格视图" }));
+    expect(await screen.findByText("第 26 / 26 页")).toBeVisible();
+    expect(screen.getByRole("button", { name: "下一页" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "上一页" }));
+    expect(await screen.findByText("分页资料 499")).toBeVisible();
+  });
+
+  it("卡片右键菜单复用收藏请求，并能打开并排详情", async () => {
     mockLibraryEndpoints();
     server.use(
       http.get(`${TEST_SIDECAR_URL}/api/library/items`, () =>
@@ -183,7 +212,7 @@ describe("LibraryPage 工作台", () => {
         }),
       ),
     );
-    renderAt("/library?domain=sources");
+    renderAt("/library?domain=sources&layout=grid");
     const title = await screen.findByRole("button", {
       name: "第3讲 傅里叶变换",
     });
@@ -202,7 +231,9 @@ describe("LibraryPage 工作台", () => {
       await screen.findByRole("menuitem", { name: "取消收藏" }),
     ).toBeVisible();
     fireEvent.click(screen.getByRole("menuitem", { name: "预览与管理" }));
-    expect(await screen.findByRole("dialog", { name: "详情" })).toBeVisible();
+    expect(
+      await screen.findByRole("complementary", { name: "详情" }),
+    ).toBeVisible();
   });
 
   it("回收站卡片菜单只保留预览管理，不允许收藏或 AI 解读", async () => {
@@ -216,7 +247,7 @@ describe("LibraryPage 工作台", () => {
         }),
       ),
     );
-    renderAt("/library?view=trash&domain=sources");
+    renderAt("/library?view=trash&domain=sources&layout=grid");
     fireEvent.contextMenu(
       await screen.findByRole("button", { name: "第3讲 傅里叶变换" }),
       { clientX: 120, clientY: 180, button: 2 },
@@ -258,8 +289,7 @@ describe("LibraryPage 工作台", () => {
       ),
     );
     renderAt("/library?domain=sources&view=recent");
-    // jsdom 不解析响应式媒体查询；取桌面课程栏，另一份用于窄窗。
-    const [nav] = await screen.findAllByRole("navigation", { name: "课程" });
+    const nav = await screen.findByRole("navigation", { name: "课程" });
     const more = await within(nav).findByRole("button", { name: "更多（3）" });
     expect(
       within(nav).queryByRole("button", { name: longName }),
@@ -297,7 +327,7 @@ describe("LibraryPage 工作台", () => {
     );
   });
 
-  it("默认瀑布流包含学习资产，切换列表后仍保留资产及 URL 视图", async () => {
+  it("默认列表包含学习资产，切换卡片后仍保留资产及 URL 视图", async () => {
     mockLibraryEndpoints();
     server.use(
       http.get(`${TEST_SIDECAR_URL}/api/library/assets`, () =>
@@ -320,25 +350,48 @@ describe("LibraryPage 工作台", () => {
     );
     renderAt("/library?domain=assets");
     expect(await screen.findByText("频谱与时域")).toBeVisible();
-    expect(screen.getByText("频谱描述信号的频率成分。")).toBeVisible();
-    expect(screen.getByRole("button", { name: "网格视图" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "列表视图" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
+    fireEvent.click(screen.getByRole("button", { name: "网格视图" }));
+    expect(await screen.findByText("频谱描述信号的频率成分。")).toBeVisible();
+    expect(new URLSearchParams(window.location.search).get("layout")).toBe(
+      "grid",
+    );
     fireEvent.click(screen.getByRole("button", { name: "列表视图" }));
     await waitFor(() =>
-      expect(new URLSearchParams(window.location.search).get("layout")).toBe(
-        "list",
-      ),
+      expect(
+        screen.queryByText("频谱描述信号的频率成分。"),
+      ).not.toBeInTheDocument(),
     );
     expect(screen.getByText("频谱与时域")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "网格视图" }));
-    await waitFor(() =>
-      expect(screen.getByText("频谱描述信号的频率成分。")).toBeVisible(),
+    expect(new URLSearchParams(window.location.search).get("layout")).toBe(
+      "list",
     );
   });
 
-  it("窄窗与宽窗统一使用覆盖式抽屉，关闭后清除选中资料", async () => {
+  it("从全部选择类型后只筛选资料来源，切换到学习记录清除来源条件", async () => {
+    mockLibraryEndpoints();
+    renderAt("/library");
+    fireEvent.click(await screen.findByRole("button", { name: "筛选" }));
+    fireEvent.click(
+      await screen.findByRole("menuitemcheckbox", { name: "音频" }),
+    );
+    await waitFor(() =>
+      expect(
+        itemRequests.some((url) => url.includes("source_type=AUDIO")),
+      ).toBe(true),
+    );
+    expect(screen.queryByText("傅里叶变换入门")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "学习记录" }));
+    expect(await screen.findByText("傅里叶变换入门")).toBeVisible();
+    expect(new URLSearchParams(window.location.search).has("sourceType")).toBe(
+      false,
+    );
+  });
+
+  it("窄窗抽屉切换为宽窗并排详情，关闭后清除选中资料", async () => {
     mockLibraryEndpoints();
     renderAt("/library");
     const title = await screen.findByText("第3讲 傅里叶变换");
@@ -346,26 +399,61 @@ describe("LibraryPage 工作台", () => {
       value: 1000,
       configurable: true,
     });
+    fireEvent(window, new Event("resize"));
     fireEvent.click(title);
     expect(await screen.findByRole("dialog", { name: "详情" })).toBeVisible();
+    const handle = await screen.findByRole("separator", {
+      name: "调整详情宽度",
+    });
+    fireEvent.keyDown(handle, { key: "ArrowLeft" });
+    expect(handle).toHaveAttribute("aria-valuenow", "31");
     Object.defineProperty(window, "innerWidth", {
       value: 1440,
       configurable: true,
     });
     fireEvent(window, new Event("resize"));
-    const drawer = screen.getByRole("dialog", { name: "详情" });
+    const drawer = await screen.findByRole("complementary", { name: "详情" });
     expect(drawer).toBeVisible();
+    const inlineHandle = await within(drawer).findByRole("separator", {
+      name: "调整详情宽度",
+    });
+    expect(inlineHandle).toHaveAttribute("aria-valuenow", "31");
+    fireEvent.keyDown(inlineHandle, { key: "ArrowRight" });
+    expect(inlineHandle).toHaveAttribute("aria-valuenow", "30");
+    fireEvent.doubleClick(inlineHandle);
+    expect(Number(inlineHandle.getAttribute("aria-valuenow"))).toBeCloseTo(
+      26.6,
+    );
     expect(await within(drawer).findByText("来源信息")).toBeVisible();
     fireEvent.click(within(drawer).getByRole("button", { name: "关闭详情" }));
     await waitFor(() =>
       expect(
-        screen.queryByRole("dialog", { name: "详情" }),
+        screen.queryByRole("complementary", { name: "详情" }),
       ).not.toBeInTheDocument(),
     );
     await waitFor(() =>
       expect(new URLSearchParams(window.location.search).has("sel")).toBe(
         false,
       ),
+    );
+  });
+
+  it("重命名时缩窄窗口，保留未提交的标题", async () => {
+    mockLibraryEndpoints();
+    renderAt("/library");
+    fireEvent.click(await screen.findByText("第3讲 傅里叶变换"));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "重命名 / 归类" }),
+    );
+    const title = await screen.findByRole("textbox", { name: "标题" });
+    fireEvent.change(title, { target: { value: "频谱分析" } });
+    Object.defineProperty(window, "innerWidth", {
+      value: 900,
+      configurable: true,
+    });
+    fireEvent(window, new Event("resize"));
+    expect(screen.getByRole("textbox", { name: "标题" })).toHaveValue(
+      "频谱分析",
     );
   });
 
@@ -507,31 +595,70 @@ describe("LibraryPage 工作台", () => {
     await waitFor(() =>
       expect(screen.queryByText("第3讲 傅里叶变换")).not.toBeInTheDocument(),
     );
-    expect(itemRequests.some((url) => url.includes("view=needsReview"))).toBe(
+    expect(itemRequests.some((url) => url.includes("view=needs_review"))).toBe(
       true,
     );
+  });
+
+  it("Markdown 资料默认排版，切换原文保留标记，切回后恢复预览", async () => {
+    mockLibraryEndpoints();
+    const markdown =
+      "# 状态图\n\n**节点**\n\n| 输入 | 输出 |\n| --- | --- |\n| A | B |\n\n![插图](https://example.org/test.png)";
+    const url = `${TEST_SIDECAR_URL}/api/library/items/${ITEM_ID}`;
+    server.use(
+      http.get(url, () =>
+        HttpResponse.json({
+          ...itemOut({
+            source_type: "DOCUMENT",
+            mime_type: "text/markdown",
+            local_path: "files/graph.md",
+          }),
+          derived_records: [],
+          segment_count: 1,
+        }),
+      ),
+      http.get(`${url}/content`, () =>
+        HttpResponse.json({ content: markdown, truncated: false }),
+      ),
+    );
+    renderAt("/library");
+    fireEvent.click(await screen.findByText("第3讲 傅里叶变换"));
+    expect(
+      await screen.findByRole("heading", { name: "状态图" }),
+    ).toBeVisible();
+    expect(screen.getByText("节点").tagName).toBe("STRONG");
+    expect(screen.getByRole("table")).toBeVisible();
+    expect(screen.queryByRole("img", { name: "插图" })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "原文" }));
+    await waitFor(() =>
+      expect(screen.getByRole("tabpanel").textContent).toBe(markdown),
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "预览" }));
+    expect(
+      await screen.findByRole("heading", { name: "状态图" }),
+    ).toBeVisible();
   });
 
   it("检查器动态展示：条目选中显示来源元数据/派生记录/预览，记录选中显示来源资料", async () => {
     mockLibraryEndpoints();
     renderAt("/library");
     fireEvent.click(await screen.findByText("第3讲 傅里叶变换"));
-    expect(await screen.findByText("来源信息")).toBeVisible();
+    expect(
+      await screen.findByText("傅里叶变换把时域信号分解为频率分量。"),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("tab", { name: "来源信息" }));
     expect(await screen.findByText("派生记录")).toBeVisible();
     // 全部域的记录行与检查器派生记录同名：断言检查器内存在即可
     expect(
       (await screen.findAllByText("傅里叶变换入门")).length,
     ).toBeGreaterThanOrEqual(2);
-    expect(
-      await screen.findByText("傅里叶变换把时域信号分解为频率分量。"),
-    ).toBeVisible();
     expect(await screen.findByText("files/x/x.ogg")).toBeVisible();
 
-    // 关闭覆盖式预览后，再切换到学习记录。
+    // 关闭预览后，再切换到学习记录。
     fireEvent.click(screen.getByRole("button", { name: "关闭详情" }));
     await waitFor(() =>
       expect(
-        screen.queryByRole("dialog", { name: "详情" }),
+        screen.queryByRole("complementary", { name: "详情" }),
       ).not.toBeInTheDocument(),
     );
     fireEvent.click(screen.getByRole("tab", { name: "学习记录" }));
@@ -546,11 +673,18 @@ describe("LibraryPage 工作台", () => {
     );
     const inspector = await screen.findByText("来源资料");
     expect(inspector).toBeVisible();
-    expect(
-      await within(inspector.closest("section") as HTMLElement).findByText(
-        "第3讲 傅里叶变换",
+    fireEvent.click(
+      await within(inspector.closest("section") as HTMLElement).findByRole(
+        "button",
+        { name: "第3讲 傅里叶变换" },
       ),
-    ).toBeVisible();
+    );
+    expect(await screen.findByText("来源信息")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "返回上一条" }));
+    expect(await screen.findByText("来源资料")).toBeVisible();
+    expect(new URLSearchParams(window.location.search).get("domain")).toBe(
+      "records",
+    );
   });
 
   it("收藏切换发出 PATCH 并回写列表", async () => {
@@ -606,7 +740,11 @@ describe("LibraryPage 工作台", () => {
         HttpResponse.json([]),
       ),
       http.get(`${TEST_SIDECAR_URL}/api/chat-sessions/${CHAT_SESSION_ID}`, () =>
-        HttpResponse.json({}),
+        HttpResponse.json({
+          id: CHAT_SESSION_ID,
+          created_at: "2026-09-19T08:00:00Z",
+          updated_at: "2026-09-19T08:00:00Z",
+        }),
       ),
       http.get(
         `${TEST_SIDECAR_URL}/api/chat-sessions/${CHAT_SESSION_ID}/messages`,
@@ -647,14 +785,15 @@ describe("LibraryPage 工作台", () => {
     );
     renderAt("/library");
     fireEvent.click(await screen.findByText("第3讲 傅里叶变换"));
-    const inspector = await screen.findByRole("dialog", {
+    const inspector = await screen.findByRole("complementary", {
       name: "详情",
     });
     fireEvent.click(
       await within(inspector as HTMLElement).findByRole("button", {
-        name: "归档",
+        name: "更多资料操作",
       }),
     );
+    fireEvent.click(await screen.findByRole("menuitem", { name: "归档" }));
     await waitFor(() => expect(archived).toBe(true));
   });
 
@@ -672,8 +811,9 @@ describe("LibraryPage 工作台", () => {
     renderAt("/library");
     fireEvent.click(await screen.findByText("第3讲 傅里叶变换"));
     fireEvent.click(
-      await screen.findByRole("button", { name: "删除", hidden: true }),
+      await screen.findByRole("button", { name: "更多资料操作" }),
     );
+    fireEvent.click(await screen.findByRole("menuitem", { name: "删除" }));
     // 确认对话框展示派生记录与不级联提示（列表行同名：作用域限定在对话框内）
     const dialog = await screen.findByRole("dialog");
     expect(

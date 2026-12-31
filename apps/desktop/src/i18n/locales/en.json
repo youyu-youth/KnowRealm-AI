@@ -261,47 +261,12 @@
     },
     "redesign": {
       "taskTitle": "Tasks",
-      "sampleTask": "Build a multi-container app with Docker Compose",
-      "sampleCourse": "Docker & containers · Example",
-      "sampleDescription": "Orchestrate web and database services with Docker Compose. Explore dependencies, named volumes and custom networks.",
-      "learningGoal": "Learning goal",
-      "goalProgress": "Example goal progress",
-      "sampleGoals": {
-        "0": "Configure service dependencies (web, db, redis)",
-        "1": "Persist data using named volumes",
-        "2": "Connect services on a custom network",
-        "3": "Start and verify the application"
-      },
       "nextTask": "Next task",
-      "materials": "Study materials",
       "notes": "Scratch notes",
       "preparation": "Recent materials",
       "openLibrary": "Library",
-      "previousMaterial": "Previous example material",
-      "nextMaterial": "Next example material",
-      "codePreview": "Example code preview",
-      "materialSampleHint": "Example materials for preview only. No local files are created or changed.",
-      "noteHint": "Temporary draft, cleared when you leave Today. Use Quick note to save a record.",
-      "notePlaceholder": "Capture a thought…",
-      "quickCapture": "Quick capture",
-      "footerHint": "Esc closes preview · Ctrl + K opens command palette",
-      "examples": {
-        "compose": {
-          "title": "Docker Compose configuration (core concepts)",
-          "shortTitle": "docker-compose.yml example",
-          "description": "Declare services, expose a web application with port mapping, and connect a database."
-        },
-        "mysql": {
-          "title": "MySQL initialization script",
-          "shortTitle": "MySQL initialization script",
-          "description": "Create a learning database and notes table as an example of container initialization."
-        },
-        "nginx": {
-          "title": "Nginx static site configuration",
-          "shortTitle": "Nginx configuration example",
-          "description": "Listen for HTTP requests and serve static pages as the web service of a multi-container application."
-        }
-      }
+      "noteHint": "Notes are cleared when you leave Today.",
+      "notePlaceholder": "Capture a thought…"
     },
     "recentMaterials": {
       "list": "Recent materials",
@@ -507,7 +472,7 @@
       "awaiting": "Awaiting review",
       "processing": "Processing",
       "openRecord": "Open record “{{title}}”",
-      "filterEmpty": "No pending items in this category",
+      "filterEmpty": "No pending items",
       "continueHint": "Pick up where you left off",
       "quickStart": "Quick start",
       "noteHint": "Capture ideas and learning notes",
@@ -531,6 +496,7 @@
       "columns": "Course · Duration · Status",
       "notStarted": "Not started",
       "sampleTasks": "Sample tasks; no learning plan is changed",
+      "viewCourses": "View courses",
       "noTasks": "No pending plan items. Create a learning plan in a course.",
       "completedHint": "These completed tasks are illustrative. View actual completion history in your course learning plan.",
       "metrics": "Cumulative learning statistics",
@@ -551,7 +517,7 @@
         "switchHint": "The timer continues between workbench views",
         "progress": "Progress {{elapsed}} / {{duration}} min",
         "unbound": "No plan item linked",
-        "demoHint": "Local demo timer; excluded from learning statistics. Resets when you leave Today.",
+        "demoHint": "The timer resets when you leave Today and does not count toward study time.",
         "durationHint": "Set a focus duration of 5–180 minutes.",
         "duration": "Focus duration (minutes)",
         "save": "Save duration"
@@ -2042,12 +2008,7 @@
       "createdAt": "Created"
     },
     "pagination": {
-      "label": "Inbox pagination",
-      "sizeLabel": "Items per page",
-      "size": "{{count}} per page",
-      "page": "Page {{page}} of {{count}}",
-      "previous": "Previous page",
-      "next": "Next page"
+      "label": "Inbox pagination"
     },
     "row": {
       "unfiled": "Not filed yet; preview details before organizing",
@@ -3856,8 +3817,24 @@
     "openButton": "Search",
     "shortcutBadge": "Ctrl K"
   },
+  "pagination": {
+    "sizeLabel": "Items per page",
+    "size": "{{count}} per page",
+    "page": "Page {{page}} of {{count}}",
+    "previous": "Previous page",
+    "next": "Next page"
+  },
   "library": {
+    "paginationLabel": "Library pagination",
     "workspace": {
+      "name": "Name",
+      "status": "Status",
+      "confirmed": "Confirmed",
+      "collapse": "Collapse library sidebar",
+      "expandNav": "Expand library sidebar",
+      "expand": "Expand preview",
+      "restore": "Restore side-by-side preview",
+      "back": "Back to previous item",
       "allCourses": "All courses",
       "classify": "Organize into courses",
       "classifyHint": "Open Inbox to organize unclassified records",
@@ -3875,8 +3852,8 @@
       "formats": {
         "markdown": "Markdown",
         "pdf": "PDF",
-        "txt": "TXT · Text",
-        "html": "HTML · Web",
+        "txt": "Text",
+        "html": "Web",
         "docx": "DOCX",
         "audio": "Audio",
         "document": "Document",
@@ -3886,9 +3863,6 @@
       "openDetails": "Preview and manage",
       "unfavorite": "Remove favorite",
       "previewError": "Preview unavailable. Open details to retry.",
-      "openPreview": "Open to view content and source information",
-      "recordPreview": "Open the record to view its transcript, summary and learning content",
-      "waveformDemo": "Illustrative waveform · not actual audio data",
       "actions": "View details and actions for “{{title}}”"
     },
     "title": "Library",
@@ -3964,7 +3938,10 @@
       "segmentCount": "Segments",
       "updated": "Updated",
       "derivedRecords": "Derived records",
-      "preview": "Content preview",
+      "preview": "Preview",
+      "raw": "Source text",
+      "more": "More material actions",
+      "resize": "Resize details",
       "previewEmpty": "No previewable content yet",
       "previewTruncated": "Content truncated",
       "recordSources": "Source materials",

@@ -247,7 +247,7 @@ export function ChatMessageList({
               </p>
             ) : null
           ) : (
-            <ul className="flex flex-col gap-6 py-6">
+            <ul className="flex flex-col gap-5 py-4">
               {visible.map((message) =>
                 message.turn?.is_digest ? (
                   <li key={message.id}>
@@ -264,7 +264,7 @@ export function ChatMessageList({
                     className="flex min-w-0 flex-col gap-1"
                   >
                     <div className="flex flex-col items-end gap-1">
-                      <p className="bg-primary text-primary-foreground text-body max-w-[85%] rounded-2xl rounded-ee-md px-4 py-2.5 break-words whitespace-pre-wrap">
+                      <p className="bg-primary text-primary-foreground text-body-dense max-w-[85%] rounded-2xl rounded-ee-md px-4 py-2.5 leading-relaxed break-words whitespace-pre-wrap">
                         {message.content}
                       </p>
                       <time

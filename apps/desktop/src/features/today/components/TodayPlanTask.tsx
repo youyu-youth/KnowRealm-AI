@@ -116,7 +116,7 @@ export function TodayPlanTask({
         title={
           expanded
             ? item.course_name
-            : `${item.course_name} · ${item.goal_title}`
+            : `${item.course_name} / ${item.goal_title}`
         }
       >
         {expanded && (
@@ -127,7 +127,10 @@ export function TodayPlanTask({
         ) : (
           <>
             <span className="min-w-0 truncate">{item.course_name}</span>
-            <span className="min-w-0 truncate"> · {item.goal_title}</span>
+            <span aria-hidden="true" className="mx-2">
+              /
+            </span>
+            <span className="min-w-0 truncate">{item.goal_title}</span>
           </>
         )}
       </span>
@@ -159,7 +162,7 @@ export function TodayPlanTask({
           <Spinner className="size-3" />
           {t("today.workspace.completing")}
         </span>
-      ) : (
+      ) : expanded || isOverdue(item.scheduled_date) ? (
         <StatusTag
           className="today-plan-task-status"
           tone={isOverdue(item.scheduled_date) ? "warning" : "neutral"}
@@ -170,7 +173,7 @@ export function TodayPlanTask({
               : "today.workspace.notStarted",
           )}
         </StatusTag>
-      )}
+      ) : null}
       {expanded && (
         <div className="today-plan-card-actions">
           <Button

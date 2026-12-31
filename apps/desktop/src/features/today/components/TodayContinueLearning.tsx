@@ -35,10 +35,7 @@ export function TodayContinueLearning() {
   const mutation = useLearningResumeActions();
   const entries = history.data ?? [];
   return (
-    <section
-      aria-labelledby="today-continue-title"
-      className="today-panel bg-today-soft p-4"
-    >
+    <section aria-labelledby="today-continue-title">
       <div className="flex items-center justify-between gap-3">
         <h2 id="today-continue-title" tabIndex={-1} className="today-heading">
           {t("today.overview.continueTitle")}
@@ -76,23 +73,29 @@ export function TodayContinueLearning() {
         </p>
       ) : (
         <ul className="divide-border-subtle mt-2 divide-y">
-          {entries.map((entry) => {
+          {entries.map((entry, index) => {
             const Icon = icons[entry.kind];
             const title =
               entry.title?.trim() || t(`today.resume.fallback.${entry.kind}`);
             return (
               <li
                 key={`${entry.kind}:${entry.target_id}`}
-                className="flex min-w-0 flex-wrap items-center gap-3 py-3"
+                className="flex min-w-0 flex-wrap items-center gap-3 py-4"
               >
-                <Icon aria-hidden="true" className="size-5 shrink-0" />
+                <Icon
+                  aria-hidden="true"
+                  className="text-ink-muted size-5 shrink-0"
+                />
                 <div className="min-w-0 flex-1 basis-40">
-                  <p className="text-body truncate font-medium" title={title}>
+                  <p
+                    className="text-today-plan-title line-clamp-2 font-medium break-words"
+                    title={title}
+                  >
                     {title}
                   </p>
-                  <p className="text-label text-ink-muted mt-1 break-words">
-                    {t(`today.resume.types.${entry.kind}`)}
-                    {entry.course_name ? ` · ${entry.course_name}` : ""} ·{" "}
+                  <p className="text-label text-ink-muted mt-1 flex flex-wrap gap-x-3 [overflow-wrap:anywhere]">
+                    <span>{t(`today.resume.types.${entry.kind}`)}</span>
+                    {entry.course_name && <span>{entry.course_name}</span>}
                     {t("today.resume.lastOpened", {
                       time: new Intl.DateTimeFormat(i18n.language, {
                         month: "numeric",
@@ -113,7 +116,9 @@ export function TodayContinueLearning() {
                 </div>
                 <LearningResumeLink
                   target={entry}
-                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                  className={buttonVariants({
+                    variant: index === 0 ? "default" : "ghost",
+                  })}
                 >
                   {t(`today.resume.continue.${entry.kind}`)}
                 </LearningResumeLink>

@@ -111,6 +111,7 @@ export function WindowTitleBar({
       aria-label={t("windowTitleBar.label")}
       // Base UI 保留 live 区域的可访问性，窗口控件在模态弹层打开时仍需可用。
       aria-live="off"
+      data-slot="window-titlebar"
       data-tauri-drag-region
       data-focused={state.focused}
       data-maximized={state.maximized}

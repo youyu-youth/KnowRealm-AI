@@ -44,7 +44,7 @@ export function TodayMaterialPreparation() {
   });
   return (
     <section
-      className="today-panel today-recent-materials p-4"
+      className="min-w-0"
       aria-labelledby="today-material-preparation-title"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">

@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { HardDrive, Timer } from "lucide-react";
+import { Timer } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { todayKeys } from "@/features/today/api/keys";
 import { todayApi } from "@/features/today/api/today";
 import { TodayActions } from "@/features/today/components/TodayActions";
-import { TodayStudyMaterials } from "@/features/today/components/TodayStudyMaterials";
+import { TodayContinueLearning } from "@/features/today/components/TodayContinueLearning";
 import { TodayMaterialPreparation } from "@/features/today/components/TodayMaterialPreparation";
 import { TodayFocus } from "@/features/today/components/TodayFocus";
 import { TodayPending } from "@/features/today/components/TodayPending";
@@ -25,7 +25,6 @@ export function TodayOverview() {
     task: focusedItemId,
   } = useSearch({ from: "/" });
   const navigate = useNavigate({ from: "/" });
-  const [materialIndex, setMaterialIndex] = useState(0);
   const [draggingTask, setDraggingTask] = useState(false);
   const now = useTodayRefresh();
   const pending = useQuery({
@@ -54,7 +53,6 @@ export function TodayOverview() {
         ...previous,
         view: next === "orbit" ? "orbit" : "workbench",
         panel: "actions",
-        inspector: undefined,
       }),
       replace: true,
     });
@@ -92,7 +90,6 @@ export function TodayOverview() {
             ...previous,
             view: event.key === "2" ? "orbit" : "workbench",
             panel: "actions",
-            inspector: undefined,
           }),
           replace: true,
         });
@@ -104,12 +101,9 @@ export function TodayOverview() {
   useEffect(() => {
     if (!detail) return;
     const frame = window.requestAnimationFrame(() => {
-      document
-        .getElementById("today-focus-title")
-        ?.focus({ preventScroll: true });
-      document
-        .getElementById("today-focus-title")
-        ?.scrollIntoView({ block: "nearest" });
+      const title = document.getElementById("today-focus-title");
+      title?.focus({ preventScroll: true });
+      title?.scrollIntoView({ block: "nearest" });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [detail, focusedItemId]);
@@ -127,40 +121,32 @@ export function TodayOverview() {
         onValueChange={(value) => setView(String(value))}
         className="today-workspace-tabs gap-0"
       >
-        <header className="today-header flex flex-wrap items-center justify-between gap-3 px-4 py-2">
-          <div className="flex flex-wrap items-center gap-3">
+        <header className="today-header flex flex-wrap items-center gap-x-6 gap-y-2">
+          <div className="mr-auto flex flex-wrap items-baseline gap-3">
             <h1 className="text-headline font-headline">{t("today.title")}</h1>
-            <p className="text-label text-ink-muted border-border-subtle border-l pl-3">
-              {date}
-            </p>
+            <p className="text-body text-ink-muted">{date}</p>
           </div>
-          <TabsList className="h-auto max-w-full p-1">
-            <TabsTrigger
-              value="workbench"
-              aria-keyshortcuts="Control+1"
-              className="data-active:bg-today-tab-selected data-active:text-today-primary-foreground dark:data-active:bg-today-tab-selected dark:data-active:text-today-primary-foreground hover:bg-today-soft gap-2 px-3 py-1.5 focus-visible:ring-2"
-            >
-              {t("today.workspace.workbench")}
-              <kbd className="text-label font-sans opacity-80">Ctrl 1</kbd>
-            </TabsTrigger>
-            <TabsTrigger
-              value="orbit"
-              aria-keyshortcuts="Control+2"
-              className="data-active:bg-today-tab-selected data-active:text-today-primary-foreground dark:data-active:bg-today-tab-selected dark:data-active:text-today-primary-foreground hover:bg-today-soft gap-2 px-3 py-1.5 focus-visible:ring-2"
-            >
-              {t("today.workspace.orbit")}
-              <kbd className="text-label font-sans opacity-80">Ctrl 2</kbd>
-            </TabsTrigger>
-          </TabsList>
-          <div className="today-header-actions ml-auto flex flex-wrap items-center justify-end gap-3">
-            <p className="text-label text-ink-muted flex items-center gap-2">
-              <HardDrive className="size-4" aria-hidden="true" />
-              {t("today.workspace.local")}
-            </p>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <TabsList variant="line" className="max-w-full gap-3">
+              <TabsTrigger
+                value="workbench"
+                aria-keyshortcuts="Control+1"
+                className="px-2 data-active:underline data-active:underline-offset-8"
+              >
+                {t("today.workspace.workbench")}
+              </TabsTrigger>
+              <TabsTrigger
+                value="orbit"
+                aria-keyshortcuts="Control+2"
+                className="px-2 data-active:underline data-active:underline-offset-8"
+              >
+                {t("today.workspace.orbit")}
+              </TabsTrigger>
+            </TabsList>
             {view === "workbench" && (
               <Button
                 size="sm"
-                variant={detail === "focus" ? "secondary" : "ghost"}
+                variant={detail ? "secondary" : "outline"}
                 id="today-focus-trigger"
                 title={t("today.workspace.dropFocus")}
                 onDragOver={(event) => {
@@ -181,11 +167,14 @@ export function TodayOverview() {
                     ),
                   );
                 }}
-                aria-pressed={detail === "focus"}
-                aria-controls="today-focus-title"
+                aria-expanded={!!detail}
+                aria-controls="today-focus-pane"
                 onClick={() =>
                   void navigate({
-                    search: (previous) => ({ ...previous, inspector: "focus" }),
+                    search: (previous) => ({
+                      ...previous,
+                      inspector: detail ? undefined : "focus",
+                    }),
                     resetScroll: false,
                     replace: true,
                   })
@@ -209,7 +198,6 @@ export function TodayOverview() {
           <TabsContent value="workbench" keepMounted className="m-0">
             <div
               className="today-grid"
-              data-inspector={detail ?? "closed"}
               onDragStart={(event) => {
                 if (
                   event.dataTransfer.types.includes(
@@ -220,58 +208,59 @@ export function TodayOverview() {
               }}
               onDragEnd={() => setDraggingTask(false)}
             >
-              <div id="today-pane-actions" className="today-task-column">
-                <TodayActions
-                  summaries={pending.data}
-                  loading={pending.isPending}
-                  error={pending.isError}
-                  onRetry={() => void pending.refetch()}
-                  selectedItemId={focusTask?.item_id}
-                  onFocus={openFocus}
-                />
-              </div>
-              <div className="today-focus-column">
-                <TodayFocus
-                  task={focusTask}
-                  onDropTask={openFocus}
-                  onNextTask={
-                    plans.data && plans.data.length > 1
-                      ? () => {
-                          const items = plans.data;
-                          if (!items?.length) return;
-                          const index = items.findIndex(
-                            (item) => item.item_id === focusTask?.item_id,
-                          );
-                          openFocus(items[(index + 1) % items.length].item_id);
-                        }
-                      : undefined
-                  }
-                />
-                <TodayStudyMaterials
-                  selected={materialIndex}
-                  onSelect={setMaterialIndex}
-                />
+              <div className="today-main">
+                <div
+                  id="today-focus-pane"
+                  className="today-focus-column"
+                  hidden={!detail}
+                >
+                  <TodayFocus
+                    task={focusTask}
+                    onDropTask={openFocus}
+                    onNextTask={
+                      plans.data && plans.data.length > 1
+                        ? () => {
+                            const items = plans.data;
+                            if (!items?.length) return;
+                            const index = items.findIndex(
+                              (item) => item.item_id === focusTask?.item_id,
+                            );
+                            openFocus(
+                              items[(index + 1) % items.length].item_id,
+                            );
+                          }
+                        : undefined
+                    }
+                  />
+                </div>
+                <div hidden={!!detail}>
+                  <TodayContinueLearning />
+                </div>
+                <div id="today-pane-actions" className="min-w-0">
+                  <TodayActions
+                    summaries={pending.data}
+                    loading={pending.isPending}
+                    error={pending.isError}
+                    onRetry={() => void pending.refetch()}
+                    selectedItemId={detail ? focusTask?.item_id : undefined}
+                    onFocus={openFocus}
+                  />
+                </div>
               </div>
               <aside
                 id="today-pane-pending"
-                aria-label={t("today.workspace.pending")}
                 className="today-pending-workspace"
               >
-                <TodayMaterialPreparation />
+                <TodayQuickStart />
                 <TodayPending
                   summaries={pending.data ?? []}
                   pending={pending.isPending}
                   error={pending.isError}
                   onRetry={() => void pending.refetch()}
                 />
+                <TodayMaterialPreparation />
               </aside>
             </div>
-            <TodayQuickStart showStats={view === "workbench"} />
-            <footer className="today-footer text-label text-ink-muted">
-              <HardDrive className="size-3.5" aria-hidden="true" />
-              {t("today.workspace.local")}
-              <span>{t("today.redesign.footerHint")}</span>
-            </footer>
           </TabsContent>
         </div>
       </Tabs>

@@ -50,7 +50,9 @@ export function NewChatButton({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger
-          render={<Button variant={variant} aria-label={t(labelKey)} />}
+          render={
+            <Button size="sm" variant={variant} aria-label={t(labelKey)} />
+          }
         >
           <MessageSquarePlus data-icon="inline-start" aria-hidden="true" />
           {t(labelKey)}

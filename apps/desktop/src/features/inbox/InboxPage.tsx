@@ -1,8 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
-  ArrowLeft,
-  ArrowRight,
   AudioLines,
   ClipboardPaste,
   FileText,
@@ -37,13 +35,8 @@ import {
   EmptyHeader,
   EmptyMedia,
 } from "@/components/ui/empty";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Pagination } from "@/components/common/Pagination";
+import { pageSizes } from "@/lib/pagination";
 import { Spinner } from "@/components/ui/spinner";
 import { ActiveCourseSelect } from "@/features/courses/components/ActiveCourseSelect";
 import { InboxCard } from "@/features/inbox/InboxCard";
@@ -51,7 +44,6 @@ import { InboxCourseTray } from "@/features/inbox/InboxCourseTray";
 import { InboxToolbar } from "@/features/inbox/InboxToolbar";
 import { InboxRowActions } from "@/features/inbox/InboxRowActions";
 import {
-  inboxPageSizes,
   type InboxSearch,
   type InboxStatusFilter,
   type InboxTypeFilter,
@@ -169,7 +161,7 @@ export function InboxPage({ search, onSearchChange }: InboxPageProps) {
       b.id.localeCompare(a.id);
     return search.sort === "oldest" ? -order : order;
   });
-  const pageSize = search.pageSize ?? inboxPageSizes[0];
+  const pageSize = search.pageSize ?? pageSizes[0];
   const pageCount = Math.max(1, Math.ceil(filteredRecords.length / pageSize));
   const page = Math.min(search.page ?? 1, pageCount);
   const pageRecords = filteredRecords.slice(
@@ -512,65 +504,20 @@ export function InboxPage({ search, onSearchChange }: InboxPageProps) {
               </Empty>
             )}
             {filteredRecords.length > 0 ? (
-              <nav
-                className="mt-5 flex flex-wrap items-center justify-end gap-2"
-                aria-label={t("inbox.pagination.label")}
-              >
-                <Select
-                  value={pageSize}
-                  onValueChange={(size) =>
-                    updateSearch({
-                      pageSize: size ?? undefined,
-                      page: undefined,
-                      record: undefined,
-                    })
-                  }
-                >
-                  <SelectTrigger aria-label={t("inbox.pagination.sizeLabel")}>
-                    <SelectValue>
-                      {t("inbox.pagination.size", { count: pageSize })}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent
-                    className="inbox-menu"
-                    alignItemWithTrigger={false}
-                  >
-                    {inboxPageSizes.map((size) => (
-                      <SelectItem key={size} value={size}>
-                        {t("inbox.pagination.size", { count: size })}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <span className="text-label text-muted-foreground mr-2 tabular-nums">
-                  {t("inbox.pagination.page", { page, count: pageCount })}
-                </span>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  disabled={page <= 1}
-                  aria-label={t("inbox.pagination.previous")}
-                  onClick={() =>
-                    updateSearch({
-                      page: page - 1 || undefined,
-                      record: undefined,
-                    })
-                  }
-                >
-                  <ArrowLeft aria-hidden="true" />
-                </Button>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  disabled={page >= pageCount}
-                  aria-label={t("inbox.pagination.next")}
-                  onClick={() =>
-                    updateSearch({ page: page + 1, record: undefined })
-                  }
-                >
-                  <ArrowRight aria-hidden="true" />
-                </Button>
-              </nav>
+              <Pagination
+                page={page}
+                pageCount={pageCount}
+                pageSize={pageSize}
+                label={t("inbox.pagination.label")}
+                menuClassName="inbox-menu"
+                onChange={(next, size) =>
+                  updateSearch({
+                    page: next === 1 ? undefined : next,
+                    pageSize: size,
+                    record: undefined,
+                  })
+                }
+              />
             ) : null}
           </div>
 

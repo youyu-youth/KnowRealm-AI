@@ -37,14 +37,14 @@
   --color-library-docx-surface: var(--library-docx-surface);
   --color-library-audio-surface: var(--library-audio-surface);
   --color-library-asset-surface: var(--library-asset-surface);
-  --spacing-library-sidebar: 13rem;
-  --spacing-library-card: 22rem;
+  --spacing-library-sidebar: 14rem;
+  --spacing-library-card: 17.5rem;
   --spacing-library-inspector: 30rem;
   --text-library-title: 1.75rem;
   --text-library-title--line-height: 1.3;
   --text-library-heading: 1.25rem;
   --text-library-heading--line-height: 1.4;
-  --text-library-card: 1.375rem;
+  --text-library-card: 0.9375rem;
   --text-library-card--line-height: 1.4;
   --ease-capture: cubic-bezier(0.23, 1, 0.32, 1);
   --color-spaces-accent: var(--spaces-accent);

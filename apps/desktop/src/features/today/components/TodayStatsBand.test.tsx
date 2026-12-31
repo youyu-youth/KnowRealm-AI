@@ -21,8 +21,6 @@ type TodayStats = components["schemas"]["TodayStatsOut"];
 type TodayTrendPoint = components["schemas"]["TodayTrendPointOut"];
 type LearningOrbit = components["schemas"]["LearningOrbitOut"];
 
-const STATS_URL = `${TEST_SIDECAR_URL}/api/today/stats`;
-const TREND_URL = `${TEST_SIDECAR_URL}/api/today/stats/trend`;
 const ORBIT_URL = `${TEST_SIDECAR_URL}/api/today/learning-orbit`;
 
 const fullStats: TodayStats = {
@@ -131,11 +129,17 @@ afterEach(() => {
 describe("今日页统计带", () => {
   it("趋势主卡渲染大数字、较上周对比、六格指标与趋势图", async () => {
     server.use(
-      http.get(STATS_URL, () => HttpResponse.json(fullStats)),
-      http.get(TREND_URL, () => HttpResponse.json(fullTrend)),
+      http.get(ORBIT_URL, () =>
+        HttpResponse.json({
+          ...emptyOrbit,
+          stats: fullStats,
+          trend: fullTrend,
+        }),
+      ),
     );
 
     render(<App />);
+    fireEvent.click(await screen.findByRole("tab", { name: /学习轨道/ }));
 
     expect(
       await screen.findByRole("heading", { name: "学习趋势" }),
@@ -202,11 +206,12 @@ describe("今日页统计带", () => {
 
     render(<App />);
 
+    fireEvent.click(await screen.findByRole("button", { name: "当前专注" }));
     fireEvent.click(await screen.findByRole("button", { name: "开始" }));
     fireEvent.click(screen.getByRole("tab", { name: /学习轨道/ }));
     await screen.findByRole("region", { name: "知识空间掌握度" });
     expect(screen.queryByRole("timer")).not.toBeInTheDocument();
-    expect(screen.getByText("AI 助手")).not.toBeVisible();
+    expect(screen.getByText("快速开始")).not.toBeVisible();
     expect(screen.getByRole("button", { name: "快速捕获" })).toBeVisible();
 
     expect(
@@ -249,45 +254,50 @@ describe("今日页统计带", () => {
 
   it("不足一小时的时长按分钟呈现", async () => {
     server.use(
-      http.get(STATS_URL, () =>
-        HttpResponse.json({ ...zeroStats, total_learning_ms: 5 * 60_000 }),
+      http.get(ORBIT_URL, () =>
+        HttpResponse.json({
+          ...emptyOrbit,
+          stats: { ...zeroStats, total_learning_ms: 5 * 60_000 },
+        }),
       ),
-      http.get(TREND_URL, () => HttpResponse.json(trendResponse(30))),
     );
-
     render(<App />);
-
+    fireEvent.click(await screen.findByRole("tab", { name: /学习轨道/ }));
     expect(await cellValueText("累计学习时长")).toBe("5 分钟");
   });
 
   it("整小时省略分钟", async () => {
     server.use(
-      http.get(STATS_URL, () =>
-        HttpResponse.json({ ...zeroStats, total_learning_ms: 7_200_000 }),
+      http.get(ORBIT_URL, () =>
+        HttpResponse.json({
+          ...emptyOrbit,
+          stats: { ...zeroStats, total_learning_ms: 7_200_000 },
+        }),
       ),
-      http.get(TREND_URL, () => HttpResponse.json(trendResponse(30))),
     );
-
     render(<App />);
-
+    fireEvent.click(await screen.findByRole("tab", { name: /学习轨道/ }));
     expect(await cellValueText("累计学习时长")).toBe("2 小时");
   });
 
-  it("趋势固定请求 days=30，7/30 档切换为前端切片不发新请求", async () => {
-    const trendUrls: URL[] = [];
+  it("工作台不请求学习轨道，切换 7/30 天共用同一次查询", async () => {
+    let requests = 0;
     server.use(
-      http.get(STATS_URL, () => HttpResponse.json(fullStats)),
-      http.get(TREND_URL, ({ request }) => {
-        trendUrls.push(new URL(request.url));
-        return HttpResponse.json(fullTrend);
+      http.get(ORBIT_URL, () => {
+        requests++;
+        return HttpResponse.json({
+          ...emptyOrbit,
+          stats: fullStats,
+          trend: fullTrend,
+        });
       }),
     );
-
     render(<App />);
-
+    const tab = await screen.findByRole("tab", { name: /学习轨道/ });
+    expect(requests).toBe(0);
+    fireEvent.click(tab);
     await waitFor(() => expectBigNumber("1.5 h"));
-    expect(trendUrls).toHaveLength(1);
-    expect(trendUrls[0]?.searchParams.get("days")).toBe("30");
+    expect(requests).toBe(1);
 
     fireEvent.click(screen.getByRole("tab", { name: "近 30 天" }));
 
@@ -296,24 +306,16 @@ describe("今日页统计带", () => {
       "aria-selected",
       "true",
     );
-    expect(trendUrls).toHaveLength(1);
+    expect(requests).toBe(1);
 
     fireEvent.click(screen.getByRole("tab", { name: "近 7 天" }));
 
     expectBigNumber("1.5 h");
-    expect(trendUrls).toHaveLength(1);
+    expect(requests).toBe(1);
   });
 
-  it("统计加载时切换页签，学习轨道等待对应接口", async () => {
+  it("进入学习轨道后显示加载状态，等统计返回再显示图表", async () => {
     server.use(
-      http.get(STATS_URL, async () => {
-        await delay(200);
-        return HttpResponse.json(zeroStats);
-      }),
-      http.get(TREND_URL, async () => {
-        await delay(200);
-        return HttpResponse.json(trendResponse(30));
-      }),
       http.get(ORBIT_URL, async () => {
         await delay(200);
         return HttpResponse.json(emptyOrbit);
@@ -322,8 +324,8 @@ describe("今日页统计带", () => {
 
     render(<App />);
 
+    fireEvent.click(await screen.findByRole("tab", { name: /学习轨道/ }));
     expect(await screen.findByText("正在读取学习统计")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: /学习轨道/ }));
     expect(
       screen.queryByRole("region", { name: "学习活跃时段" }),
     ).not.toBeInTheDocument();

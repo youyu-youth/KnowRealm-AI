@@ -192,7 +192,9 @@ describe("今日待学双源清单", () => {
         planItem.item_id,
       ),
     );
-    expect(screen.getByRole("heading", { name: "当前专注" })).toHaveFocus();
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "当前专注" })).toHaveFocus(),
+    );
     fireEvent.click(screen.getByRole("button", { name: "开始" }));
     const second = screen
       .getByRole("link", { name: overdueItem.content })
@@ -235,7 +237,11 @@ describe("今日待学双源清单", () => {
       ).toBeNull(),
     );
     expect(screen.getByRole("button", { name: "当前专注" })).toHaveFocus();
-    expect(screen.getByRole("button", { name: "暂停" })).toBeInTheDocument();
+    expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "当前专注" }));
+    expect(
+      await screen.findByRole("button", { name: "暂停" }),
+    ).toBeInTheDocument();
   });
 
   it("计划项与记录待办并列分组、标注来源，计划项可跳计划 Tab", async () => {
@@ -292,10 +298,10 @@ describe("今日待学双源清单", () => {
     ).toHaveAttribute("href", `/records/${todo.record_id}`);
   });
 
-  it("勾选完成直接作用于计划项（与计划 Tab 同一端点），统计当场刷新", async () => {
+  it("勾选完成直接作用于计划项（与计划 Tab 同一端点），计划进展当场刷新", async () => {
     let remaining = 1;
     let completeCalls = 0;
-    let trendCalls = 0;
+    let progressCalls = 0;
     let releaseCompletion = () => {};
     const completionGate = new Promise<void>((resolve) => {
       releaseCompletion = resolve;
@@ -305,12 +311,17 @@ describe("今日待学双源清单", () => {
       http.get(PLAN_ITEMS_URL, () =>
         HttpResponse.json(remaining > 0 ? [planItem] : []),
       ),
-      // 完成时间戳进入今日学习时长：失效 today 缓存后趋势须当场重拉（不等重进页面）。
-      http.get(`${TEST_SIDECAR_URL}/api/today/stats/trend`, ({ request }) => {
-        if (new URL(request.url).searchParams.get("days") === "30") {
-          trendCalls += 1;
-        }
-        return HttpResponse.json([]);
+      http.get(`${TEST_SIDECAR_URL}/api/today/progress`, () => {
+        progressCalls++;
+        return HttpResponse.json({
+          courses: [],
+          completed_items: [],
+          completed_count: 1 - remaining,
+          pending_count: remaining,
+          overdue_count: 0,
+          unestimated_count: 0,
+          remaining_estimated_minutes: 30 * remaining,
+        });
       }),
       http.post(
         `${TEST_SIDECAR_URL}/api/courses/${COURSE_ID}/plans/${planItem.plan_id}/items/item-1/complete`,
@@ -328,8 +339,8 @@ describe("今日待学双源清单", () => {
     const checkbox = await screen.findByRole("checkbox", {
       name: "完成计划项「通读 LCEL 转写笔记」",
     });
-    await waitFor(() => expect(trendCalls).toBeGreaterThan(0));
-    const trendCallsBeforeComplete = trendCalls;
+    await waitFor(() => expect(progressCalls).toBeGreaterThan(0));
+    const progressCallsBeforeComplete = progressCalls;
     fireEvent.click(checkbox);
 
     expect(await screen.findByText("正在完成")).toBeInTheDocument();
@@ -346,7 +357,7 @@ describe("今日待学双源清单", () => {
       ).not.toBeInTheDocument(),
     );
     await waitFor(() =>
-      expect(trendCalls).toBeGreaterThan(trendCallsBeforeComplete),
+      expect(progressCalls).toBeGreaterThan(progressCallsBeforeComplete),
     );
   });
 
@@ -358,7 +369,7 @@ describe("今日待学双源清单", () => {
 
     render(<App />);
 
-    await screen.findByRole("heading", { name: "学习趋势" });
+    await screen.findByRole("heading", { name: "待办事项" });
     expect(
       screen.queryByRole("heading", { name: "等待确认的总结" }),
     ).not.toBeInTheDocument();

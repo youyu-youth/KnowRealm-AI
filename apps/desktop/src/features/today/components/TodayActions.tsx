@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -59,6 +59,12 @@ export function TodayActions({
   });
   const data = progress.isError ? undefined : progress.data;
   const courses = data?.courses ?? [];
+  const noTasks =
+    course === "all" &&
+    status === "pending" &&
+    plans.data?.length === 0 &&
+    data?.completed_count === 0 &&
+    data.pending_count === 0;
   useEffect(() => {
     if (data && page > Math.max(1, Math.ceil(data.completed_count / 20))) {
       void navigate({
@@ -68,16 +74,9 @@ export function TodayActions({
     }
   }, [data, navigate, page]);
   return (
-    <section
-      aria-labelledby="today-actions-title"
-      className="today-panel today-actions"
-    >
+    <section aria-labelledby="today-actions-title" className="today-actions">
       <div className="today-actions-header">
-        <h2
-          tabIndex={-1}
-          id="today-actions-title"
-          className="today-heading shrink-0 px-4 pt-4"
-        >
+        <h2 tabIndex={-1} id="today-actions-title" className="today-heading">
           {t("today.redesign.taskTitle")}
         </h2>
         {progress.isError ? (
@@ -95,56 +94,60 @@ export function TodayActions({
             </Button>
           </div>
         ) : data ? (
-          <TodayProgressSummary progress={data} />
+          (data.pending_count > 0 || data.completed_count > 0) && (
+            <TodayProgressSummary progress={data} />
+          )
         ) : (
           <p role="status" className="text-label text-ink-muted px-4 py-2">
             {t("today.loading")}
           </p>
         )}
       </div>
-      <div className="today-actions-body">
-        <div className="today-actions-toolbar">
-          <Select
-            value={status}
-            onValueChange={(value) =>
-              void navigate({
-                search: (previous) => ({
-                  ...previous,
-                  action_status: value === "done" ? "done" : "pending",
-                  completed_page: 1,
-                }),
-                replace: true,
-              })
-            }
-          >
-            <SelectTrigger
-              size="sm"
-              className="today-actions-status"
-              aria-label={t("today.progress.statusFilter")}
+      <div className="min-w-0">
+        {!noTasks && (
+          <div className="today-actions-toolbar">
+            <Select
+              value={status}
+              onValueChange={(value) =>
+                void navigate({
+                  search: (previous) => ({
+                    ...previous,
+                    action_status: value === "done" ? "done" : "pending",
+                    completed_page: 1,
+                  }),
+                  replace: true,
+                })
+              }
             >
-              <SelectValue>
-                {t(
-                  status === "done"
-                    ? "today.progress.completedShort"
-                    : "today.workspace.toDo",
-                )}{" "}
-                {status === "done"
-                  ? (data?.completed_count ?? "—")
-                  : (data?.pending_count ?? "—")}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent className="today-status-options">
-              <SelectItem value="pending">
-                {t("today.workspace.toDo")} {data?.pending_count ?? "—"}
-              </SelectItem>
-              <SelectItem value="done">
-                {t("today.progress.completedShort")}{" "}
-                {data?.completed_count ?? "—"}
-              </SelectItem>
-            </SelectContent>
-          </Select>
-          <TodayPlanFilters courses={courses} />
-        </div>
+              <SelectTrigger
+                size="sm"
+                className="today-actions-status"
+                aria-label={t("today.progress.statusFilter")}
+              >
+                <SelectValue>
+                  {t(
+                    status === "done"
+                      ? "today.progress.completedShort"
+                      : "today.workspace.toDo",
+                  )}{" "}
+                  {status === "done"
+                    ? (data?.completed_count ?? "—")
+                    : (data?.pending_count ?? "—")}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent className="today-status-options">
+                <SelectItem value="pending">
+                  {t("today.workspace.toDo")} {data?.pending_count ?? "—"}
+                </SelectItem>
+                <SelectItem value="done">
+                  {t("today.progress.completedShort")}{" "}
+                  {data?.completed_count ?? "—"}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+            <TodayPlanFilters courses={courses} />
+          </div>
+        )}
         {status === "pending" ? (
           <div className="today-action-list">
             <TodayTodos
@@ -167,7 +170,13 @@ export function TodayActions({
                 role="status"
                 className="today-actions-empty text-label text-ink-muted"
               >
-                {t("today.workspace.noTasks")}
+                {t("today.workspace.noTasks")}{" "}
+                <Link
+                  to="/spaces"
+                  className="text-today-accent ml-2 underline-offset-4 hover:underline"
+                >
+                  {t("today.workspace.viewCourses")}
+                </Link>
               </p>
             ) : null}
           </div>

@@ -1,3 +1,4 @@
+import { pageSizes } from "@/lib/pagination";
 import { createFileRoute } from "@tanstack/react-router";
 import { LibraryPage } from "@/features/library/LibraryPage";
 import {
@@ -21,6 +22,14 @@ export const Route = createFileRoute("/library")({
       ? { view: search.view }
       : {}),
     ...(isLibraryLayout(search.layout) ? { layout: search.layout } : {}),
+    pageSize: pageSizes.find((size) => size === search.pageSize),
+    page:
+      typeof search.page === "number" &&
+      Number.isSafeInteger(search.page) &&
+      search.page > 1
+        ? search.page
+        : undefined,
+    ...(search.ascending === true ? { ascending: true as const } : {}),
     ...(isLibrarySourceTypeFilter(search.sourceType)
       ? { sourceType: search.sourceType }
       : {}),
@@ -33,6 +42,12 @@ export const Route = createFileRoute("/library")({
     ...(typeof search.q === "string" ? { q: search.q } : {}),
     ...(typeof search.sel === "string" ? { sel: search.sel } : {}),
     ...(isLibrarySelType(search.selType) ? { selType: search.selType } : {}),
+    detailTab:
+      search.selType === "item" &&
+      typeof search.sel === "string" &&
+      (search.detailTab === "raw" || search.detailTab === "info")
+        ? search.detailTab
+        : undefined,
   }),
   component: LibraryRoute,
 });

@@ -43,7 +43,7 @@ export function ChatScopeChips({
     { id: "all", icon: Library, label: t("chat.scope.all") },
   ];
   return (
-    <div className="flex flex-wrap gap-2 max-md:flex-nowrap max-md:overflow-x-auto">
+    <div className="flex flex-wrap gap-1.5 max-md:flex-nowrap max-md:overflow-x-auto">
       {scopes.map((scopeChip) => {
         const Icon = scopeChip.icon;
         const active = scopeChip.id === activeChip;
@@ -64,7 +64,7 @@ export function ChatScopeChips({
                 : t("chat.scope.switchTo", { scope: scopeChip.label })
             }
             className={cn(
-              "text-label inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 transition-colors",
+              "inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2.5 text-xs transition-colors",
               active
                 ? "border-primary bg-primary text-primary-foreground font-medium"
                 : "border-border-subtle bg-surface-raised text-ink-muted hover:text-ink",
@@ -73,7 +73,7 @@ export function ChatScopeChips({
               if (!active) onSelectScope(scopeChip.id);
             }}
           >
-            <Icon className="size-3.5" aria-hidden="true" />
+            <Icon className="size-3" aria-hidden="true" />
             {scopeChip.label}
           </button>
         );

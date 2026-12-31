@@ -9,15 +9,13 @@ export function TodayProgressSummary({
   const { t } = useTranslation();
   const minutes = progress.remaining_estimated_minutes;
   return (
-    <div className="today-progress-summary shrink-0 px-4 py-2">
+    <div className="min-w-0">
       <dl
         aria-label={t("today.progress.title")}
         className="text-label flex flex-wrap gap-x-6 gap-y-2"
       >
         {[
           ["completed", progress.completed_count],
-          ["pending", progress.pending_count],
-          ["overdue", progress.overdue_count],
           [
             progress.unestimated_count > 0 && minutes != null
               ? "knownEstimated"

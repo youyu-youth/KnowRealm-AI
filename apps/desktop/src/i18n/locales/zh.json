@@ -260,47 +260,12 @@
     },
     "redesign": {
       "taskTitle": "待办事项",
-      "sampleTask": "用 Docker Compose 编排多容器应用",
-      "sampleCourse": "Docker 与容器化 · 示例",
-      "sampleDescription": "通过 Docker Compose 编排 web + 数据库等多容器应用，理解服务依赖、命名卷与自定义网络。",
-      "learningGoal": "学习目标",
-      "goalProgress": "示例目标完成进度",
-      "sampleGoals": {
-        "0": "配置服务依赖（web、db、redis）",
-        "1": "创建命名卷，实现数据持久化",
-        "2": "自定义网络与服务互访",
-        "3": "启动并验证整体运行效果"
-      },
       "nextTask": "换一项",
-      "materials": "学习资料",
       "notes": "随手笔记",
       "preparation": "最近资料",
       "openLibrary": "资料库",
-      "previousMaterial": "上一份示例资料",
-      "nextMaterial": "下一份示例资料",
-      "codePreview": "示例代码预览",
-      "materialSampleHint": "示例资料，仅供预览；不会创建或修改本地文件。",
-      "noteHint": "本页临时草稿，离开今日后清空；正式记录请用速记。",
-      "notePlaceholder": "记下刚刚想到的内容…",
-      "quickCapture": "快速捕获",
-      "footerHint": "Esc 关闭预览 · Ctrl + K 打开命令面板",
-      "examples": {
-        "compose": {
-          "title": "Docker Compose 配置（核心概念）",
-          "shortTitle": "docker-compose.yml 示例",
-          "description": "使用声明式配置描述多个服务，通过端口映射访问 web 应用，并连接数据库。"
-        },
-        "mysql": {
-          "title": "MySQL 初始化脚本",
-          "shortTitle": "MySQL 初始化脚本",
-          "description": "创建学习数据库与笔记表，演示容器启动阶段的基础数据初始化。"
-        },
-        "nginx": {
-          "title": "Nginx 静态站点配置",
-          "shortTitle": "Nginx 配置示例",
-          "description": "监听 HTTP 端口并提供静态页面，作为多容器应用的 web 服务示例。"
-        }
-      }
+      "noteHint": "离开今日页后，临时笔记会清空。",
+      "notePlaceholder": "记下刚刚想到的内容…"
     },
     "recentMaterials": {
       "list": "最近资料列表",
@@ -505,7 +470,7 @@
       "awaiting": "待确认",
       "processing": "处理中",
       "openRecord": "打开记录「{{title}}」",
-      "filterEmpty": "这个分类暂无待处理事项",
+      "filterEmpty": "暂无待处理事项",
       "continueHint": "从上次的学习内容继续",
       "quickStart": "快速开始",
       "noteHint": "记录灵感与学习要点",
@@ -529,6 +494,7 @@
       "columns": "课程 · 时长 · 状态",
       "notStarted": "待开始",
       "sampleTasks": "示例任务，不会写入学习计划",
+      "viewCourses": "查看课程",
       "noTasks": "暂无待完成计划项，可在课程中制定学习计划。",
       "completedHint": "以下为已完成任务的示意展示；真实完成记录请在课程学习计划中查看。",
       "metrics": "累计学习统计",
@@ -549,7 +515,7 @@
         "switchHint": "切换工作台视图，计时继续",
         "progress": "本轮进度 {{elapsed}} / {{duration}} 分钟",
         "unbound": "未绑定计划项",
-        "demoHint": "本地示意计时，不计入学习统计；离开今日页后重置。",
+        "demoHint": "离开今日页后计时重置，不计入学习统计。",
         "durationHint": "设置 5–180 分钟的专注时长。",
         "duration": "专注时长（分钟）",
         "save": "保存时长"
@@ -2028,12 +1994,7 @@
       "createdAt": "创建时间"
     },
     "pagination": {
-      "label": "收件箱分页",
-      "sizeLabel": "每页条数",
-      "size": "每页 {{count}} 条",
-      "page": "第 {{page}} / {{count}} 页",
-      "previous": "上一页",
-      "next": "下一页"
+      "label": "收件箱分页"
     },
     "row": {
       "unfiled": "尚未归类，可预览详情后继续整理",
@@ -3833,8 +3794,24 @@
     "openButton": "搜索",
     "shortcutBadge": "Ctrl K"
   },
+  "pagination": {
+    "sizeLabel": "每页条数",
+    "size": "每页 {{count}} 条",
+    "page": "第 {{page}} / {{count}} 页",
+    "previous": "上一页",
+    "next": "下一页"
+  },
   "library": {
+    "paginationLabel": "资产库分页",
     "workspace": {
+      "name": "名称",
+      "status": "状态",
+      "confirmed": "已确认",
+      "collapse": "收起资产库侧栏",
+      "expandNav": "展开资产库侧栏",
+      "expand": "展开预览",
+      "restore": "恢复并排预览",
+      "back": "返回上一条",
       "allCourses": "全部课程",
       "classify": "归类到课程",
       "classifyHint": "前往收件箱整理未归类记录",
@@ -3852,8 +3829,8 @@
       "formats": {
         "markdown": "Markdown",
         "pdf": "PDF",
-        "txt": "TXT · 文本",
-        "html": "HTML · 网页",
+        "txt": "文本",
+        "html": "网页",
         "docx": "DOCX",
         "audio": "音频",
         "document": "文档",
@@ -3863,9 +3840,6 @@
       "openDetails": "预览与管理",
       "unfavorite": "取消收藏",
       "previewError": "预览暂不可用，点击查看详情并重试",
-      "openPreview": "点击查看正文与来源信息",
-      "recordPreview": "打开学习记录，查看转写、总结与学习内容",
-      "waveformDemo": "波形示意 · 非真实音频波形",
       "actions": "查看《{{title}}》详情与操作"
     },
     "title": "资产库",
@@ -3912,7 +3886,7 @@
       "grid": "网格视图"
     },
     "filters": {
-      "searchLabel": "搜索资料库",
+      "searchLabel": "搜索资产库",
       "searchPlaceholder": "搜索标题、来源与元数据…",
       "unclassified": "未归类",
       "courseFilterActive": "已按课程筛选"
@@ -3941,7 +3915,10 @@
       "segmentCount": "分片数",
       "updated": "更新时间",
       "derivedRecords": "派生记录",
-      "preview": "内容预览",
+      "preview": "预览",
+      "raw": "原文",
+      "more": "更多资料操作",
+      "resize": "调整详情宽度",
       "previewEmpty": "暂无可预览的正文",
       "previewTruncated": "内容过长，已截断显示",
       "recordSources": "来源资料",

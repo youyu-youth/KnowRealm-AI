@@ -81,9 +81,9 @@ export function TodayCompletedTasks({
                 </p>
                 <p
                   className="today-completed-course text-label text-ink-muted mt-1 break-words"
-                  title={`${item.course_name} · ${item.goal_title} · ${t("today.progress.version", { version: item.plan_version })}`}
+                  title={`${item.course_name} / ${item.goal_title} / ${t("today.progress.version", { version: item.plan_version })}`}
                 >
-                  {item.course_name} · {item.goal_title} ·{" "}
+                  {item.course_name} / {item.goal_title} /{" "}
                   {t("today.progress.version", { version: item.plan_version })}
                 </p>
                 <p className="text-label text-ink-muted mt-1">
@@ -93,7 +93,7 @@ export function TodayCompletedTasks({
                       minute: "2-digit",
                     }).format(new Date(item.completed_at)),
                   })}
-                  {" · "}
+                  {" / "}
                   {item.estimated_minutes == null
                     ? t("today.progress.unestimated")
                     : t("today.progress.estimated", {
