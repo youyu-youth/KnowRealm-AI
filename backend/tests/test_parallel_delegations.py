@@ -506,7 +506,10 @@ async def test_reverse_completion_rejects_third_child_and_nested_delegation(
             state = await snapshot(client, tid)
             for _ in range(100):
                 state = await snapshot(client, tid)
-                if any(task["status"] == "COMPLETED" for task in state["background_tasks"]):
+                # 子任务 A 可能先显示为 RUNNING，随后才进入模型。
+                if len(captured) >= 4 and any(
+                    task["status"] == "COMPLETED" for task in state["background_tasks"]
+                ):
                     break
                 await asyncio.sleep(0.05)
             assert state["status"] == "WAITING_JOB"
